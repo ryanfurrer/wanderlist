@@ -53,9 +53,42 @@ it; replace it with a tagged release:
 
 ## Releasing a version
 
-1. Bump `## Version:` in `Wanderlist/Wanderlist.toc` and `version` in `Wanderlist/App.lua`.
-2. Run the tests.
-3. Zip the `Wanderlist` folder (the folder itself, not its contents) for upload.
+Releases are built by GitHub Actions from a version tag; there's no version
+number to edit (the TOC says `@project-version@` and the packager fills it in).
+
+1. Make sure `main` is pushed and the **Tests** workflow is green.
+2. Tag and push:
+   ```sh
+   git tag -a v0.2.0 -m "v0.2.0"
+   git push origin v0.2.0
+   ```
+3. The **Release** workflow ([.github/workflows/release.yml](.github/workflows/release.yml))
+   runs the tests, builds `Wanderlist-v0.2.0.zip` with
+   [BigWigsMods/packager](https://github.com/BigWigsMods/packager) (game version
+   from `## Interface: 16001`, i.e. WoW Forever 1.60.1), writes a changelog from
+   the commits since the last tag, and uploads it to GitHub Releases and, once
+   set up, CurseForge (and Wago).
+
+Tags containing `alpha` or `beta` (e.g. `v0.2.0-beta1`) upload as alpha/beta
+files, which CurseForge only shows to people who opt in.
+
+## Publishing on CurseForge (one-time setup)
+
+1. Sign in at https://authors.curseforge.com and create a project:
+   World of Warcraft > Addons, name **Wanderlist**, license **MIT**, source
+   https://github.com/ryanfurrer/wanderlist. Paste the description from
+   [docs/curseforge.md](docs/curseforge.md) and add a square avatar image.
+2. Copy the **Project ID** from the project's "About Project" box into
+   `Wanderlist/Wanderlist.toc` as `## X-Curse-Project-ID: <id>`, and commit.
+3. Create an API token at https://authors.curseforge.com/#/settings/api-tokens
+   and save it as the repository secret `CF_API_TOKEN`
+   (GitHub > Settings > Secrets and variables > Actions, or
+   `gh secret set CF_API_TOKEN`). Never commit it.
+4. Push a version tag (above). New projects are reviewed by CurseForge before
+   they're public; that can take a few days.
+
+Wago Addons works the same way: `## X-Wago-ID: <id>` in the TOC and a
+`WAGO_API_TOKEN` secret.
 
 ## Rules that keep it easy
 

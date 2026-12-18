@@ -154,6 +154,9 @@ Wanderlist/
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
 plans/                 Planned work (dungeons and raids, maintenance dashboard)
+docs/curseforge.md     The CurseForge project description
+.pkgmeta               What goes into the release zip
+.github/workflows/     Tests on every push; releases on version tags
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tools/test.py          Runs the tests without a Lua install (via lupa)
@@ -197,6 +200,13 @@ python tools/test.py                         # otherwise (pip install lupa)
 
 The smoke test catches load errors and broken wiring. It can't show layout,
 skins, fonts or real map data. Those need the game.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled SomethingNeedDoing framework is
+Apache-2.0 ([its license](Wanderlist/Libs/SomethingNeedDoing/LICENSE)).
+
+Releases: see [MAINTAINING.md](MAINTAINING.md#releasing-a-version).
 
 ## Not done yet
 

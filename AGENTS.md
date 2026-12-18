@@ -36,6 +36,13 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - Popup and arrival behavior is still being tuned in game; keep its rules in
   `Tracker.lua` and `Core/Match.lua` and update README's "When the popup appears".
 
+## Releases
+
+Versions come from git tags (`## Version: @project-version@` in the TOC is filled
+in by the packager); don't hard-code a version. See MAINTAINING.md. Anything new
+at the repo root that isn't part of the addon must be listed under `ignore` in
+`.pkgmeta`.
+
 ## Checks
 
 Run `lua tests/run.lua && lua tests/smoke.lua` (or `python tools/test.py`)

@@ -3,7 +3,7 @@
 ## Notes: A to-do list that pins tasks to places and reminds you when you arrive.
 ## Version: @project-version@
 ## Author: Ryan Furrer
-## X-License: see LICENSE
+## X-License: MIT
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 ## SavedVariables: WanderlistDB, WanderlistSettings
 ## AddonCompartmentFunc: Wanderlist_OnAddonCompartmentClick

@@ -1,0 +1,39 @@
+<!-- Project description for CurseForge (paste into the project's Description). -->
+
+# Wanderlist
+
+**A to-do list that knows where you are.** Pin a task to a zone, a subzone or an
+exact spot, and Wanderlist reminds you when you get there.
+
+Made for **WoW Forever**.
+
+## Features
+
+- **Tasks tied to places.** "Sell herbs in the Trade District", "Buy fish in
+  Menethil Harbor", "Meet at the dock" (pinned to an exact spot).
+- **Plan from anywhere.** Type to search every zone and subzone in the game, or
+  pick where you're standing or your world map pin.
+- **A popup when you arrive** listing what you wanted to do there. Tick tasks off
+  right in the popup. It waits until combat ends (optional).
+- **Sections per zone** that expand and collapse; the zone you're in comes first.
+- **Per character or shared.** Tasks belong to the character who made them, or
+  to all your characters.
+- **Two looks:** a clean, minimal skin or a WoW-style one.
+- **Keyboard friendly.** Tab between fields, arrow keys through location
+  results, Enter to add.
+- Minimap button (drag it around, or hide it) and an addon-menu entry.
+
+## Commands
+
+- `/wanderlist` or `/wl` - show or hide the list
+- `/wanderlist add <task>` - add a task
+- `/wanderlist here <task>` - add a task pinned to where you are
+- `/wanderlist check` - show the tasks for where you are now
+- `/wanderlist options` - settings
+
+## Known limits
+
+- Dungeons and raids can't be chosen as places yet.
+- Building interiors such as inns can only be pinned while you're standing in them.
+
+Bugs and ideas: https://github.com/ryanfurrer/wanderlist/issues
