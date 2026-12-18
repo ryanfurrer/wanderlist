@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Wanderlist</title>
+  <defs>
+    <radialGradient id="ground" cx="42%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#1f4a47"/>
+      <stop offset="0.6" stop-color="#132d2e"/>
+      <stop offset="1" stop-color="#0a1719"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3d58a"/>
+      <stop offset="0.5" stop-color="#b9832c"/>
+      <stop offset="1" stop-color="#6e4615"/>
+    </linearGradient>
+    <linearGradient id="pin" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#fbe29a"/>
+      <stop offset="0.45" stop-color="#d9a43f"/>
+      <stop offset="1" stop-color="#8c5a1b"/>
+    </linearGradient>
+    <clipPath id="inside">
+      <rect x="18" y="18" width="476" height="476" rx="40"/>
+    </clipPath>
+  </defs>
+
+  <!-- Icon frame -->
+  <rect width="512" height="512" rx="56" fill="#0b0907"/>
+  <rect x="18" y="18" width="476" height="476" rx="40" fill="url(#ground)"/>
+
+  <!-- Faint map contours -->
+  <g clip-path="url(#inside)" fill="none" stroke="#7fb3a6" stroke-opacity="0.13" stroke-width="5">
+    <path d="M-20 150 C 90 110 160 190 260 150 S 430 90 540 140"/>
+    <path d="M-20 205 C 80 170 170 245 270 205 S 440 150 540 195"/>
+    <path d="M-20 330 C 70 300 150 360 230 335 S 420 280 540 320"/>
+    <path d="M-20 390 C 90 360 170 420 260 395 S 430 345 540 380"/>
+    <path d="M-20 450 C 100 425 190 470 280 450 S 440 410 540 440"/>
+  </g>
+
+  <!-- The wandering trail, ending at the pin -->
+  <path d="M74 452 C 130 440 128 382 178 366 S 262 392 292 424" fill="none"
+        stroke="#ecd9a8" stroke-width="13" stroke-linecap="round" stroke-dasharray="1 27" opacity="0.9"/>
+
+  <!-- Pin with a check mark -->
+  <ellipse cx="300" cy="430" rx="44" ry="11" fill="#000" opacity="0.38"/>
+  <path d="M300 424 C 268 372 196 304 196 214 A104 104 0 1 1 404 214 C 404 304 332 372 300 424 Z"
+        fill="url(#pin)" stroke="#3a2408" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="300" cy="214" r="62" fill="#1c140b"/>
+  <polyline points="266,216 291,242 336,190" fill="none" stroke="#f3e2b4" stroke-width="17"
+            stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Rim -->
+  <rect x="18" y="18" width="476" height="476" rx="40" fill="none" stroke="url(#rim)" stroke-width="9"/>
+</svg>
