@@ -1,0 +1,129 @@
+-- Watches the player's location and announces tasks when the player arrives at
+-- their place.
+--
+-- Current behavior (to be tuned during in-game testing):
+--   * A task is announced when it goes from "not here" to "here". Leaving and
+--     coming back announces it again.
+--   * Logging in or changing zones through a loading screen announces whatever
+--     is here; /reload does not.
+--   * Adding, pinning or reopening a task while standing in its place does not
+--     announce it.
+--   * Spot tasks are checked once a second, only while the player is on a map
+--     that has one.
+local _, ns = ...
+local app = ns.app
+local Match = ns.Match
+
+local Tracker = {}
+ns.Tracker = Tracker
+
+local scope = app:Scope('tracker')
+local started = false        -- true after the first PLAYER_ENTERING_WORLD
+local present = {}           -- task id -> true for tasks matched last check
+local waitingForCombat = {}  -- task id -> true, announced after combat
+local announceNext = false
+local polling                -- handle for spot polling, if active
+
+local function warn(ok, err)
+    if not ok then app.log:Warn(err and err.message or tostring(err)) end
+    return ok
+end
+
+local function inCombat()
+    return InCombatLockdown and InCombatLockdown()
+end
+
+function Tracker.Announce(ids)
+    if #ids == 0 or not app:Get('popupEnabled') then return end
+    if app:Get('popupWaitForCombat') and inCombat() then
+        for _, id in ipairs(ids) do waitingForCombat[id] = true end
+        return
+    end
+    ns.Popup:Add(ids)
+end
+
+local function setPolling(wanted)
+    if wanted and not polling then
+        local ok, handle = scope:Every(1, 'spots', function() Tracker.Check(true) end)
+        if warn(ok, handle) then polling = handle end
+    elseif not wanted and polling then
+        polling:Cancel()
+        polling = nil
+    end
+end
+
+-- Recompute what's here. announce=false updates silently.
+function Tracker.Check(announce)
+    if not ns.tasks then return end
+    local here = ns.Locator.Here()
+    local character = ns.CharacterKey()
+    local tasks = ns.tasks:All()
+    local matched = Match.TasksHere(tasks, here, character, present)
+    local arrived
+    present, arrived = Match.Arrivals(present, matched)
+
+    for id in pairs(waitingForCombat) do
+        if not present[id] then waitingForCombat[id] = nil end
+    end
+    setPolling(Match.NeedsPolling(tasks, here, character))
+
+    local ids = {}
+    for _, task in ipairs(matched) do ids[#ids + 1] = task.id end
+    local label = Match.Describe(here)
+    warn(ns.hereState:Update(function(draft)
+        draft.label = label
+        draft.zone = here and here.zone or ''
+        draft.ids = ids
+    end))
+
+    if announce then Tracker.Announce(arrived) end
+end
+
+-- Coalesce bursts of zone events into one check. Map data can lag the event
+-- slightly, so wait a moment.
+local function request(announce)
+    if not started then return end
+    announceNext = announceNext or announce
+    warn(scope:After(0.25, 'check', function()
+        local shouldAnnounce = announceNext
+        announceNext = false
+        Tracker.Check(shouldAnnounce)
+    end))
+end
+
+-- Announce whatever is here right now, even tasks already present (/wanderlist check).
+function Tracker.AnnounceHere()
+    Tracker.Check(false)
+    local ids = {}
+    for id in pairs(present) do ids[#ids + 1] = id end
+    table.sort(ids)
+    if #ids == 0 then
+        ns.Notify('No tasks here.')
+        return
+    end
+    ns.Popup:Add(ids)
+end
+
+for _, event in ipairs({ 'ZONE_CHANGED', 'ZONE_CHANGED_INDOORS', 'ZONE_CHANGED_NEW_AREA' }) do
+    warn(scope:Event(event, function() request(true) end))
+end
+
+warn(scope:Event('PLAYER_ENTERING_WORLD', function(isInitialLogin, isReloadingUi)
+    started = true
+    request(not isReloadingUi)
+end))
+
+warn(scope:Event('PLAYER_REGEN_ENABLED', function()
+    local ids = {}
+    for id in pairs(waitingForCombat) do
+        if present[id] then ids[#ids + 1] = id end
+    end
+    waitingForCombat = {}
+    table.sort(ids)
+    if #ids > 0 and app:Get('popupEnabled') then ns.Popup:Add(ids) end
+end))
+
+-- Task edits change what's here, but never announce by themselves.
+scope:Watch(ns.tasksState:Select(function(state) return state.revision end), function()
+    request(false)
+end)

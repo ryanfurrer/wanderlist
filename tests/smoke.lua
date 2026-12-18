@@ -1,0 +1,661 @@
+-- Offline smoke test: boots the whole addon (SND + Wanderlist, in TOC order) on
+-- SND's WoW boundary fixture and walks through the main flows. It catches load
+-- errors, nil calls and broken wiring. It is NOT a rendering test: layout,
+-- skins, fonts and real C_Map data still need the game client.
+-- Run from the repository root: lua tests/smoke.lua  (or python tools/test.py)
+local SND_DIR = 'Wanderlist/Libs/SomethingNeedDoing/'
+local W = dofile(SND_DIR .. 'tests/wow.lua')
+
+---------------------------------------------------------------- game stubs
+local methods = getmetatable(CreateFrame('Frame')).__index
+function methods:SetToplevel() end
+function methods:SetMaxLetters(value) self.maxLetters = value end
+function methods:GetCenter() return 640, 360 end
+function methods:GetMinMaxValues() return self.minimum or 0, self.maximum or 0 end
+function methods:SetColorTexture(...) self.color = { ... } end
+function methods:HighlightText() end
+function methods:SetAltArrowKeyMode() end
+function methods:IsMouseOver() return false end
+function methods:SetHighlightTexture(value) self.highlight = value end
+function methods:SetFrameLevel(value) self.level = value end
+-- The minimap: 140 wide, centered at (1000, 500); the cursor is at (1000, 600).
+Minimap = CreateFrame('Frame', 'Minimap', UIParent)
+Minimap:SetSize(140, 140)
+function Minimap:GetCenter() return 1000, 500 end
+function Minimap:GetEffectiveScale() return 1 end
+local cursor = { 1000, 600 }
+function GetCursorPosition() return cursor[1], cursor[2] end
+-- Like the client: a frame that has never been anchored has no position, so
+-- geometry helpers (SND's PlacePopup/KeepOnScreen) can't place it.
+local function anchored(frame) return frame == UIParent or (frame.points and #frame.points > 0) end
+local fixtureLeft, fixtureBottom = methods.GetLeft, methods.GetBottom
+function methods:GetLeft() if anchored(self) then return fixtureLeft(self) end end
+function methods:GetBottom() if anchored(self) then return fixtureBottom(self) end end
+
+-- The fixture's menu root only knows buttons and radios; add the rest of the
+-- MenuUtil description API used by Wanderlist, including nested submenus.
+local createContextMenu = MenuUtil.CreateContextMenu
+local lastMenu
+local function decorate(node, baseCreateButton)
+    node.rows = node.rows or {}
+    function node:CreateButton(...)
+        local row = baseCreateButton(self, ...)
+        return decorate(row, baseCreateButton)
+    end
+    function node:CreateTitle(label) local row = self:CreateButton(label); row.title = true; return row end
+    function node:CreateDivider() end
+    function node:CreateCheckbox(label, selected, choose) return self:CreateButton(label, choose) end
+    function node:SetEnabled(value) self.disabled = not value end
+    function node:SetScrollMode(extent) self.scrollExtent = extent end
+    return node
+end
+function MenuUtil.CreateContextMenu(owner, build)
+    return createContextMenu(owner, function(o, root)
+        decorate(root, root.CreateButton)
+        lastMenu = root
+        build(o, root)
+    end)
+end
+-- Finds a menu item by label prefix, searching submenus.
+local function menuItem(node, prefix)
+    for _, row in ipairs(node.rows or {}) do
+        if type(row.label) == 'string' and row.label:sub(1, #prefix) == prefix then return row end
+        local found = menuItem(row, prefix)
+        if found then return found end
+    end
+end
+
+local chat = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) chat[#chat + 1] = message end }
+UISpecialFrames = {}
+SOUNDKIT = { MAP_PING = 1 }
+local sounds = 0
+function PlaySound() sounds = sounds + 1 end
+function time() return 1700000000 end
+function UnitName() return 'Tester' end
+function GetNormalizedRealmName() return 'Realm' end
+function IsShiftKeyDown() return false end
+local combat = false
+function InCombatLockdown() return combat end
+Enum = { UIMapType = { Continent = 2, Zone = 3, Micro = 5 } }
+function CreateVector2D(x, y) return { x = x, y = y, GetXY = function(v) return v.x, v.y end } end
+
+-- A tiny world: Azeroth > Eastern Kingdoms > Stormwind / Elwynn Forest (> Goldshire inn) / Wetlands.
+local MAPS = {
+    [947] = { name = 'Azeroth', mapType = 1, parentMapID = 0 },
+    [13] = { name = 'Eastern Kingdoms', mapType = 2, parentMapID = 947 },
+    [1453] = { name = 'Stormwind City', mapType = 3, parentMapID = 13 },
+    [1429] = { name = 'Elwynn Forest', mapType = 3, parentMapID = 13 },
+    [1437] = { name = 'Wetlands', mapType = 3, parentMapID = 13 },
+    [9001] = { name = 'Lion\'s Pride Inn', mapType = 5, parentMapID = 1429 },
+}
+local player = {}
+local mapPin
+local function moveTo(mapID, subzone, x, y)
+    player.mapID, player.subzone, player.x, player.y = mapID, subzone or '', x, y
+end
+C_Map = {
+    GetBestMapForUnit = function() return player.mapID end,
+    GetMapInfo = function(id) return MAPS[id] end,
+    GetPlayerMapPosition = function(mapID)
+        if not player.x then return nil end
+        local id = player.mapID
+        while id and id ~= 0 do
+            if id == mapID then return CreateVector2D(player.x, player.y) end
+            id = MAPS[id] and MAPS[id].parentMapID
+        end
+    end,
+    GetMapWorldSize = function() return 1000, 1000 end,
+    GetMapChildrenInfo = function(parent, mapType, all)
+        local result = {}
+        for id, info in pairs(MAPS) do
+            local ancestor = info.parentMapID
+            local match = ancestor == parent
+            while all and not match and ancestor and ancestor ~= 0 do
+                ancestor = MAPS[ancestor] and MAPS[ancestor].parentMapID
+                match = ancestor == parent
+            end
+            if match and (mapType == nil or info.mapType == mapType) then
+                result[#result + 1] = { mapID = id, name = info.name, mapType = info.mapType, parentMapID = info.parentMapID }
+            end
+        end
+        return result
+    end,
+    GetUserWaypoint = function()
+        if mapPin then return { uiMapID = mapPin.mapID, position = CreateVector2D(mapPin.x, mapPin.y) } end
+    end,
+}
+function GetSubZoneText() return player.subzone end
+function GetRealZoneText() return MAPS[player.mapID] and MAPS[player.mapID].name or '' end
+
+---------------------------------------------------------------- load addon
+local ns = {}
+for _, file in ipairs({ 'Core', 'Diagnostics', 'Scope', 'State', 'Settings', 'UI', 'Options' }) do
+    assert(loadfile(SND_DIR .. 'src/' .. file .. '.lua'))('Wanderlist', ns)
+end
+for line in io.lines('Wanderlist/Wanderlist.toc') do
+    line = line:gsub('\r', '')
+    if line:match('%.lua$') and not line:match('^#') then assert(loadfile('Wanderlist/' .. line:gsub('\\', '/')))('Wanderlist', ns) end
+end
+
+local total = 0
+local function step(name, run)
+    run()
+    total = total + 1
+    print('PASS ' .. name)
+end
+local function settle(seconds)
+    for _ = 1, math.ceil((seconds or 0.3) / 0.1) do W.tick(0.1) end
+end
+local function zone(event)
+    W.event(event or 'ZONE_CHANGED_NEW_AREA')
+    settle()
+end
+local app = ns.app
+local popup = function() return ns.Popup.frame end
+local function popupIDs()
+    local ids = {}
+    for _, id in ipairs(ns.Popup.ids) do ids[#ids + 1] = id end
+    return table.concat(ids, ',')
+end
+
+---------------------------------------------------------------- flows
+step('boots and restores settings', function()
+    W.event('ADDON_LOADED', 'Wanderlist')
+    assert(app:IsReady())
+    assert(WanderlistDB and WanderlistDB.version == 1, 'WanderlistDB created')
+    assert(app:Get('theme') == 'forever')
+end)
+
+step('unknown character refuses to add a private task instead of sharing it', function()
+    local realm = GetNormalizedRealmName
+    GetNormalizedRealmName = function() return nil end
+    assert(not ns.AddTask('Should not be shared'))
+    assert(chat[#chat]:find("Couldn't tell which character", 1, true))
+    assert(#ns.tasks:All() == 0)
+    GetNormalizedRealmName = realm
+    assert(ns.CharacterKey() == 'Tester-Realm')
+end)
+
+step('enter the world', function()
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    W.event('PLAYER_ENTERING_WORLD', true, false)
+    settle()
+    assert(ns.hereState:Read().label == 'Trade District, Stormwind City')
+end)
+
+step('add here pins to the subzone without announcing', function()
+    assert(app:Get('pinPrecision') == 'zone', 'Shift+Enter pins to the whole zone by default')
+    assert(app:Set('pinPrecision', 'subzone'))
+    assert(ns.AddTask('Buy bread', true))
+    assert(ns.AddTask('Call mom'))
+    settle()
+    local bread = ns.tasks:Get(1)
+    assert(bread.place.kind == 'subzone' and bread.place.subzone == 'Trade District')
+    assert(bread.owner == 'Tester-Realm')
+    assert(ns.tasks:Get(2).place == nil)
+    assert(not (popup() and popup():IsShown()), 'no popup for a task added here')
+    assert(ns.hereState:Read().ids[1] == 1)
+end)
+
+step('leaving and arriving announces the task', function()
+    moveTo(1429, '', 0.4, 0.6)
+    zone()
+    assert(#ns.hereState:Read().ids == 0)
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone('ZONE_CHANGED')
+    assert(popup():IsShown() and popupIDs() == '1', 'popup shows task 1, got ' .. popupIDs())
+    assert(sounds == 1)
+    -- Until dragged, the popup's center sits at 66% across and 70% up
+    -- (UIParent is 1280x720 here: 0.16 * 1280 and 0.2 * 720 from center).
+    local points = popup().points
+    assert(points[1] == 'CENTER' and math.abs(points[4] - 204.8) < 0.01 and math.abs(points[5] - 144) < 0.01,
+        'popup default spot, got ' .. tostring(points[4]) .. ', ' .. tostring(points[5]))
+end)
+
+step('ticking the task in the popup completes it and closes the popup', function()
+    local row = ns.Popup.rows[1]
+    row.check:SetChecked(true)
+    row.check.scripts.OnClick(row.check)
+    assert(ns.tasks:Get(1).done)
+    settle(1.5)
+    assert(not popup():IsShown(), 'popup closes after everything is done')
+end)
+
+step('task list renders, filters and edits', function()
+    ns.List:Open()
+    settle()
+    local f = ns.List.frame
+    assert(f:IsShown())
+    assert(f.here.text == 'You are in Trade District, Stormwind City')
+    -- Until dragged, the list opens with its center at 66% of the screen width
+    -- (UIParent is 1280 wide here: 0.16 * 1280 right of center).
+    assert(f.points[1] == 'CENTER' and math.abs(f.points[4] - 204.8) < 0.01 and f.points[5] == 0,
+        'default spot, got x=' .. tostring(f.points[4]))
+    f.scripts.OnDragStop(f) -- fixture GetCenter is the screen center
+    assert(app:Get('listMoved') == true and app:Get('listX') == 0, 'dragging remembers the spot')
+    -- Reopening uses the saved spot, not the default.
+    f:Hide()
+    f:Show()
+    assert(f.points[1] == 'CENTER' and f.points[4] == 0, 'saved spot used after dragging, got x=' .. tostring(f.points[4]))
+    -- Sections: the zone you're in first ("You are here"), "No location" last.
+    local headers = ns.List.headers
+    assert(headers[1].name.text == 'Stormwind City' and headers[1].hereLabel:IsShown())
+    assert(headers[1].count.text == 'done', 'only a done task in Stormwind')
+    assert(headers[2].name.text == 'No location' and headers[2].count.text == '1')
+    assert(ns.List.rows[1].taskID == 1 and ns.List.rows[2].taskID == 2)
+    assert(ns.List.rows[1].meta.text == 'Trade District', 'the row names the subzone; the section names the zone')
+    assert(app:Set('showCompleted', false))
+    settle()
+    assert(ns.List.rows[1]:IsShown() and ns.List.rows[1].taskID == 2 and not ns.List.rows[2]:IsShown())
+    assert(headers[1].name.text == 'No location' and not headers[2]:IsShown(), 'a section with nothing to show is gone')
+    ns.List:BeginEdit(2)
+    f.input:SetText('Call mom back')
+    ns.List:Submit(false)
+    assert(ns.tasks:Get(2).text == 'Call mom back')
+    assert(f.add.label.text == 'Add')
+end)
+
+step('row menu pins a task to a spot', function()
+    local row = ns.List.rows[1]
+    row.more.scripts.OnClick(row.more)
+    assert(lastMenu, 'menu opened')
+    local setLocation = menuItem(lastMenu, 'Set location')
+    assert(setLocation and setLocation.choose, 'Set location present')
+    setLocation.choose()
+    local picker = ns.PlacePicker
+    assert(picker.frame:IsShown(), 'picker opened from the row menu')
+    assert(picker.frame.points and #picker.frame.points > 0, 'picker has a position (an unanchored frame is invisible)')
+    local spot
+    for index, item in ipairs(picker.items) do
+        if item.capture == 'spot' then spot = index end
+        assert(not item.none, 'no "No location" item when changing a task (Remove location does that)')
+    end
+    assert(spot, 'spot option present')
+    picker:Choose(spot)
+    assert(not picker.frame:IsShown(), 'picker closes after choosing')
+    local place = ns.tasks:Get(2).place
+    assert(place.kind == 'spot' and place.mapID == 1453 and place.radius == 40, 'spot captured on zone map')
+end)
+
+step('spot tasks are polled and announced on approach', function()
+    moveTo(1453, 'Cathedral Square', 0.9, 0.9)
+    zone('ZONE_CHANGED')
+    assert(not popup():IsShown())
+    moveTo(1453, 'Cathedral Square', 0.6 + 0.02, 0.7) -- 20 yards away, no zone event
+    settle(1.2)
+    assert(popup():IsShown() and popupIDs() == '2', 'spot announced, got ' .. popupIDs())
+    popup():Hide()
+end)
+
+step('combat delays the popup until it ends', function()
+    moveTo(1429, '', 0.4, 0.6)
+    zone()
+    combat = true
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone()
+    assert(not popup():IsShown(), 'held during combat')
+    combat = false
+    W.event('PLAYER_REGEN_ENABLED')
+    assert(popup():IsShown() and popupIDs() == '2')
+    popup():Hide()
+end)
+
+step('reload does not announce', function()
+    moveTo(1429, '', 0.4, 0.6)
+    zone()
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    W.event('PLAYER_ENTERING_WORLD', false, true)
+    settle()
+    assert(not popup():IsShown())
+end)
+
+step('skins, scale and options panel', function()
+    assert(app:Set('theme', 'minimal'))
+    assert(app:Set('scale', 1.2))
+    settle()
+    assert(ns.List.frame.scale == 1.2)
+    local ok, err = ns.options:Open()
+    assert(ok, err and err.message)
+    ns.options:Close()
+    ns.Popup:Preview()
+    assert(popup():IsShown() and ns.Popup.rows[1].text.text:find('innkeeper'))
+    popup():Hide()
+end)
+
+step('slash commands', function()
+    local handler
+    for key, fn in pairs(SlashCmdList) do
+        if type(key) == 'string' and key:find('WANDERLIST') then handler = fn end
+    end
+    assert(handler, 'slash registered')
+    local short = false
+    for name, value in pairs(_G) do
+        if type(name) == 'string' and name:find('^SLASH_') and value == '/wl' then short = true end
+    end
+    assert(short, '/wl is registered as a shortcut')
+    handler('add Feed the cat')
+    assert(ns.tasks:Get(3).text == 'Feed the cat')
+    handler('check')
+    assert(popup():IsShown() and popupIDs() == '2')
+    handler('debug')
+    assert(chat[#chat - 1]:find('Character = Tester-Realm', 1, true))
+    handler('nonsense')
+    local listed = false
+    for _, line in ipairs(chat) do
+        if line:find('/wanderlist options', 1, true) then listed = true end
+    end
+    assert(listed, 'help lists commands')
+    popup():Hide()
+end)
+
+-- The Location field is a combobox: these drive it the way the client does.
+local function field() return ns.List.frame.location end
+local function typeInto(box, text)
+    box:SetText(text)
+    box.scripts.OnTextChanged(box, true)
+end
+local function press(box, key, shift)
+    local shiftKey = IsShiftKeyDown
+    IsShiftKeyDown = function() return shift == true end
+    if key == 'TAB' then box.scripts.OnTabPressed(box)
+    elseif key == 'ENTER' then box.scripts.OnEnterPressed(box)
+    elseif key == 'ESCAPE' then box.scripts.OnEscapePressed(box)
+    elseif key == 'SPACE' then box.scripts.OnSpacePressed(box)
+    else box.scripts.OnArrowPressed(box, key) end
+    IsShiftKeyDown = shiftKey
+end
+
+step('add a task for a zone you are not in, and for the map pin', function()
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone()
+    ns.List:Open()
+    local f = ns.List.frame
+    assert(field():GetText() == '' and field().placeholder:IsShown(), 'no location yet')
+
+    -- Location and Add wait for a task.
+    assert(not field():IsEnabled() and not f.add:IsEnabled(), 'nothing to add yet')
+    field().scripts.OnMouseUp(field(), 'LeftButton')
+    assert(not ns.PlaceDropdown:IsOpen(), 'a disabled Location field does not open')
+    typeInto(f.input, 'Buy fish')
+    assert(field():IsEnabled() and f.add:IsEnabled())
+    typeInto(f.input, '   ')
+    assert(not field():IsEnabled(), 'spaces alone are not a task')
+
+    local dropdown = ns.PlaceDropdown
+    local function openDropdown()
+        field().scripts.OnMouseUp(field(), 'LeftButton')
+        assert(dropdown:IsOpen())
+        assert(dropdown.frame.points and #dropdown.frame.points > 0, 'dropdown has a position (an unanchored frame is invisible)')
+    end
+
+    -- "Keep location" on: the place stays for the next task.
+    assert(app:Get('keepLocation') == false, 'off by default')
+    f.keep:SetChecked(true)
+    f.keep.scripts.OnClick(f.keep, 'LeftButton')
+    assert(app:Get('keepLocation') == true)
+
+    typeInto(f.input, 'Buy fish')
+    openDropdown()
+    assert(dropdown.items[1].none, 'No location offered first')
+    field():SetFocus()
+    typeInto(field(), 'wetl')
+    assert(dropdown.items[1].name == 'Wetlands' and dropdown.selected == 1, 'Wetlands found and selected')
+    press(field(), 'ENTER')
+    assert(not dropdown:IsOpen())
+    assert(field():GetText() == 'Wetlands' and field():HasFocus(), 'chosen, focus stays in the field')
+    ns.List:Submit(false)
+    local fish = ns.tasks:Get(4)
+    assert(fish.text == 'Buy fish' and fish.place.kind == 'zone' and fish.place.mapID == 1437)
+    assert(field():GetText() == 'Wetlands', 'location kept')
+    assert(f.input:HasFocus(), 'focus back in the task box after adding')
+    assert(not f.add:IsEnabled(), 'Add waits for the next task')
+
+    -- Subzones from the generated data, without being there.
+    typeInto(f.input, 'Drink at the inn')
+    field():SetFocus()
+    typeInto(field(), 'goldsh')
+    assert(dropdown.items[1].name == 'Goldshire' and dropdown.items[1].detail == 'Elwynn Forest')
+    press(field(), 'ENTER')
+    assert(field():GetText() == 'Goldshire, Elwynn Forest')
+    ns.List:Submit(false)
+    local inn = ns.tasks:Get(5).place
+    assert(inn.kind == 'subzone' and inn.mapID == 1429 and inn.subzone == 'Goldshire')
+
+    -- Arrow keys move the selection; Escape closes without choosing.
+    typeInto(f.input, 'Meet at the dock')
+    field():SetFocus()
+    typeInto(field(), 'menethil')
+    assert(#dropdown.items >= 2 and dropdown.selected == 1)
+    press(field(), 'DOWN')
+    assert(dropdown.selected == 2)
+    press(field(), 'ESCAPE')
+    assert(not dropdown:IsOpen() and field():HasFocus())
+    assert(field():GetText() == 'Goldshire, Elwynn Forest', 'Escape puts back the previous choice')
+
+    -- Map pin: disabled until one is placed.
+    openDropdown()
+    local pinItem
+    for _, item in ipairs(dropdown.items) do if item.name == 'Map pin' then pinItem = item end end
+    assert(pinItem and pinItem.disabled, 'map pin disabled without a pin')
+    press(field(), 'ESCAPE')
+    mapPin = { mapID = 1437, x = 0.5, y = 0.4 }
+    openDropdown()
+    for index, item in ipairs(dropdown.items) do
+        if item.mapPin then dropdown.rows[index].scripts.OnClick(dropdown.rows[index], 'LeftButton') end
+    end
+    assert(field():GetText() == 'Wetlands (50.0, 40.0)', 'clicking a row chooses it')
+    ns.List:Submit(false)
+    local dock = ns.tasks:Get(6)
+    assert(dock.place.kind == 'spot' and dock.place.mapID == 1437 and dock.place.x == 0.5)
+
+    -- "Keep location" off: the field clears after each task.
+    f.keep:SetChecked(false)
+    f.keep.scripts.OnClick(f.keep, 'LeftButton')
+    typeInto(f.input, 'Sell the fish')
+    ns.List:Submit(false)
+    assert(ns.tasks:Get(7).place.mapID == 1437)
+    assert(field():GetText() == '' and ns.List.draftPlace == nil, 'location cleared for the next task')
+    assert(ns.Command('Remove', 7))
+
+    typeInto(f.input, 'x')
+    openDropdown()
+    dropdown:Choose(1)
+    assert(field():GetText() == '' and ns.List.draftPlace == nil, 'No location clears it')
+    typeInto(f.input, '')
+
+    moveTo(1437, 'Menethil Harbor', 0.5, 0.41) -- 10 yards from the pin
+    zone()
+    assert(popup():IsShown() and popupIDs() == '4,6', 'both Wetlands tasks announced, got ' .. popupIDs())
+    popup():Hide()
+
+    moveTo(1429, 'Goldshire', 0.42, 0.65)
+    zone()
+    assert(popup():IsShown() and popupIDs() == '5', 'Goldshire task announced, got ' .. popupIDs())
+    popup():Hide()
+    f:Hide()
+end)
+
+step('sections expand and collapse, and remember it', function()
+    ns.List:Open()
+    settle()
+    local f, headers = ns.List.frame, ns.List.headers
+    local function section(name)
+        for _, header in ipairs(headers) do
+            if header:IsShown() and header.name.text == name then return header end
+        end
+    end
+    local function rowsFor(ids)
+        local shown = {}
+        for _, row in ipairs(ns.List.rows) do if row:IsShown() then shown[#shown + 1] = row.taskID end end
+        return table.concat(shown, ',') == ids, table.concat(shown, ',')
+    end
+    -- You're in Elwynn Forest: its section comes first, then A to Z, then No location.
+    assert(headers[1].name.text == 'Elwynn Forest' and headers[1].hereLabel:IsShown())
+    assert(not headers[2].hereLabel:IsShown(), 'only the zone you are in says so')
+    assert(headers[2].name.text == 'Stormwind City' and headers[3].name.text == 'Wetlands')
+    assert(headers[4].name.text == 'No location')
+    assert(headers[3].count.text == '2' and headers[3].toggle.text == '-')
+    local ok, shown = rowsFor('5,2,4,6,3')
+    assert(ok, 'rows ' .. shown)
+
+    local wetlands = section('Wetlands')
+    wetlands.scripts.OnClick(wetlands, 'LeftButton')
+    settle()
+    assert(section('Wetlands').toggle.text == '+')
+    ok, shown = rowsFor('5,2,3')
+    assert(ok, 'Wetlands tasks hidden, rows ' .. shown)
+    assert(app:Get('collapsedZones') == 'Wetlands', 'saved: ' .. app:Get('collapsedZones'))
+
+    -- Reopening keeps it collapsed; adding a task there opens it again.
+    f:Hide()
+    f:Show()
+    settle()
+    assert(section('Wetlands').toggle.text == '+')
+    typeInto(f.input, 'Check the boat')
+    ns.List:SetDraftPlace({ kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' })
+    ns.List:Submit(false)
+    settle()
+    assert(section('Wetlands').toggle.text == '-' and app:Get('collapsedZones') == '', 'expanded for the new task')
+    assert(ns.Command('Remove', ns.tasks:All()[#ns.tasks:All()].id))
+    f:Hide()
+end)
+
+step('keyboard only: tab through the new-task form like a web form', function()
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone()
+    ns.List:Open()
+    local f = ns.List.frame
+    local dropdown = ns.PlaceDropdown
+    local add, keep = f.add.focus, f.keep.focus
+    local function ringShown(frame) return frame.focusRing[1]:IsShown() end
+
+    f.input:SetFocus()
+    assert(ringShown(f.input), 'focus ring on the task box')
+    -- With no task typed, Tab skips the disabled Location and Add.
+    press(f.input, 'TAB')
+    assert(keep:HasFocus(), 'only the Keep location toggle is reachable')
+    press(keep, 'TAB')
+    assert(f.input:HasFocus())
+    typeInto(f.input, 'Sell herbs')
+
+    -- Tab into Location: nothing opens or changes until you type or press Down.
+    press(f.input, 'TAB')
+    assert(field():HasFocus() and ringShown(field()) and not ringShown(f.input))
+    assert(not dropdown:IsOpen())
+    press(field(), 'TAB')
+    assert(add:HasFocus() and ringShown(f.add), 'Tab reaches the Add button')
+    assert(ns.List.draftPlace == nil, 'tabbing straight through picks nothing')
+    press(add, 'TAB')
+    assert(keep:HasFocus() and ringShown(f.keep), 'then the Keep location toggle')
+    press(keep, 'SPACE')
+    assert(app:Get('keepLocation') == true and f.keep:GetChecked(), 'Space toggles it')
+    press(keep, 'SPACE')
+    assert(app:Get('keepLocation') == false)
+    press(keep, 'TAB')
+    assert(f.input:HasFocus(), 'Tab wraps around to the task box')
+    press(f.input, 'TAB', true)
+    assert(keep:HasFocus(), 'Shift+Tab goes backwards')
+    press(keep, 'TAB', true)
+    press(add, 'TAB', true)
+    assert(field():HasFocus())
+
+    -- Down opens the quick choices; Down again and Enter picks where you are.
+    press(field(), 'DOWN')
+    assert(dropdown:IsOpen() and dropdown.items[1].none and dropdown.selected == 1)
+    press(field(), 'DOWN')
+    assert(dropdown.items[dropdown.selected].capture == 'zone')
+    press(field(), 'ENTER')
+    assert(not dropdown:IsOpen() and field():GetText() == 'Stormwind City')
+
+    -- Type, then Tab: the highlighted match is kept and focus moves on.
+    typeInto(field(), 'wetl')
+    assert(dropdown:IsOpen())
+    press(field(), 'TAB')
+    assert(not dropdown:IsOpen() and add:HasFocus())
+    assert(ns.List.draftPlace.mapID == 1437 and field():GetText() == 'Wetlands')
+
+    -- A search with no matches is dropped on Tab.
+    press(add, 'TAB', true)
+    typeInto(field(), 'zzzz')
+    assert(#dropdown.items == 0)
+    press(field(), 'TAB')
+    assert(field():GetText() == 'Wetlands' and ns.List.draftPlace.mapID == 1437)
+
+    -- Enter on the Add button adds the task; focus goes back to the task box.
+    assert(add:HasFocus())
+    press(add, 'ENTER')
+    local herbs = ns.tasks:All()[#ns.tasks:All()]
+    assert(herbs.text == 'Sell herbs' and herbs.place.mapID == 1437)
+    assert(f.input:HasFocus() and f.input:GetText() == '')
+
+    -- Enter in the Location field (list closed) adds too; Enter on the toggle
+    -- adds like any field of the form; Space clicks Add.
+    typeInto(f.input, 'Buy a boat')
+    press(f.input, 'TAB')
+    press(field(), 'ENTER')
+    assert(ns.tasks:All()[#ns.tasks:All()].text == 'Buy a boat')
+    typeInto(f.input, 'Buy bait')
+    press(f.input, 'TAB', true)
+    assert(keep:HasFocus())
+    press(keep, 'ENTER')
+    assert(ns.tasks:All()[#ns.tasks:All()].text == 'Buy bait' and app:Get('keepLocation') == false)
+    typeInto(f.input, 'Fish')
+    press(f.input, 'TAB')
+    press(field(), 'TAB')
+    typeInto(add, ' ')
+    press(add, 'SPACE')
+    local fish = ns.tasks:All()[#ns.tasks:All()]
+    assert(fish.text == 'Fish' and add:GetText() == '', 'Space clicks Add and types nothing')
+
+    -- While editing a task, Location and the toggle are hidden and skipped.
+    ns.List:BeginEdit(fish.id)
+    press(f.input, 'TAB')
+    assert(add:HasFocus(), 'Tab skips the hidden Location field')
+    press(add, 'TAB')
+    assert(f.input:HasFocus(), 'and the hidden toggle')
+    ns.List:CancelEdit()
+    press(f.input, 'TAB', true)
+    f:Hide()
+    assert(not keep:HasFocus(), 'closing the window lets go of the keyboard')
+    assert(not dropdown:IsOpen())
+end)
+
+step('minimap button opens the list and can be dragged around the minimap', function()
+    local button = _G.WanderlistMinimapButton
+    assert(button and button:IsShown(), 'minimap button shown by default')
+    assert(button.points[1] == 'CENTER' and button.points[2] == Minimap)
+    button.scripts.OnClick(button, 'LeftButton')
+    assert(ns.List.frame:IsShown(), 'left-click opens the list')
+    button.scripts.OnClick(button, 'LeftButton')
+    assert(not ns.List.frame:IsShown(), 'and closes it')
+    button.scripts.OnClick(button, 'RightButton')
+    ns.options:Close()
+
+    -- Drag: the cursor is straight above the minimap's center.
+    button.scripts.OnDragStart(button)
+    button.scripts.OnUpdate(button, 0.1)
+    button.scripts.OnDragStop(button)
+    assert(math.abs(app:Get('minimapAngle') - 90) < 0.01, 'angle ' .. app:Get('minimapAngle'))
+    settle()
+    assert(math.abs(button.points[4]) < 0.01 and math.abs(button.points[5] - 80) < 0.01, 'placed above the minimap')
+
+    assert(app:Set('minimapButton', false))
+    settle()
+    assert(not button:IsShown(), 'hidden from settings')
+    assert(app:Set('minimapButton', true))
+    settle()
+
+    Wanderlist_OnAddonCompartmentClick('Wanderlist', 'LeftButton')
+    assert(ns.List.frame:IsShown(), 'the addon menu entry toggles the list too')
+    ns.List.frame:Hide()
+end)
+
+step('no errors reported', function()
+    assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
+    for _, entry in ipairs(app.log:Entries()) do
+        assert(entry.level ~= 'Error' and entry.level ~= 'Warn', 'log: ' .. tostring(entry.message))
+    end
+end)
+
+print(string.format('%d smoke steps passed', total))

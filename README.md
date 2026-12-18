@@ -1,0 +1,208 @@
+# Wanderlist
+
+A World of Warcraft addon: a to-do list where tasks can be pinned to places.
+When you arrive at a task's place, a popup lists what you wanted to do there.
+
+Targets **WoW Forever** (interface 16001). Built on the
+[SomethingNeedDoing](https://github.com/elithrar/SomethingNeedDoing) (SND)
+microframework, vendored at v0.6.2 in `Wanderlist/Libs/SomethingNeedDoing`.
+
+Formerly called Errands. Running `Update Wanderlist.cmd` (or `tools\link-addon.ps1`)
+with the game closed moves your saved tasks and settings over.
+
+## Install for development
+
+Double-click **`Update Wanderlist.cmd`**: it links the addon into the game, brings
+it up to date for the current WoW Forever build and runs the tests (see
+[MAINTAINING.md](MAINTAINING.md)). After that, `/reload` after each edit.
+
+To only link the folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\link-addon.ps1
+# or, for a non-default install location:
+powershell -ExecutionPolicy Bypass -File tools\link-addon.ps1 -WowPath 'D:\Games\World of Warcraft'
+```
+
+Or copy the `Wanderlist` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+
+## Using it
+
+| Command | What it does |
+| --- | --- |
+| `/wanderlist` | Show or hide the task list |
+| `/wanderlist add <task>` | Add a task |
+| `/wanderlist here <task>` | Add a task pinned to where you are |
+| `/wanderlist check` | Show the tasks for where you are now |
+| `/wanderlist options` | Open settings |
+| `/wanderlist debug` | Show character details (for bug reports) |
+
+`/wl` works as a shortcut for `/wanderlist` (unless another addon already uses it).
+
+You can also click the **minimap button** (left-click: list, right-click:
+settings; drag it around the minimap; hide it in settings) or the Wanderlist
+entry in the minimap's addon menu, where the client has one.
+
+In the list, type a task, pick a **Location**, and press **Add** (or Enter).
+Location and Add stay disabled until you've typed a task. The Location field
+is a combobox:
+
+- **Type in it to search** every zone and subzone in the game, from anywhere
+  ("gold" finds Goldshire, "menethil" finds Menethil Harbor and Menethil Keep).
+- **Click it or press Down** for the quick choices: **where you are** (zone,
+  subzone, or this exact spot) and your **map pin** (the waypoint placed by
+  Ctrl-clicking the world map, as an exact spot anywhere).
+
+The form works from the keyboard like one on the web:
+
+| Key | Task box | Location field | Add button | Keep location |
+| --- | --- | --- | --- | --- |
+| Tab / Shift+Tab | Next / previous (wraps around) | Next / previous; keeps the highlighted match if you typed or arrowed | Next / previous | Next / previous |
+| Up / Down | | Open the list, then move through it | | |
+| Enter | Add the task | Pick the highlighted match (list open), or add the task (list closed) | Add the task | Add the task |
+| Space | | | Add the task | Turn on or off |
+| Escape | Stop typing (cancels an edit) | Close the list and put back the previous choice; again to stop typing | Stop typing | Stop typing |
+
+Tab skips Location and Add while they're disabled. The focused field has an accent outline. While any of them has focus, your
+movement and keybinds are paused, as in chat; Escape gives them back. Adding a
+task puts you back in the task box for the next one.
+
+After you add a task the Location field clears, unless **Keep location for the
+next task** is ticked: then it stays filled in (even after closing the list)
+for jotting down several errands for the same place. **Shift+Enter** ignores
+it and pins the task to where you are (precision set in settings).
+
+The list has a **section per zone**, plus "No location" at the bottom. The zone
+you're in comes first and says "You are here"; the rest are A to Z. Click a
+section's header to collapse or expand it (remembered across sessions); adding
+a task to a collapsed section opens it. Rows only name the subzone or spot,
+since the section names the zone.
+
+Right-click a task, or click its `...` button, to set or change its location
+(same choices), remove it, share the task across characters, edit it or delete
+it. Tasks for where you are now sort first in their section.
+
+New tasks belong to the current character unless "New tasks are shared by all
+characters" is on. If the game hasn't reported which character you're on,
+the task isn't added (you get a chat message) rather than being shared by mistake.
+
+### Places
+
+| Pin | Matches when | Notes |
+| --- | --- | --- |
+| Zone | You're anywhere in the zone, including caves and buildings inside it | Stored by map ID, so it works in any game language |
+| Subzone | You're in that named subzone (e.g. Goldshire, or a city district like Trade District) of that zone | Stored by name. Subzone names come from the client in your language; city district names are English only for now |
+| Spot | You're within the radius (default 40 yards) of a point | From where you stand or from your map pin. Checked once a second, only while you're on a map with a spot task. Not available in instances |
+
+Shift+Enter and `/wanderlist here` use the precision chosen in settings (default:
+the whole zone; Subzone falls back to the zone when you aren't in a named subzone).
+
+Dungeons and raids aren't places yet. Search only finds a dungeon when the
+outdoor area around its entrance shares its name (Razorfen Kraul in The
+Barrens, Gnomeregan in Dun Morogh). Instanced maps like The Stockade aren't
+part of any zone in the game's tables, so they're missing.
+
+### When the popup appears
+
+Current behavior, open to change after in-game testing:
+
+- A task pops up when you arrive at its place. Leaving and coming back pops it up again.
+- Logging in and zoning through a loading screen pop up whatever is here; `/reload` doesn't.
+- Adding, pinning or reopening a task where you're standing doesn't pop it up.
+- In combat, the popup waits until combat ends (can be turned off).
+- Ticking off everything in the popup closes it.
+- The popup opens right of center (its center at 66% across and 70% up the
+  screen) and the list at 66% across, mid-height. Drag either one and it
+  remembers that spot instead.
+
+The rules live in `Wanderlist/Tracker.lua` (when to check and announce) and
+`Wanderlist/Core/Match.lua` (what counts as "here").
+
+### Skins
+
+Settings > General > Skin:
+
+- **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
+- **WoW Forever**: the game's own dialog borders, textured controls and gold accents (SND's Forever preset).
+
+Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
+switching skins, font or text size repaints both windows live. To add a skin,
+add a theme to `app:Appearance` in `Wanderlist/App.lua` and its ID to the `theme`
+setting's values. Note that only SND's untouched Forever preset gets the game
+artwork; recoloring or relabeling it makes it a flat theme.
+
+## Layout
+
+```
+Wanderlist/
+  Wanderlist.toc
+  Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
+  Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
+  Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)
+  Core/Groups.lua      Task list sections per zone (plain Lua, unit tested)
+  Data/Areas.lua       Every zone and its subzones (generated, don't edit)
+  App.lua              SND app, settings, skins, task commands
+  Locator.lua          Reads the player's location (all C_Map calls)
+  Tracker.lua          Location events -> popup
+  UI/Kit.lua           Shared window/button/text/scroll helpers
+  UI/ListWindow.lua    Task list window
+  UI/Popup.lua         Arrival popup
+  UI/PlacePicker.lua   Location search: the dialog and the Location dropdown
+  Options.lua          Settings panel (generated by SND)
+  Slash.lua            /wanderlist
+  Launcher.lua         Minimap button and addon-menu entry
+  Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
+Update Wanderlist.cmd  One-click link + patch update + tests
+plans/                 Planned work (dungeons and raids, maintenance dashboard)
+tests/run.lua          Unit tests for Core/
+tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
+tools/test.py          Runs the tests without a Lua install (via lupa)
+tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
+tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)
+tools/link-addon.ps1   Links the addon into the game for development
+```
+
+`Core/` never calls WoW or SND. Supporting another game version later should
+mean replacing `Locator.lua` and the UI layer, not the task model or matching.
+
+Saved data:
+
+- `WanderlistDB` (account-wide): tasks. Each task belongs to one character
+  (`Name-Realm`) or to all of them.
+- `WanderlistSettings` (account-wide): SND settings profiles (skin, fonts, popup options, window positions).
+
+## Zone and subzone data
+
+The game API can name an area but can't list a zone's subzones, so
+`Data/Areas.lua` is generated from the client's own tables (AreaTable,
+WMOAreaTable for city districts, UiMap, UiMapAssignment) as exported by
+[wago.tools](https://wago.tools) for WoW Forever (product `wowf`). After a game
+patch, `python tools/update-for-patch.py` regenerates it along with everything
+else (see [MAINTAINING.md](MAINTAINING.md)). To regenerate only the data:
+
+```sh
+python tools/build-areas.py                 # latest WoW Forever build
+python tools/build-areas.py --build 1.60.1.71542
+```
+
+Building interiors such as inns usually aren't tied to a zone in those tables,
+so they aren't searchable. Pin them while standing there (Subzone, or This spot).
+
+## Tests
+
+```sh
+lua tests/run.lua && lua tests/smoke.lua     # with Lua 5.1 installed
+python tools/test.py                         # otherwise (pip install lupa)
+```
+
+The smoke test catches load errors and broken wiring. It can't show layout,
+skins, fonts or real map data. Those need the game.
+
+## Not done yet
+
+- Only lightly tested in the game client so far.
+- No key binding.
+- Dungeons and raids can't be picked as places yet ([plan](plans/dungeons-and-raids.md)).
+- No drag-to-reorder, due dates or categories.
+- Subzone pins match by name, so they don't carry over if you change the game's language.
+- City district names in search are English only (other languages would need locale exports from wago.tools).

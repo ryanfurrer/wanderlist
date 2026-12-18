@@ -1,0 +1,14 @@
+# Packager output and secrets (API tokens go in GitHub secrets, never here)
+.release/
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

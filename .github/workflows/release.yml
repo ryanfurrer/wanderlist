@@ -1,0 +1,35 @@
+# Publishes a release when you push a version tag:
+#   git tag v0.1.0 && git push origin v0.1.0
+# Runs the tests, builds Wanderlist-v0.1.0.zip with BigWigsMods/packager (which
+# writes the tag into the TOC's @project-version@ and reads the game version
+# from "## Interface: 16001", i.e. WoW Forever), then uploads it to:
+#   - GitHub Releases (always)
+#   - CurseForge, when the CF_API_TOKEN secret and ## X-Curse-Project-ID are set
+#   - Wago, when the WAGO_API_TOKEN secret and ## X-Wago-ID are set
+# Tags with "alpha" or "beta" in them are uploaded as alpha/beta files.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+      GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the packager builds the changelog from commits since the last tag
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Tests
+        run: lua5.1 tests/run.lua && lua5.1 tests/smoke.lua
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2

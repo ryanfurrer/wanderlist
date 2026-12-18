@@ -1,0 +1,25 @@
+# Release packaging for BigWigsMods/packager (.github/workflows/release.yml).
+# The addon lives in the Wanderlist/ subfolder; the rest of the repo is
+# development tooling and stays out of the zip.
+package-as: Wanderlist
+
+move-folders:
+  Wanderlist/Wanderlist: Wanderlist
+
+ignore:
+  - AGENTS.md
+  - MAINTAINING.md
+  - README.md
+  - CHANGELOG.md
+  - Update Wanderlist.cmd
+  - docs
+  - plans
+  - tests
+  - tools
+  # The framework's own development files; the addon only loads src/ via Embed.xml.
+  - Wanderlist/Libs/SomethingNeedDoing/tests
+  - Wanderlist/Libs/SomethingNeedDoing/tools
+  - Wanderlist/Libs/SomethingNeedDoing/examples
+  - Wanderlist/Libs/SomethingNeedDoing/package.json
+
+# LICENSE (repo root) isn't ignored, so it lands inside the addon folder.

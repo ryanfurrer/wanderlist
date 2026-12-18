@@ -1,0 +1,46 @@
+-- /wanderlist (or /wl) chat commands.
+local _, ns = ...
+local app = ns.app
+
+local HELP = {
+    '/wanderlist (or /wl) - show or hide the task list',
+    '/wanderlist add <task> - add a task',
+    '/wanderlist here <task> - add a task pinned to where you are',
+    '/wanderlist check - show the tasks for where you are now',
+    '/wanderlist options - open settings',
+    '/wanderlist debug - show character details for bug reports',
+}
+
+local function handle(input)
+    input = (input or ''):gsub('^%s+', ''):gsub('%s+$', '')
+    local command, rest = input:match('^(%S+)%s*(.*)$')
+    command = command and command:lower() or ''
+
+    if command == '' then
+        ns.List:Toggle()
+    elseif command == 'add' then
+        ns.AddTask(rest, false)
+    elseif command == 'here' then
+        ns.AddTask(rest, true)
+    elseif command == 'check' then
+        ns.Tracker.AnnounceHere()
+    elseif command == 'debug' then
+        local sources = ns.CharacterSources()
+        for _, key in ipairs({ 'UnitName', 'UnitFullName', 'UnitFullNameRealm', 'GetNormalizedRealmName', 'GetRealmName' }) do
+            ns.Notify(key .. ' = ' .. tostring(sources[key]))
+        end
+        ns.Notify('Character = ' .. tostring(ns.CharacterKey()))
+        ns.Notify('New tasks shared = ' .. tostring(app:Get('newTasksAllCharacters')))
+    elseif command == 'options' or command == 'settings' or command == 'config' then
+        local ok, err = ns.options:Open()
+        if not ok then ns.Notify(err.message) end
+    else
+        for _, line in ipairs(HELP) do ns.Notify(line) end
+    end
+end
+
+-- /wl is a shortcut; if another addon already owns it, /wanderlist still works.
+for _, command in ipairs({ '/wanderlist', '/wl' }) do
+    local registered, err = app:Slash(command, handle)
+    if not registered then app.log:Info(command .. ' unavailable: ' .. tostring(err and err.message)) end
+end

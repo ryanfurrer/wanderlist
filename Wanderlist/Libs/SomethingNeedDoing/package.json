@@ -1,0 +1,47 @@
+{
+  "name": "somethingneeddoing",
+  "version": "0.6.2",
+  "description": "A microframework for building World of Warcraft addons. Registration, options panels & window chrome, font handling, slash commands, event handling & logging.",
+  "author": {
+    "name": "Matt Silverlock",
+    "email": "matt@eatsleeprepeat.net",
+    "url": "https://github.com/elithrar"
+  },
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elithrar/SomethingNeedDoing.git"
+  },
+  "files": [
+    "src/",
+    "Embed.xml",
+    "LICENSE",
+    "API.md",
+    "AGENTS.md",
+    "README.md",
+    "examples/",
+    "tests/",
+    "tools/",
+    "package.json",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "lua tests/run.lua",
+    "test:consumers": "lua tests/consumers.lua",
+    "check": "python3 tools/check.py"
+  },
+  "snd": {
+    "interface": 16001,
+    "lua": "5.1.4",
+    "loadOrder": [
+      "src/Core.lua",
+      "src/Diagnostics.lua",
+      "src/Scope.lua",
+      "src/State.lua",
+      "src/Settings.lua",
+      "src/UI.lua",
+      "src/Options.lua"
+    ]
+  }
+}

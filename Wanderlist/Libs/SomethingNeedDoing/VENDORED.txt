@@ -1,0 +1,4 @@
+SomethingNeedDoing v0.6.2
+Source: https://github.com/elithrar/SomethingNeedDoing
+Commit: dd74f734fa8152057ba517e54c6484b5406799d1
+Vendored unmodified. Update by replacing this folder with a newer tagged tree.

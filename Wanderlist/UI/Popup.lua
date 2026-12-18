@@ -1,0 +1,208 @@
+-- The "you've arrived" popup listing tasks for the current place.
+local _, ns = ...
+local app, Kit = ns.app, ns.Kit
+
+local Popup = { ids = {}, rows = {} }
+ns.Popup = Popup
+
+local WIDTH = 320
+local PAD = Kit.PAD
+local MAX_ROWS = 6
+local CHECK = 18
+-- Where the popup opens until it's dragged: center at 66% of the screen's
+-- width and 70% of its height (measured from the bottom).
+local DEFAULT_CENTER = { 0.66, 0.7 }
+
+local SAMPLE = {
+    { id = -1, text = 'Pick up the package from the innkeeper' },
+    { id = -2, text = 'Sell gray items and repair' },
+}
+
+function Popup:Build()
+    if self.frame then return self.frame end
+    local f = Kit.Window('WanderlistPopup', WIDTH, 160,
+        { x = 'popupX', y = 'popupY', moved = 'popupMoved', default = DEFAULT_CENTER })
+    self.frame = f
+
+    f.title = Kit.Text(f, 'heading', 'accent')
+    f.title:SetPoint('TOPLEFT', PAD, -PAD)
+    f.title:SetText('To do here')
+
+    f.where = Kit.Text(f, 'muted', 'muted')
+    f.where:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -6)
+    f.where:SetWidth(WIDTH - PAD * 2)
+    f.where:SetWordWrap(false)
+
+    f.body = CreateFrame('Frame', nil, f)
+    f.body:SetPoint('TOPLEFT', f.where, 'BOTTOMLEFT', 0, -12)
+    f.body:SetSize(WIDTH - PAD * 2, 1)
+
+    f.more = Kit.Text(f.body, 'muted', 'muted')
+
+    f.dismiss = Kit.Button(f, 'dismiss', 'Dismiss', 84, function() f:Hide() end)
+    f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
+    f.open = Kit.Button(f, 'open', 'Open list', 96, function()
+        ns.List:Open()
+        f:Hide()
+    end)
+    f.open:SetPoint('RIGHT', f.dismiss, 'LEFT', -6, 0)
+
+    f:HookScript('OnShow', function() self:Activate() end)
+    f:HookScript('OnHide', function() self:Deactivate() end)
+    return f
+end
+
+function Popup:Row(index)
+    local row = self.rows[index]
+    if row then return row end
+    row = CreateFrame('Frame', nil, self.frame.body)
+    row.check = Kit.Checkbox(row, 'done', function(box)
+        if row.taskID and row.taskID > 0 then
+            ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
+        end
+    end)
+    row.check:SetPoint('TOPLEFT', 0, -1)
+    row.text = Kit.Text(row, 'body', 'text')
+    row.text:SetPoint('TOPLEFT', row.check, 'TOPRIGHT', 8, 0)
+    row.text:SetWordWrap(true)
+    self.rows[index] = row
+    return row
+end
+
+function Popup:Tasks()
+    if self.preview then return SAMPLE end
+    local tasks = {}
+    for _, id in ipairs(self.ids) do
+        local task = ns.tasks and ns.tasks:Get(id)
+        if task then tasks[#tasks + 1] = task end
+    end
+    return tasks
+end
+
+function Popup:Render()
+    local f = self.frame
+    if not f or not f:IsShown() then return end
+    local tasks = self:Tasks()
+    if #tasks == 0 then
+        f:Hide()
+        return
+    end
+
+    local label = self.preview and 'Preview' or ns.hereState:Read().label
+    f.where:SetText(label ~= '' and label or ' ')
+
+    local width = WIDTH - PAD * 2
+    local textWidth = width - CHECK - 8
+    local y, open = 0, 0
+    local shown = math.min(#tasks, MAX_ROWS)
+    for index = 1, shown do
+        local task = tasks[index]
+        local row = self:Row(index)
+        row.taskID = task.id
+        row:ClearAllPoints()
+        row:SetPoint('TOPLEFT', 0, -y)
+        row:SetWidth(width)
+        row.check:SetChecked(task.done == true)
+        row.check:SetEnabled(not self.preview)
+        row.text:SetWidth(textWidth)
+        row.text:SetText(Kit.Escape(task.text))
+        row:SetAlpha(task.done and 0.55 or 1)
+        local height = math.max(CHECK + 2, row.text:GetStringHeight()) + 6
+        row:SetHeight(height)
+        row:Show()
+        y = y + height
+    end
+    for index = shown + 1, #self.rows do self.rows[index]:Hide() end
+    for _, task in ipairs(tasks) do
+        if not task.done then open = open + 1 end
+    end
+
+    local hidden = #tasks - shown
+    f.more:SetShown(hidden > 0)
+    if hidden > 0 then
+        f.more:ClearAllPoints()
+        f.more:SetPoint('TOPLEFT', 0, -y)
+        f.more:SetText(string.format('+%d more in your list', hidden))
+        y = y + f.more:GetStringHeight() + 6
+    end
+    f.body:SetHeight(math.max(1, y))
+
+    local top = PAD + f.title:GetStringHeight() + 6 + f.where:GetStringHeight() + 12
+    f:SetHeight(top + y + 12 + 24 + PAD)
+
+    -- Everything checked off: close shortly after the last tick.
+    if self.view then
+        if open == 0 then
+            local ok, handle = self.view:After(1.2, 'autoclose', function() f:Hide() end)
+            if Kit.Check(ok, handle) then self.autoclose = handle end
+        elseif self.autoclose then
+            self.autoclose:Cancel()
+            self.autoclose = nil
+        end
+    end
+end
+
+function Popup:RequestRender()
+    if self.view then Kit.Check(self.view:After(0, 'render', function() self:Render() end)) end
+end
+
+function Popup:Activate()
+    if self.view then self.view:Cancel() end
+    local view = app:Scope()
+    self.view = view
+    local f = self.frame
+    view:Watch(Kit.SelectPlacement(f), function(values) Kit.ApplyPlacement(f, values) end)
+    view:Watch(ns.tasksState:Select(function(state) return state.revision end), function() self:RequestRender() end)
+    view:Watch(app:SelectAppearance(function(value) return value end), function() self:RequestRender() end)
+    self:Render()
+end
+
+function Popup:Deactivate()
+    if self.view then
+        self.view:Cancel()
+        self.view = nil
+    end
+    self.autoclose = nil
+    self.ids = {}
+    self.preview = nil
+end
+
+local function playSound()
+    if not app:Get('popupSound') or not PlaySound or not SOUNDKIT then return end
+    local sound = SOUNDKIT.MAP_PING or SOUNDKIT.RAID_WARNING
+    if sound then PlaySound(sound) end
+end
+
+-- Show tasks by ID, merging with any already on screen.
+function Popup:Add(ids)
+    local f = self:Build()
+    if self.preview then
+        self.preview = nil
+        self.ids = {}
+    end
+    local seen = {}
+    for _, id in ipairs(self.ids) do seen[id] = true end
+    local added = false
+    for _, id in ipairs(ids) do
+        if not seen[id] then
+            self.ids[#self.ids + 1] = id
+            seen[id] = true
+            added = true
+        end
+    end
+    if not added then return end
+    playSound()
+    if f:IsShown() then
+        self:RequestRender()
+    else
+        f:Show()
+    end
+end
+
+function Popup:Preview()
+    local f = self:Build()
+    self.ids = {}
+    self.preview = true
+    playSound()
+    if f:IsShown() then self:Render() else f:Show() end
+end

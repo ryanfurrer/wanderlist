@@ -1,0 +1,79 @@
+-- Type-to-search over places. Plain Lua only.
+--
+-- entries: { { name = 'Goldshire', detail = 'Elwynn Forest', zone = true|nil, ... }, ... }
+-- Every word typed must appear in the entry's name or detail. Best matches first:
+-- exact name, name prefix, a word in the name starting with the query, then
+-- anything else. Zones win ties over subzones, then alphabetical.
+local _, ns = ...
+ns = ns or {}
+
+local Search = {}
+ns.Search = Search
+
+-- Lowercase and drop punctuation so "lions pride" finds "Lion's Pride Inn";
+-- hyphens become spaces so "cut throat" finds "Cut-Throat Alley".
+-- Only ASCII punctuation is touched; accented letters are kept.
+function Search.Normalize(text)
+    text = tostring(text or ''):lower()
+    text = text:gsub('%-', ' ')
+    text = text:gsub("[%'%.,:!%?%(%)\"]", '')
+    text = text:gsub('%s+', ' ')
+    text = text:gsub('^ ', '')
+    text = text:gsub(' $', '')
+    return text
+end
+
+local function words(text)
+    local result = {}
+    for word in text:gmatch('%S+') do result[#result + 1] = word end
+    return result
+end
+
+local function startsWith(text, prefix)
+    return text:sub(1, #prefix) == prefix
+end
+
+local function score(name, haystack, query, tokens)
+    for _, token in ipairs(tokens) do
+        if not haystack:find(token, 1, true) then return nil end
+    end
+    if name == query then return 0 end
+    if startsWith(name, query) then return 1 end
+    for _, word in ipairs(words(name)) do
+        if startsWith(word, tokens[1]) then return 2 end
+    end
+    if name:find(tokens[1], 1, true) then return 3 end
+    return 4 -- matched only through the detail (e.g. the zone name)
+end
+
+-- Adds normalized search keys to entries in place. Call once per entry list.
+function Search.Prepare(entries)
+    for _, entry in ipairs(entries) do
+        entry.key = Search.Normalize(entry.name)
+        entry.haystack = entry.key .. ' ' .. Search.Normalize(entry.detail)
+    end
+    return entries
+end
+
+function Search.Find(entries, query, limit)
+    query = Search.Normalize(query)
+    if query == '' then return {} end
+    local tokens = words(query)
+    local hits = {}
+    for _, entry in ipairs(entries) do
+        local rank = score(entry.key, entry.haystack, query, tokens)
+        if rank then hits[#hits + 1] = { entry = entry, rank = rank } end
+    end
+    table.sort(hits, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        local aZone, bZone = a.entry.zone == true, b.entry.zone == true
+        if aZone ~= bZone then return aZone end
+        if a.entry.key ~= b.entry.key then return a.entry.key < b.entry.key end
+        return Search.Normalize(a.entry.detail) < Search.Normalize(b.entry.detail)
+    end)
+    local result = {}
+    for index = 1, math.min(#hits, limit or 50) do result[index] = hits[index].entry end
+    return result
+end
+
+return Search
