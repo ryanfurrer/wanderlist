@@ -272,6 +272,15 @@ function Locator.Places()
     return placeIndex
 end
 
+-- The zone place for a zone's name, as the location search gives it, or nil.
+function Locator.ZonePlaceNamed(name)
+    if type(name) ~= 'string' or name == '' then return nil end
+    for _, entry in ipairs(Locator.Places()) do
+        if entry.zone and entry.name == name then return copy(entry.place) end
+    end
+    return nil
+end
+
 function Locator.Search(query, limit)
     local result = {}
     for index, entry in ipairs(ns.Search.Find(Locator.Places(), query, limit)) do

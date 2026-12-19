@@ -51,6 +51,28 @@ function Groups.Build(tasks, hereZone)
     return list
 end
 
+-- The place for a task added from a section's "+" button: the section's zone.
+-- A zone or subzone task gives it directly (their mapID is the zone's map).
+-- Otherwise the first task's place is reused, so the new task still lands in
+-- the same section. nil for "No location" or when no task has a place.
+function Groups.SectionPlace(section)
+    if type(section) ~= 'table' or section.key == Groups.NONE then return nil end
+    local fallback
+    for _, task in ipairs(section.tasks or {}) do
+        local place = task.place
+        if type(place) == 'table' and Groups.KeyOf(task) == section.key then
+            if (place.kind == 'zone' or place.kind == 'subzone') and place.zone == section.key then
+                return { kind = 'zone', mapID = place.mapID, zone = section.key, label = section.key }
+            end
+            fallback = fallback or place
+        end
+    end
+    if not fallback then return nil end
+    local copy = {}
+    for key, value in pairs(fallback) do copy[key] = value end
+    return copy
+end
+
 -- Collapsed sections are saved as one string setting: keys, one per line.
 function Groups.ParseCollapsed(text)
     local set = {}

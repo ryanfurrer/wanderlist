@@ -47,12 +47,15 @@ function Kit.Button(parent, id, label, width, onClick)
 end
 
 -- Hover tooltip. HookScript keeps SND's own OnEnter/OnLeave hover styling.
+-- body may be a function, called on each hover, for text that changes.
 function Kit.Tooltip(frame, title, body)
     frame:HookScript('OnEnter', function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, 'ANCHOR_TOP')
         GameTooltip:SetText(title)
-        if body then GameTooltip:AddLine(body, 1, 1, 1, true) end
+        local text = body
+        if type(text) == 'function' then text = text(self) end
+        if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     frame:HookScript('OnLeave', function()

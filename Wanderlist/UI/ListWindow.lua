@@ -14,6 +14,7 @@ local PAD = Kit.PAD
 local ROW_GAP = 8
 local CHECK, MORE = 18, 28
 local HEADER, SECTION_GAP = 24, 6
+local ADD = 22
 
 local function shorten(text, limit)
     if #text <= limit then return text end
@@ -187,9 +188,10 @@ function List:Row(index)
 end
 
 -- A section header, styled like a quest log category: a tinted band with the
--- zone name in the accent color, a +/- toggle and the open count on the right.
--- The zone you're in says "You are here". Click to expand or collapse.
---   [-] Stormwind City                    You are here   3
+-- zone name in the accent color, a +/- toggle, the open count and an add button
+-- on the right. The zone you're in says "You are here". Click to expand or
+-- collapse; the button starts a new task in that zone.
+--   [-] Stormwind City                    You are here   3  [+]
 local BAND_ALPHA, BAND_HOVER_ALPHA = 0.10, 0.18
 
 function List:Header(index)
@@ -208,6 +210,21 @@ function List:Header(index)
     header:SetScript('OnEnter', function(button) button.band:SetAlpha(BAND_HOVER_ALPHA) end)
     header:SetScript('OnLeave', function(button) button.band:SetAlpha(BAND_ALPHA) end)
 
+    -- A real button (bordered, unlike the +/- toggle), so it reads as an action.
+    header.add = Kit.Button(header, 'sectionAdd', '+', ADD, function() self:AddToSection(header.key) end)
+    header.add:SetHeight(18)
+    header.add:SetPoint('RIGHT', -4, 0)
+    Kit.Tooltip(header.add, 'Add a task here', function()
+        local section = self.sectionByKey and self.sectionByKey[header.key]
+        if not section or section.key == Groups.NONE then return 'Start a new task with no location.' end
+        return 'Start a new task in ' .. section.name .. '.'
+    end)
+    -- Moving onto the button leaves the header; keep the band lit meanwhile.
+    header.add:HookScript('OnEnter', function() header.band:SetAlpha(BAND_HOVER_ALPHA) end)
+    header.add:HookScript('OnLeave', function()
+        if not header:IsMouseOver() then header.band:SetAlpha(BAND_ALPHA) end
+    end)
+
     header.toggle = Kit.Text(header, 'emphasis', 'accent')
     header.toggle:SetPoint('LEFT', 8, 0)
     header.toggle:SetWidth(12)
@@ -215,7 +232,7 @@ function List:Header(index)
     header.toggle:SetJustifyV('MIDDLE')
 
     header.count = Kit.Text(header, 'muted', 'muted')
-    header.count:SetPoint('RIGHT', -8, 0)
+    header.count:SetPoint('RIGHT', header.add, 'LEFT', -8, 0)
     header.count:SetJustifyH('RIGHT')
     header.count:SetJustifyV('MIDDLE')
 
@@ -268,6 +285,7 @@ function List:Render()
     local tasks = {}
     local anyDone = false
     self.sectionKeys = {}
+    self.sectionByKey = {}
     for _, task in ipairs(ns.tasks and ns.tasks:All() or {}) do
         if Match.Visible(task, character) then
             self.sectionKeys[Groups.KeyOf(task)] = true
@@ -287,6 +305,7 @@ function List:Render()
         local header = self:Header(index)
         local open = not collapsed[section.key]
         header.key = section.key
+        self.sectionByKey[section.key] = section
         header:SetWidth(width)
         header:ClearAllPoints()
         header:SetPoint('TOPLEFT', 0, -y)
@@ -414,6 +433,24 @@ function List:Submit(pinHere)
         input:SetFocus()
         self:UpdateForm()
     end
+end
+
+-- The header's "+": fill in that section's zone and put the cursor in the
+-- task box. "No location" clears the location instead. The zone comes from the
+-- location search when it knows the name, else from the section's tasks.
+function List:AddToSection(key)
+    local f = self.frame
+    if not f then return end
+    self:CancelEdit()
+    self:CloseLocations()
+    local section = self.sectionByKey and self.sectionByKey[key]
+    local place
+    if section and section.key ~= Groups.NONE then
+        place = ns.Locator.ZonePlaceNamed(section.key) or Groups.SectionPlace(section)
+    end
+    self:SetDraftPlace(place)
+    f.input:SetFocus()
+    self:UpdateForm()
 end
 
 -- Tab order of the new-task form. Hidden or disabled fields are skipped.

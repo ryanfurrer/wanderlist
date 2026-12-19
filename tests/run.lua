@@ -275,6 +275,32 @@ test('sections: zone you are in first, then A to Z, then no location', function(
     assert(Groups.KeyOf({ place = { kind = 'spot', label = 'Somewhere (1, 2)' } }) == 'Somewhere (1, 2)')
 end)
 
+test('sections: the add button gets the section zone as a place', function()
+    local subzone = { kind = 'subzone', mapID = 1429, zone = 'Elwynn Forest', subzone = 'Goldshire', label = 'Goldshire, Elwynn Forest' }
+    local spot = { kind = 'spot', mapID = 1429, zone = 'Elwynn Forest', x = 0.4, y = 0.6, radius = 40, label = 'Elwynn Forest (40.0, 60.0)' }
+    local sections = Groups.Build({
+        { id = 1, text = 'a', place = spot },
+        { id = 2, text = 'b', place = subzone },
+        { id = 3, text = 'c' },
+        { id = 4, text = 'd', place = { kind = 'spot', mapID = 13, x = 0.1, y = 0.1, radius = 40, label = 'Somewhere (10.0, 10.0)' } },
+    }, '')
+    local byKey = {}
+    for _, section in ipairs(sections) do byKey[section.key] = section end
+    -- A subzone task gives the whole zone, even when a spot task comes first.
+    local place = Groups.SectionPlace(byKey['Elwynn Forest'])
+    assert(place.kind == 'zone' and place.mapID == 1429 and place.zone == 'Elwynn Forest' and place.label == 'Elwynn Forest')
+    assert(Store.ValidPlace(place))
+    -- Only spots: reuse the place (a copy), so the task lands in the same section.
+    local other = Groups.SectionPlace(byKey['Somewhere (10.0, 10.0)'])
+    assert(other.kind == 'spot' and other.label == 'Somewhere (10.0, 10.0)')
+    other.label = 'changed'
+    assert(byKey['Somewhere (10.0, 10.0)'].tasks[1].place.label == 'Somewhere (10.0, 10.0)', 'copied, not shared')
+    assert(Groups.KeyOf({ place = Groups.SectionPlace(byKey['Somewhere (10.0, 10.0)']) }) == 'Somewhere (10.0, 10.0)')
+    -- No location has none.
+    assert(Groups.SectionPlace(byKey[Groups.NONE]) == nil)
+    assert(Groups.SectionPlace(nil) == nil)
+end)
+
 test('sections: collapsed state round-trips through one string', function()
     local text = Groups.SetCollapsed('', 'Wetlands', true)
     text = Groups.SetCollapsed(text, Groups.NONE, true)

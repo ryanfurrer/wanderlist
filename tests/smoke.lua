@@ -521,6 +521,67 @@ step('sections expand and collapse, and remember it', function()
     f:Hide()
 end)
 
+step('the + on a section header starts a task in that zone', function()
+    ns.List:Open()
+    settle()
+    local f = ns.List.frame
+    local function section(name)
+        for _, header in ipairs(ns.List.headers) do
+            if header:IsShown() and header.name.text == name then return header end
+        end
+    end
+    local function click(button) button.scripts.OnClick(button, 'LeftButton') end
+    local before = #ns.tasks:All()
+
+    -- The tooltip names the zone.
+    local lines = {}
+    GameTooltip = {
+        SetOwner = function() end, Show = function() end, Hide = function() end,
+        SetText = function(_, text) lines[#lines + 1] = text end,
+        AddLine = function(_, text) lines[#lines + 1] = text end,
+    }
+    local wetlands = section('Wetlands')
+    wetlands.add.scripts.OnEnter(wetlands.add)
+    GameTooltip = nil
+    assert(table.concat(lines, '|') == 'Add a task here|Start a new task in Wetlands.', table.concat(lines, '|'))
+
+    -- Wetlands' +: the zone is filled in, the cursor is in the task box, and
+    -- the header click (collapse) didn't happen.
+    click(wetlands.add)
+    local draft = ns.List.draftPlace
+    assert(draft and draft.kind == 'zone' and draft.zone == 'Wetlands' and draft.mapID == 1437, 'Wetlands drafted')
+    assert(field():GetText() == 'Wetlands' and f.input:HasFocus())
+    assert(section('Wetlands').toggle.text == '-' and app:Get('collapsedZones') == '', 'not collapsed by the +')
+    typeInto(f.input, 'Buy fish')
+    press(f.input, 'ENTER')
+    settle()
+    local all = ns.tasks:All()
+    local added = all[#all]
+    assert(#all == before + 1 and added.text == 'Buy fish', 'added')
+    assert(added.place.kind == 'zone' and added.place.zone == 'Wetlands' and added.place.mapID == 1437)
+    assert(ns.List.draftPlace == nil and f.input:HasFocus(), 'location cleared for the next task')
+
+    -- Typed first, then +: the text stays and gets the zone.
+    typeInto(f.input, 'Sell wool')
+    click(section('Stormwind City').add)
+    assert(f.input:GetText() == 'Sell wool' and ns.List.draftPlace.zone == 'Stormwind City')
+    -- "No location" clears the location.
+    click(section('No location').add)
+    assert(ns.List.draftPlace == nil and field():GetText() == '' and f.input:GetText() == 'Sell wool')
+    f.input:SetText('')
+
+    -- While editing a task, + leaves the edit and starts a new task.
+    ns.List:BeginEdit(added.id)
+    assert(ns.List.editing == added.id)
+    click(section('Elwynn Forest').add)
+    assert(ns.List.editing == nil and f.input:GetText() == '' and ns.List.draftPlace.zone == 'Elwynn Forest')
+    assert(ns.tasks:All()[#ns.tasks:All()].text == 'Buy fish', 'the edited task is unchanged')
+
+    assert(ns.Command('Remove', added.id))
+    ns.List:SetDraftPlace(nil)
+    f:Hide()
+end)
+
 step('keyboard only: tab through the new-task form like a web form', function()
     moveTo(1453, 'Trade District', 0.6, 0.7)
     zone()

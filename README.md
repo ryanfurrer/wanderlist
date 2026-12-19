@@ -75,7 +75,9 @@ it and pins the task to where you are (precision set in settings).
 The list has a **section per zone**, plus "No location" at the bottom. The zone
 you're in comes first and says "You are here"; the rest are A to Z. Click a
 section's header to collapse or expand it (remembered across sessions); adding
-a task to a collapsed section opens it. Rows only name the subzone or spot,
+a task to a collapsed section opens it. The **+** button on the right of a
+header starts a new task in that zone: it fills in the location and puts the
+cursor in the task box (on "No location" it clears the location). Rows only name the subzone or spot,
 since the section names the zone.
 
 Right-click a task, or click its `...` button, to set or change its location
@@ -153,7 +155,7 @@ Wanderlist/
   Launcher.lua         Minimap button and addon-menu entry
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
-plans/                 Planned work (dungeons and raids, maintenance dashboard)
+plans/                 Planned work (dungeons and raids, maintenance dashboard, shared lists)
 docs/curseforge.md     The CurseForge project description
 .pkgmeta               What goes into the release zip
 .github/workflows/     Tests on every push; releases on version tags
