@@ -246,6 +246,48 @@ function Popup:Add(ids)
     end
 end
 
+-- What's on screen, to put back later (combat hides the popup), or nil when
+-- it's closed or showing the preview.
+function Popup:Snapshot()
+    local f = self.frame
+    if not f or not f:IsShown() or self.preview then return nil end
+    local ids = {}
+    for index, id in ipairs(self.ids) do ids[index] = id end
+    return { ids = ids, manual = self.manual == true, text = f.input:GetText() }
+end
+
+-- Put a snapshot back, quietly: tasks deleted meanwhile are left out, and a
+-- popup that opened on arrival only comes back if something is still open.
+-- Merges into the popup if it's already showing. Returns whether it showed.
+function Popup:Restore(saved)
+    local ids, open = {}, false
+    for _, id in ipairs(saved.ids) do
+        local task = ns.tasks and ns.tasks:Get(id)
+        if task then
+            ids[#ids + 1] = id
+            if not task.done then open = true end
+        end
+    end
+    if not open and not saved.manual then return false end
+    local f = self:Build()
+    if f:IsShown() and not self.preview then
+        local seen = {}
+        for _, id in ipairs(self.ids) do seen[id] = true end
+        for _, id in ipairs(ids) do
+            if not seen[id] then self.ids[#self.ids + 1] = id end
+        end
+        self.manual = self.manual or saved.manual
+        self:RequestRender()
+        return true
+    end
+    self.ids = ids
+    self.preview = nil
+    self.manual = saved.manual
+    if f:IsShown() then self:RequestRender() else f:Show() end
+    if saved.text and saved.text ~= '' then f.input:SetText(saved.text) end
+    return true
+end
+
 -- Opened by hand: these tasks (maybe none), kept open until dismissed. No
 -- sound, and the keyboard stays with the game (click the box to type).
 function Popup:ShowHere(ids)

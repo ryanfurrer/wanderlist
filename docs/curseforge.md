@@ -14,9 +14,9 @@ Made for **WoW Forever**.
 - **Plan from anywhere.** Type to search every zone and subzone in the game, or
   pick where you're standing or your world map pin.
 - **A popup when you arrive** listing what you wanted to do there. Tick tasks off
-  right in the popup, or add another task for where you are. It waits until
-  combat ends (optional). Closed it? Shift-click the minimap button, type
-  `/wl here`, or bind a key to bring it back.
+  right in the popup, or add another task for where you are. It stays out of
+  the way in combat and comes back after (optional). Closed it? Shift-click the
+  minimap button, type `/wl here`, or bind a key to bring it back.
 - **Sections per zone** that expand and collapse; the zone you're in comes first.
 - **Per character or shared.** Tasks belong to the character who made them, or
   to all your characters.

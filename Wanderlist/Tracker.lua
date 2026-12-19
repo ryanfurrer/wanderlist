@@ -10,6 +10,9 @@
 --     announce it.
 --   * Spot tasks are checked once a second, only while the player is on a map
 --     that has one.
+--   * In combat (setting: "Stay out of the way in combat"), new arrivals
+--     wait, and an open popup hides itself. When combat ends it comes back
+--     with the same tasks (if any are still open), plus whatever waited.
 --   * The popup also opens by hand (Tracker.ShowHere: Shift-click the minimap
 --     button, /wanderlist here, a key binding). Then it shows what's here even
 --     if that's nothing, so you can add the first task, and it stays open
@@ -25,6 +28,7 @@ local scope = app:Scope('tracker')
 local started = false        -- true after the first PLAYER_ENTERING_WORLD
 local present = {}           -- task id -> true for tasks matched last check
 local waitingForCombat = {}  -- task id -> true, announced after combat
+local hiddenForCombat        -- the popup's state when combat hid it
 local announceNext = false
 local polling                -- handle for spot polling, if active
 
@@ -119,7 +123,19 @@ warn(scope:Event('PLAYER_ENTERING_WORLD', function(isInitialLogin, isReloadingUi
     request(not isReloadingUi)
 end))
 
+-- Combat starts: get the popup out of the way, and remember what it showed.
+warn(scope:Event('PLAYER_REGEN_DISABLED', function()
+    if not app:Get('popupWaitForCombat') then return end
+    local saved = ns.Popup:Snapshot()
+    if not saved then return end
+    hiddenForCombat = saved
+    ns.Popup.frame:Hide()
+end))
+
 warn(scope:Event('PLAYER_REGEN_ENABLED', function()
+    local saved = hiddenForCombat
+    hiddenForCombat = nil
+    if saved then ns.Popup:Restore(saved) end
     local ids = {}
     for id in pairs(waitingForCombat) do
         if present[id] then ids[#ids + 1] = id end

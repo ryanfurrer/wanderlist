@@ -301,6 +301,61 @@ step('combat delays the popup until it ends', function()
     popup():Hide()
 end)
 
+step('an open popup hides in combat and comes back after', function()
+    -- Task 2 (Trade District) is here, and the popup shows it.
+    moveTo(1429, '', 0.4, 0.6)
+    zone()
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone()
+    local f = popup()
+    assert(f:IsShown() and popupIDs() == '2', 'arrived, got ' .. popupIDs())
+    f.input:SetFocus()
+    f.input:SetText('Buy a')
+
+    combat = true
+    W.event('PLAYER_REGEN_DISABLED')
+    assert(not f:IsShown(), 'out of the way in combat')
+    assert(not f.input:HasFocus(), 'keyboard back for the fight')
+    combat = false
+    local soundsBefore = sounds
+    W.event('PLAYER_REGEN_ENABLED')
+    settle()
+    assert(f:IsShown() and popupIDs() == '2', 'back after combat, got ' .. popupIDs())
+    assert(f.input:GetText() == 'Buy a', 'half-typed task kept')
+    assert(sounds == soundsBefore, 'coming back is quiet')
+
+    -- Everything done during combat: it stays closed.
+    combat = true
+    W.event('PLAYER_REGEN_DISABLED')
+    assert(ns.Command('SetDone', 2, true))
+    combat = false
+    W.event('PLAYER_REGEN_ENABLED')
+    settle()
+    assert(not f:IsShown(), 'nothing left to do, so it stays closed')
+    assert(ns.Command('SetDone', 2, false))
+
+    -- Opened by hand: comes back even with nothing open.
+    ns.Tracker.ShowHere()
+    assert(f:IsShown() and ns.Popup.manual)
+    combat = true
+    W.event('PLAYER_REGEN_DISABLED')
+    assert(not f:IsShown())
+    combat = false
+    W.event('PLAYER_REGEN_ENABLED')
+    assert(f:IsShown() and ns.Popup.manual, 'the one you opened comes back too')
+    f:Hide()
+
+    -- Setting off: it stays up through combat.
+    assert(app:Set('popupWaitForCombat', false))
+    ns.Tracker.ShowHere()
+    W.event('PLAYER_REGEN_DISABLED')
+    assert(f:IsShown(), 'left alone with the setting off')
+    W.event('PLAYER_REGEN_ENABLED')
+    assert(f:IsShown())
+    f:Hide()
+    assert(app:Set('popupWaitForCombat', true))
+end)
+
 step('reload does not announce', function()
     moveTo(1429, '', 0.4, 0.6)
     zone()

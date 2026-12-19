@@ -116,7 +116,9 @@ Current behavior, open to change after in-game testing:
 - A task pops up when you arrive at its place. Leaving and coming back pops it up again.
 - Logging in and zoning through a loading screen pop up whatever is here; `/reload` doesn't.
 - Adding, pinning or reopening a task where you're standing doesn't pop it up.
-- In combat, the popup waits until combat ends (can be turned off).
+- In combat, the popup stays out of the way (can be turned off): a new one waits
+  until combat ends, and an open one hides and comes back afterwards with the
+  same tasks, as long as any are still open.
 - Ticking off everything in the popup closes it, unless you're typing a new task in it.
 - You can open it yourself (Shift-click the minimap button, `/wl here`, or a key
   binding). Then it shows what's here even if that's nothing yet, so you can add
