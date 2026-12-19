@@ -1,4 +1,6 @@
--- The "you've arrived" popup listing tasks for the current place.
+-- The "you've arrived" popup listing tasks for the current place, with a box
+-- to add another task for where you are. It also opens by hand (see
+-- Tracker.ShowHere), and then stays open, even with nothing to show yet.
 local _, ns = ...
 local app, Kit = ns.app, ns.Kit
 
@@ -9,6 +11,7 @@ local WIDTH = 320
 local PAD = Kit.PAD
 local MAX_ROWS = 6
 local CHECK = 18
+local INPUT, BUTTON, GAP = 24, 24, 8
 -- Where the popup opens until it's dragged: center at 66% of the screen's
 -- width and 70% of its height (measured from the bottom).
 local DEFAULT_CENTER = { 0.66, 0.7 }
@@ -39,8 +42,26 @@ function Popup:Build()
 
     f.more = Kit.Text(f.body, 'muted', 'muted')
 
+    f.empty = Kit.Text(f.body, 'body', 'muted')
+    f.empty:SetPoint('TOPLEFT', 0, 0)
+    f.empty:SetWidth(WIDTH - PAD * 2)
+    f.empty:SetText('Nothing to do here yet.')
+
+    -- Add a task for where you are: type, Enter. Pinned like Shift+Enter in
+    -- the list (Settings > pin precision, zone by default).
+    local input = Kit.Input(f, 'hereTask', ns.TaskStore.MAX_TEXT)
+    f.input = input
+    input:SetPoint('BOTTOMLEFT', PAD, PAD + BUTTON + GAP)
+    input:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    Kit.Placeholder(input, 'Add a task here...')
+    Kit.FocusRing(input)
+    input:SetScript('OnEnterPressed', function() self:Submit() end)
+    input:SetScript('OnEscapePressed', function(box) box:ClearFocus() end)
+
     f.dismiss = Kit.Button(f, 'dismiss', 'Dismiss', 84, function() f:Hide() end)
     f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
+    Kit.Tooltip(f.dismiss, 'Dismiss',
+        'Bring it back with Shift-click on the minimap button, /wl here, or a key you set in Key Bindings > AddOns > Wanderlist.')
     f.open = Kit.Button(f, 'open', 'Open list', 96, function()
         ns.List:Open()
         f:Hide()
@@ -83,13 +104,19 @@ function Popup:Render()
     local f = self.frame
     if not f or not f:IsShown() then return end
     local tasks = self:Tasks()
-    if #tasks == 0 then
+    if #tasks == 0 and not self.manual then
         f:Hide()
         return
     end
 
     local label = self.preview and 'Preview' or ns.hereState:Read().label
     f.where:SetText(label ~= '' and label or ' ')
+
+    -- The hint names where a new task would be pinned.
+    local place = not self.preview and ns.CaptureHere() or nil
+    f.input.placeholder:SetText(place and ('Add a task for ' .. place.label .. '...') or 'Add a task here...')
+    f.input:SetEnabled(not self.preview)
+    Kit.UpdatePlaceholder(f.input)
 
     local width = WIDTH - PAD * 2
     local textWidth = width - CHECK - 8
@@ -125,14 +152,18 @@ function Popup:Render()
         f.more:SetText(string.format('+%d more in your list', hidden))
         y = y + f.more:GetStringHeight() + 6
     end
+    f.empty:SetShown(#tasks == 0)
+    if #tasks == 0 then y = f.empty:GetStringHeight() + 6 end
     f.body:SetHeight(math.max(1, y))
 
     local top = PAD + f.title:GetStringHeight() + 6 + f.where:GetStringHeight() + 12
-    f:SetHeight(top + y + 12 + 24 + PAD)
+    f:SetHeight(top + y + 12 + INPUT + GAP + BUTTON + PAD)
 
-    -- Everything checked off: close shortly after the last tick.
+    -- Everything checked off: close shortly after the last tick. Not when you
+    -- opened it yourself, or while you're typing a new task.
+    local typing = f.input:HasFocus() or f.input:GetText() ~= ''
     if self.view then
-        if open == 0 then
+        if open == 0 and not self.manual and not typing then
             local ok, handle = self.view:After(1.2, 'autoclose', function() f:Hide() end)
             if Kit.Check(ok, handle) then self.autoclose = handle end
         elseif self.autoclose then
@@ -165,6 +196,22 @@ function Popup:Deactivate()
     self.autoclose = nil
     self.ids = {}
     self.preview = nil
+    self.manual = nil
+    if self.frame then self.frame.input:SetText('') end
+end
+
+-- Enter in the popup's box: add the task where you are and list it here.
+function Popup:Submit()
+    local f = self.frame
+    if not f or self.preview then return end
+    local text = f.input:GetText()
+    if not text:match('%S') then return end
+    local ok, task = ns.AddTask(text, true)
+    if not ok then return end
+    if type(task) == 'table' then self.ids[#self.ids + 1] = task.id end
+    f.input:SetText('')
+    f.input:SetFocus()
+    self:RequestRender()
 end
 
 local function playSound()
@@ -197,6 +244,18 @@ function Popup:Add(ids)
     else
         f:Show()
     end
+end
+
+-- Opened by hand: these tasks (maybe none), kept open until dismissed. No
+-- sound, and the keyboard stays with the game (click the box to type).
+function Popup:ShowHere(ids)
+    local f = self:Build()
+    local list = {}
+    for index, id in ipairs(ids) do list[index] = id end
+    self.ids = list
+    self.preview = nil
+    self.manual = true
+    if f:IsShown() then self:RequestRender() else f:Show() end
 end
 
 function Popup:Preview()

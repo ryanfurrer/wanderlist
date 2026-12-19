@@ -1,7 +1,8 @@
 -- Ways to open Wanderlist from outside its windows: a minimap button you can drag
 -- around the minimap, and an entry in the minimap's addon menu (the Addon
 -- Compartment, named in Wanderlist.toc; ignored by clients without one).
--- Left-click toggles the task list, right-click opens settings.
+-- Left-click toggles the task list, Shift-click the tasks for where you are,
+-- right-click opens settings. Bindings.xml offers keys for the first two.
 --
 -- The minimap button uses the game's own minimap-button artwork in both skins,
 -- like every other addon's, so it sits in with its neighbors.
@@ -16,10 +17,19 @@ local ICON = 'Interface\\Icons\\INV_Misc_Note_01'
 local function click(mouse)
     if mouse == 'RightButton' then
         Kit.Check(ns.options:Open())
+    elseif IsShiftKeyDown and IsShiftKeyDown() then
+        ns.Tracker.ToggleHere()
     else
         ns.List:Toggle()
     end
 end
+
+-- Key bindings (Bindings.xml; Key Bindings > AddOns > Wanderlist).
+BINDING_HEADER_WANDERLIST = 'Wanderlist'
+BINDING_NAME_WANDERLIST_LIST = 'Show or hide the task list'
+BINDING_NAME_WANDERLIST_HERE = 'Show or hide tasks for where you are'
+function Wanderlist_ToggleList() ns.List:Toggle() end
+function Wanderlist_ToggleHere() ns.Tracker.ToggleHere() end
 
 local function openCount()
     local count, character = 0, ns.CharacterKey()
@@ -36,6 +46,7 @@ local function showTooltip(owner, anchor)
     local count = openCount()
     GameTooltip:AddLine(count == 1 and '1 open task' or (count .. ' open tasks'), 1, 1, 1)
     GameTooltip:AddLine('Left-click: task list', 0.7, 0.7, 0.7)
+    GameTooltip:AddLine('Shift-click: tasks here', 0.7, 0.7, 0.7)
     GameTooltip:AddLine('Right-click: settings', 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end

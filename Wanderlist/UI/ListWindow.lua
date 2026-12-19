@@ -21,22 +21,7 @@ local function shorten(text, limit)
     return text:sub(1, limit - 3) .. '...'
 end
 
-local function setPlaceholder(input)
-    input.placeholder:SetShown(input:GetText() == '' and not input:HasFocus())
-end
-
--- Keep the hint inside the box: both edges anchored, no wrapping, so a large
--- font truncates it instead of spilling over the buttons.
-local function addPlaceholder(input, text)
-    input.placeholder = Kit.Text(input, 'control', 'muted')
-    input.placeholder:SetPoint('LEFT', 8, 0)
-    input.placeholder:SetPoint('RIGHT', -8, 0)
-    input.placeholder:SetWordWrap(false)
-    input.placeholder:SetText(text)
-    input:HookScript('OnTextChanged', setPlaceholder)
-    input:HookScript('OnEditFocusGained', setPlaceholder)
-    input:HookScript('OnEditFocusLost', setPlaceholder)
-end
+local setPlaceholder, addPlaceholder = Kit.UpdatePlaceholder, Kit.Placeholder
 
 -- What a task row says about its place. The section already names the zone.
 local function placeDetail(place)

@@ -10,6 +10,10 @@
 --     announce it.
 --   * Spot tasks are checked once a second, only while the player is on a map
 --     that has one.
+--   * The popup also opens by hand (Tracker.ShowHere: Shift-click the minimap
+--     button, /wanderlist here, a key binding). Then it shows what's here even
+--     if that's nothing, so you can add the first task, and it stays open
+--     until dismissed.
 local _, ns = ...
 local app = ns.app
 local Match = ns.Match
@@ -91,17 +95,19 @@ local function request(announce)
     end))
 end
 
--- Announce whatever is here right now, even tasks already present (/wanderlist check).
-function Tracker.AnnounceHere()
+-- Open the popup by hand for where you are now, even with no tasks here.
+function Tracker.ShowHere()
     Tracker.Check(false)
     local ids = {}
     for id in pairs(present) do ids[#ids + 1] = id end
     table.sort(ids)
-    if #ids == 0 then
-        ns.Notify('No tasks here.')
-        return
-    end
-    ns.Popup:Add(ids)
+    ns.Popup:ShowHere(ids)
+end
+
+-- The same, or close the popup if it's already open.
+function Tracker.ToggleHere()
+    local frame = ns.Popup.frame
+    if frame and frame:IsShown() then frame:Hide() else Tracker.ShowHere() end
 end
 
 for _, event in ipairs({ 'ZONE_CHANGED', 'ZONE_CHANGED_INDOORS', 'ZONE_CHANGED_NEW_AREA' }) do

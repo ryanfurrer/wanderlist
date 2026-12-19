@@ -88,6 +88,25 @@ function Kit.LabeledCheckbox(parent, id, label, onClick)
     return box
 end
 
+-- Gray hint text inside an empty input, hidden while it has focus or text.
+-- Both edges are anchored and it doesn't wrap, so a large font truncates it
+-- instead of spilling out of the box.
+function Kit.UpdatePlaceholder(input)
+    input.placeholder:SetShown(input:GetText() == '' and not input:HasFocus())
+end
+
+function Kit.Placeholder(input, text)
+    input.placeholder = Kit.Text(input, 'control', 'muted')
+    input.placeholder:SetPoint('LEFT', 8, 0)
+    input.placeholder:SetPoint('RIGHT', -8, 0)
+    input.placeholder:SetWordWrap(false)
+    input.placeholder:SetText(text)
+    input:HookScript('OnTextChanged', Kit.UpdatePlaceholder)
+    input:HookScript('OnEditFocusGained', Kit.UpdatePlaceholder)
+    input:HookScript('OnEditFocusLost', Kit.UpdatePlaceholder)
+    return input.placeholder
+end
+
 function Kit.Input(parent, id, maxLetters)
     local input = control(parent, id, 'input')
     input:SetHeight(24)

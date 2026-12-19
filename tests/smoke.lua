@@ -712,6 +712,96 @@ step('minimap button opens the list and can be dragged around the minimap', func
     ns.List.frame:Hide()
 end)
 
+step('the popup adds tasks for where you are, and opens by hand', function()
+    local handler
+    for key, fn in pairs(SlashCmdList) do
+        if type(key) == 'string' and key:find('WANDERLIST') then handler = fn end
+    end
+    local function shift(down) IsShiftKeyDown = function() return down end end
+    local function last() local all = ns.tasks:All() return all[#all] end
+
+    -- A zone with no tasks: nothing pops up by itself.
+    if popup():IsShown() then popup():Hide() end
+    MAPS[1440] = { name = 'Ashenvale', mapType = 3, parentMapID = 13 }
+    moveTo(1440, '', 0.5, 0.5)
+    zone()
+    assert(not popup():IsShown(), 'nothing here to announce')
+
+    -- Shift-click on the minimap button opens it anyway, empty, ready to add to,
+    -- without taking the keyboard.
+    local button = _G.WanderlistMinimapButton
+    shift(true)
+    button.scripts.OnClick(button, 'LeftButton')
+    shift(false)
+    settle()
+    local f = popup()
+    assert(f:IsShown() and popupIDs() == '' and f.empty:IsShown(), 'empty popup')
+    assert(not ns.List.frame:IsShown(), 'Shift-click does not open the list')
+    assert(not f.input:HasFocus(), 'the keyboard stays with the game')
+    assert(f.input.placeholder.text == 'Add a task for Ashenvale...', f.input.placeholder.text)
+
+    -- Type a task and press Enter: added for Ashenvale and listed right there.
+    f.input:SetFocus()
+    typeInto(f.input, 'Chop wood')
+    press(f.input, 'ENTER')
+    settle()
+    local wood = last()
+    assert(wood.text == 'Chop wood' and wood.place.kind == 'zone' and wood.place.zone == 'Ashenvale')
+    assert(popupIDs() == tostring(wood.id) and not f.empty:IsShown(), 'listed in the popup')
+    assert(f.input:GetText() == '' and f.input:HasFocus(), 'ready for the next one')
+    press(f.input, 'ENTER')
+    assert(last().id == wood.id, 'Enter on an empty box adds nothing')
+    press(f.input, 'ESCAPE')
+    assert(not f.input:HasFocus())
+
+    -- Ticking everything off doesn't close a popup you opened yourself.
+    local row = ns.Popup.rows[1]
+    row.check:SetChecked(true)
+    row.check.scripts.OnClick(row.check)
+    settle(2)
+    assert(ns.tasks:Get(wood.id).done and f:IsShown(), 'opened by hand: stays open')
+
+    -- /wl here and the key bindings toggle it; /wl here <task> still adds.
+    handler('here')
+    assert(not f:IsShown())
+    handler('here')
+    assert(f:IsShown() and f.empty:IsShown(), 'done tasks are not listed again')
+    Wanderlist_ToggleHere()
+    assert(not f:IsShown(), 'key binding closes it')
+    Wanderlist_ToggleHere()
+    assert(f:IsShown(), 'and opens it')
+    f:Hide()
+    assert(BINDING_HEADER_WANDERLIST == 'Wanderlist' and BINDING_NAME_WANDERLIST_HERE and BINDING_NAME_WANDERLIST_LIST)
+    Wanderlist_ToggleList()
+    assert(ns.List.frame:IsShown(), 'list key binding')
+    ns.List.frame:Hide()
+    handler('here Fish the lake')
+    local fish = last()
+    assert(fish.text == 'Fish the lake' and fish.place.zone == 'Ashenvale' and not f:IsShown())
+
+    -- An arrival popup still closes when everything's done, but not while
+    -- you're typing a new task in it.
+    moveTo(1437, '', 0.5, 0.5)
+    zone()
+    if f:IsShown() then f:Hide() end
+    moveTo(1440, '', 0.5, 0.5)
+    zone()
+    assert(f:IsShown() and popupIDs() == tostring(fish.id), 'arrival announces, got ' .. popupIDs())
+    f.input:SetFocus()
+    typeInto(f.input, 'Half typed')
+    row = ns.Popup.rows[1]
+    row.check:SetChecked(true)
+    row.check.scripts.OnClick(row.check)
+    settle(2)
+    assert(f:IsShown(), 'stays open while typing')
+    f:Hide()
+    assert(f.input:GetText() == '' and not f.input:HasFocus(), 'closing clears the box')
+
+    assert(ns.Command('Remove', wood.id))
+    assert(ns.Command('Remove', fish.id))
+    MAPS[1440] = nil
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do

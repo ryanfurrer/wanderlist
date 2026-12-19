@@ -32,16 +32,21 @@ Or copy the `Wanderlist` folder into `World of Warcraft\_forever_\Interface\AddO
 | --- | --- |
 | `/wanderlist` | Show or hide the task list |
 | `/wanderlist add <task>` | Add a task |
+| `/wanderlist here` | Show or hide the popup for where you are |
 | `/wanderlist here <task>` | Add a task pinned to where you are |
-| `/wanderlist check` | Show the tasks for where you are now |
 | `/wanderlist options` | Open settings |
 | `/wanderlist debug` | Show character details (for bug reports) |
 
 `/wl` works as a shortcut for `/wanderlist` (unless another addon already uses it).
 
-You can also click the **minimap button** (left-click: list, right-click:
-settings; drag it around the minimap; hide it in settings) or the Wanderlist
-entry in the minimap's addon menu, where the client has one.
+You can also click the **minimap button** (left-click: list, Shift-click: the
+popup for where you are, right-click: settings; drag it around the minimap;
+hide it in settings) or the Wanderlist entry in the minimap's addon menu, where
+the client has one. **Key Bindings > AddOns > Wanderlist** has keys for the list
+and the popup.
+
+The popup has a box at the bottom: type a task and press Enter to add it for
+where you are (pinned at your Settings' pin precision, the zone by default).
 
 In the list, type a task, pick a **Location**, and press **Add** (or Enter).
 Location and Add stay disabled until you've typed a task. The Location field
@@ -112,7 +117,11 @@ Current behavior, open to change after in-game testing:
 - Logging in and zoning through a loading screen pop up whatever is here; `/reload` doesn't.
 - Adding, pinning or reopening a task where you're standing doesn't pop it up.
 - In combat, the popup waits until combat ends (can be turned off).
-- Ticking off everything in the popup closes it.
+- Ticking off everything in the popup closes it, unless you're typing a new task in it.
+- You can open it yourself (Shift-click the minimap button, `/wl here`, or a key
+  binding). Then it shows what's here even if that's nothing yet, so you can add
+  the first task, and it stays open until you dismiss it. It doesn't take the
+  keyboard: click its box to type.
 - The popup opens right of center (its center at 66% across and 70% up the
   screen) and the list at 66% across, mid-height. Drag either one and it
   remembers that spot instead.

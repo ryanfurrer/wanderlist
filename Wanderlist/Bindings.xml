@@ -1,0 +1,9 @@
+<Bindings>
+    <!-- Key Bindings > AddOns > Wanderlist. Names and functions: Launcher.lua. -->
+    <Binding name="WANDERLIST_LIST" header="WANDERLIST" category="ADDONS">
+        Wanderlist_ToggleList()
+    </Binding>
+    <Binding name="WANDERLIST_HERE" category="ADDONS">
+        Wanderlist_ToggleHere()
+    </Binding>
+</Bindings>

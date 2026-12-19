@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Wanderlist
 ## Notes: A to-do list that pins tasks to places and reminds you when you arrive.
-## Version: @project-version@
+## Version: next-7eb142f
 ## Author: Ryan Furrer
 ## X-License: MIT
 ## X-Curse-Project-ID: 1884499
