@@ -252,6 +252,14 @@ test('generated area data has zones, subzones and city districts', function()
     assert(byMap[1453] and byMap[1453]['Trade District'] == 0, 'Trade District (a city district) in Stormwind')
 end)
 
+test('the TOC leaves the version to the packager', function()
+    -- A built zip unpacked over the source (e.g. into AddOns, which links here)
+    -- would replace the token with a fixed version.
+    local toc = assert(io.open('Wanderlist/Wanderlist.toc', 'rb')):read('*a')
+    assert(toc:find('\n## Version: @project-version@', 1, true), 'TOC version must be @project-version@')
+    assert(not io.open('Wanderlist/LICENSE', 'rb'), 'LICENSE belongs at the repo root; the packager copies it in')
+end)
+
 test('sections: zone you are in first, then A to Z, then no location', function()
     local wetlands = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
     local tasks = {
