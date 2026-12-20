@@ -18,10 +18,21 @@ function Kit.Escape(text)
     return (tostring(text):gsub('|', '||'))
 end
 
+-- Colors a font string or texture: a theme color role (follows the skin) or
+-- a fixed RGBA table (Kit.DANGER).
+function Kit.Paint(object, color)
+    if type(color) == 'table' then
+        local set = object.SetTextColor or object.SetVertexColor
+        set(object, unpack(color))
+    else
+        Kit.Check(app.ui:Color(object, color or 'text'))
+    end
+end
+
 function Kit.Text(parent, role, color)
     local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
     Kit.Check(app.fonts:Apply(text, role or 'body'))
-    Kit.Check(app.ui:Color(text, color or 'text'))
+    Kit.Paint(text, color)
     text:SetJustifyH('LEFT')
     text:SetJustifyV('TOP')
     return text
@@ -64,7 +75,7 @@ function Kit.Icon(parent, size, color)
     icon.texture = icon:CreateTexture(nil, 'ARTWORK')
     icon.texture:SetAllPoints()
     if icon.texture.SetDesaturated then icon.texture:SetDesaturated(true) end
-    Kit.Check(app.ui:Color(icon.texture, color or 'text'))
+    Kit.Paint(icon.texture, color)
     icon.label = Kit.Text(icon, 'control', color or 'text')
     icon.label:SetPoint('CENTER')
     icon.label:SetJustifyH('CENTER')
@@ -81,16 +92,19 @@ function Kit.Icon(parent, size, color)
 end
 
 ---------------------------------------------------------------- buttons
--- Buttons in a few variants and sizes, after shadcn/ui's Button:
+-- Buttons in the variants and sizes of shadcn/ui's Button:
 --
---   variant  'default'  SND's themed button: bordered, and the game's own
---                       look in the WoW Forever skin. For actions: Add,
---                       Dismiss, Clear completed.
---            'ghost'    No border or fill until you point at it. For small,
---                       frequent actions that shouldn't compete with the
---                       content: settings, close, a section's +, a row's ...
---   size     'default'  24 tall        'icon'     24 x 24, icon only
---            'sm'       20 tall        'icon-sm'  20 x 20, icon only
+--   variant  'default'      SND's themed button: bordered, and the game's own
+--                           look in the WoW Forever skin. For most actions.
+--            'outline'      A thin border in the skin's border color, no fill.
+--            'secondary'    A soft fill, no border. A quieter action beside a
+--                           default one.
+--            'ghost'        Nothing until you point at it. For small, frequent
+--                           actions that shouldn't compete with the content.
+--            'destructive'  Red text on a faint red fill, for deleting.
+--            'link'         Accent text, underlined on hover.
+--   size     'xs' 18, 'sm' 20, 'default' 24, 'lg' 28 tall;
+--            'icon-xs', 'icon-sm', 'icon', 'icon-lg': square, icon only.
 --
 -- Kit.Button(parent, {
 --     id = 'add',              -- required for 'default' (SND keys controls by id)
@@ -102,16 +116,37 @@ end
 --     onClick = function(button) end,
 -- })
 --
--- Not here because nothing needs them yet: outline (the default already is
--- one), secondary, destructive (needs a red in both themes) and link.
+-- See them all in game with /wanderlist buttons (UI/Gallery.lua).
 local SIZES = {
-    default = { height = 24, pad = 12, icon = 16 },
+    xs = { height = 18, pad = 6, icon = 12 },
     sm = { height = 20, pad = 8, icon = 14 },
-    icon = { height = 24, pad = 8, icon = 16, square = true },
+    default = { height = 24, pad = 12, icon = 16 },
+    lg = { height = 28, pad = 16, icon = 18 },
+    ['icon-xs'] = { height = 18, pad = 4, icon = 12, square = true },
     ['icon-sm'] = { height = 20, pad = 6, icon = 14, square = true },
+    icon = { height = 24, pad = 8, icon = 16, square = true },
+    ['icon-lg'] = { height = 28, pad = 8, icon = 18, square = true },
 }
+Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg' }
+
+-- The WoW Forever skin must stay identical to SND's preset (that's what turns
+-- on the game's dialog art), so it can't gain a red. This one reads on both
+-- skins' dark backgrounds.
+Kit.DANGER = { 0.96, 0.42, 0.36, 1 }
+
+-- Drawn variants (everything but default). color: text and icon (a theme
+-- role, or RGBA). fill: the background (theme role or RGBA) and its alpha at
+-- rest, hovered and pressed. dim: content alpha at rest, when not 1.
+local VARIANTS = {
+    outline = { color = 'text', fill = 'accent', rest = 0, hover = 0.12, pressed = 0.22, border = 'border' },
+    secondary = { color = 'text', fill = 'text', rest = 0.08, hover = 0.14, pressed = 0.20 },
+    ghost = { color = 'text', fill = 'accent', rest = 0, hover = 0.16, pressed = 0.28, dim = 0.75 },
+    destructive = { color = Kit.DANGER, fill = Kit.DANGER, rest = 0.14, hover = 0.24, pressed = 0.34 },
+    link = { color = 'accent', underline = true },
+}
+Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
-local GHOST = { rest = 0.75, hover = 0.16, pressed = 0.28, disabled = 0.35 }
+local DISABLED = 0.35
 
 local buttons = setmetatable({}, { __mode = 'k' })
 
@@ -154,64 +189,99 @@ local function fit(button)
     end
 end
 
-local function paintGhost(button)
-    local content = button.content
-    if not button:IsEnabled() then
-        button.hover:SetAlpha(0)
-        content:SetAlpha(GHOST.disabled)
-    elseif button.pressed then
-        button.hover:SetAlpha(GHOST.pressed)
-        content:SetAlpha(1)
-    elseif button.hovered then
-        button.hover:SetAlpha(GHOST.hover)
-        content:SetAlpha(1)
-    else
-        button.hover:SetAlpha(0)
-        content:SetAlpha(GHOST.rest)
+local function paint(button)
+    local style = button.style
+    local state = not button:IsEnabled() and 'disabled'
+        or button.pressed and 'pressed' or button.hovered and 'hover' or 'rest'
+    if button.fill then
+        button.fill:SetAlpha(state == 'disabled' and (style.rest or 0) * DISABLED or style[state] or 0)
     end
+    if button.underline then button.underline:SetShown(state == 'hover' or state == 'pressed') end
+    if state == 'disabled' then
+        button.content:SetAlpha(DISABLED)
+    elseif state == 'rest' then
+        button.content:SetAlpha(style.dim or 1)
+    else
+        button.content:SetAlpha(1)
+    end
+end
+
+-- A 1-pixel outline in a theme color, inside the frame's edges.
+local function outline(frame, color)
+    local function edge(a, b, horizontal)
+        local texture = frame:CreateTexture(nil, 'BORDER')
+        texture:SetColorTexture(1, 1, 1, 1)
+        Kit.Paint(texture, color)
+        texture:SetPoint(a)
+        texture:SetPoint(b)
+        if horizontal then texture:SetHeight(1) else texture:SetWidth(1) end
+    end
+    edge('TOPLEFT', 'TOPRIGHT', true)
+    edge('BOTTOMLEFT', 'BOTTOMRIGHT', true)
+    edge('TOPLEFT', 'BOTTOMLEFT', false)
+    edge('TOPRIGHT', 'BOTTOMRIGHT', false)
+end
+
+local function drawn(parent, style)
+    local button = CreateFrame('Button', nil, parent)
+    button:RegisterForClicks('LeftButtonUp')
+    button.style = style
+    -- Content sits in its own frame so hover and disabled fade it as one.
+    button.content = CreateFrame('Frame', nil, button)
+    button.content:SetAllPoints()
+    if style.fill then
+        button.fill = button:CreateTexture(nil, 'BACKGROUND')
+        button.fill:SetColorTexture(1, 1, 1, 1)
+        Kit.Paint(button.fill, style.fill)
+        button.fill:SetAllPoints()
+    end
+    if style.border then outline(button, style.border) end
+    button:SetScript('OnEnter', function(self) self.hovered = true; paint(self) end)
+    button:SetScript('OnLeave', function(self) self.hovered, self.pressed = false, false; paint(self) end)
+    button:SetScript('OnMouseDown', function(self) self.pressed = true; paint(self) end)
+    button:SetScript('OnMouseUp', function(self) self.pressed = false; paint(self) end)
+    button:SetScript('OnEnable', paint)
+    button:SetScript('OnDisable', paint)
+    return button
 end
 
 function Kit.Button(parent, spec)
     local variant = spec.variant or 'default'
     local size = SIZES[spec.size or 'default'] or error('Wanderlist: unknown button size ' .. tostring(spec.size), 2)
+    local style = VARIANTS[variant]
     local button
     if variant == 'default' then
         button = control(parent, spec.id or error('Wanderlist: a default button needs an id', 2), 'button')
-    elseif variant == 'ghost' then
-        button = CreateFrame('Button', nil, parent)
-        button:RegisterForClicks('LeftButtonUp')
-        -- Content sits in its own frame so hover and disabled fade it as one.
-        button.content = CreateFrame('Frame', nil, button)
-        button.content:SetAllPoints()
-        button.hover = button:CreateTexture(nil, 'BACKGROUND')
-        button.hover:SetColorTexture(1, 1, 1, 1)
-        Kit.Check(app.ui:Color(button.hover, 'accent'))
-        button.hover:SetAllPoints()
-        button:SetScript('OnEnter', function(self) self.hovered = true; paintGhost(self) end)
-        button:SetScript('OnLeave', function(self) self.hovered, self.pressed = false, false; paintGhost(self) end)
-        button:SetScript('OnMouseDown', function(self) self.pressed = true; paintGhost(self) end)
-        button:SetScript('OnMouseUp', function(self) self.pressed = false; paintGhost(self) end)
-        button:SetScript('OnEnable', paintGhost)
-        button:SetScript('OnDisable', paintGhost)
+    elseif style then
+        button = drawn(parent, style)
     else
         error('Wanderlist: unknown button variant ' .. tostring(variant), 2)
     end
     button.variant, button.sizeSpec, button.fixedWidth = variant, size, spec.width
 
     local holder = button.content or button
+    local color = style and style.color or 'text'
     if not button.label then
-        button.label = Kit.Text(holder, 'control', 'text')
+        button.label = Kit.Text(holder, 'control', color)
         button.label:SetJustifyH('CENTER')
         button.label:SetJustifyV('MIDDLE')
     end
     button.label:SetText(spec.label or '')
+    if style and style.underline and not button.underline then
+        button.underline = holder:CreateTexture(nil, 'ARTWORK')
+        button.underline:SetColorTexture(1, 1, 1, 1)
+        Kit.Paint(button.underline, color)
+        button.underline:SetHeight(1)
+        button.underline:SetPoint('TOPLEFT', button.label, 'BOTTOMLEFT', 0, -1)
+        button.underline:SetPoint('TOPRIGHT', button.label, 'BOTTOMRIGHT', 0, -1)
+    end
     if spec.icon then
-        button.icon = button.icon or Kit.Icon(holder, size.icon, 'text')
+        button.icon = button.icon or Kit.Icon(holder, size.icon, color)
         button.icon:Set(spec.icon, nil)
     end
     button.Fit = fit
     fit(button)
-    if variant == 'ghost' then paintGhost(button) end
+    if style then paint(button) end
     buttons[button] = true
 
     button:SetScript('OnClick', spec.onClick)

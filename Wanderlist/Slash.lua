@@ -34,6 +34,9 @@ local function handle(input)
         end
         ns.Notify('Character = ' .. tostring(ns.CharacterKey()))
         ns.Notify('New tasks shared = ' .. tostring(app:Get('newTasksAllCharacters')))
+    elseif command == 'buttons' then
+        -- Every button style, for checking the look (not in the help list).
+        ns.Gallery:Toggle()
     elseif command == 'options' or command == 'settings' or command == 'config' then
         local ok, err = ns.options:Open()
         if not ok then ns.Notify(err.message) end

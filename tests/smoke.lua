@@ -1002,11 +1002,11 @@ step('buttons come in variants, and the list keeps to its grid', function()
 
     -- Ghost: quiet until pointed at, faded when disabled.
     local ghost = f.settings
-    assert(ghost.hover:GetAlpha() == 0 and ghost.content:GetAlpha() < 1)
+    assert(ghost.fill:GetAlpha() == 0 and ghost.content:GetAlpha() < 1)
     ghost.scripts.OnEnter(ghost)
-    assert(ghost.hover:GetAlpha() > 0 and ghost.content:GetAlpha() == 1)
+    assert(ghost.fill:GetAlpha() > 0 and ghost.content:GetAlpha() == 1)
     ghost.scripts.OnLeave(ghost)
-    assert(ghost.hover:GetAlpha() == 0)
+    assert(ghost.fill:GetAlpha() == 0)
     -- Art the client doesn't have: the text shows instead, and the button grows to fit.
     local missing = Kit.Button(f, { label = 'Settings', icon = { 'no-such-atlas' }, variant = 'ghost', size = 'icon' })
     assert(missing.icon.atlas == nil and missing.label:IsShown() and missing.width > 24)
@@ -1039,6 +1039,44 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(at(scroll, 'BOTTOMRIGHT')[4] == -Kit.PAD - 14 and ns.List.scroller.bar:IsShown(), 'room for the bar')
     scroll.height = height
     f:Hide()
+
+    -- Every variant draws in every size; /wl buttons shows them all.
+    for _, variant in ipairs(Kit.BUTTON_VARIANTS) do
+        for _, size in ipairs(Kit.BUTTON_SIZES) do
+            local button = Kit.Button(f, { id = 'test-' .. variant .. '-' .. size, label = 'Go', icon = Kit.ICONS.plus, variant = variant, size = size })
+            assert(button.variant == variant and button.height == button.sizeSpec.height, variant .. ' ' .. size)
+            if size:find('^icon') then assert(button.width == button.height and not button.label:IsShown()) end
+            button:Hide()
+        end
+    end
+    local outline = Kit.Button(f, { label = 'Go', variant = 'outline' })
+    assert(outline.fill:GetAlpha() == 0, 'outline: no fill at rest')
+    local destructive = Kit.Button(f, { label = 'Delete', variant = 'destructive' })
+    assert(destructive.label.textColor[1] == Kit.DANGER[1] and (destructive.fill.tint or destructive.fill.textColor)[1] == Kit.DANGER[1], 'destructive is red')
+    assert(destructive.fill:GetAlpha() > 0)
+    destructive:SetEnabled(false)
+    destructive.scripts.OnDisable(destructive)
+    assert(destructive.content:GetAlpha() < 0.5, 'disabled fades')
+    local link = Kit.Button(f, { label = 'Open', variant = 'link' })
+    assert(link.fill == nil and not link.underline:IsShown())
+    link.scripts.OnEnter(link)
+    assert(link.underline:IsShown(), 'link underlines on hover')
+    link.scripts.OnLeave(link)
+    assert(not link.underline:IsShown())
+    for _, b in ipairs({ outline, destructive, link }) do b:Hide() end
+
+    local handler
+    for key, fn in pairs(SlashCmdList) do
+        if type(key) == 'string' and key:find('WANDERLIST') then handler = fn end
+    end
+    handler('buttons')
+    settle()
+    local gallery = ns.Gallery.frame
+    assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS)
+    assert(#ns.Gallery.rows[1].buttons == #Kit.BUTTON_SIZES + 2)
+    assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
+    handler('buttons')
+    assert(not gallery:IsShown())
 end)
 
 step('no errors reported', function()

@@ -33,6 +33,7 @@ UI\Kit.lua
 UI\PlacePicker.lua
 UI\ListWindow.lua
 UI\Popup.lua
+UI\Gallery.lua
 Options.lua
 Slash.lua
 Launcher.lua

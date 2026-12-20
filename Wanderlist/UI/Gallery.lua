@@ -1,0 +1,122 @@
+-- /wanderlist buttons: every button variant in every size, for checking the
+-- look in both skins. Point at, press and click them to see their states; the
+-- last column is disabled. Not part of the normal UI.
+--
+--   Buttons                                                        [x]
+--   default      [xs] [sm] [ default ] [  lg  ]  [] [] [] []  [+ Add] [Off]
+--   outline      ...
+local _, ns = ...
+local app, Kit = ns.app, ns.Kit
+
+local Gallery = {}
+ns.Gallery = Gallery
+
+local PAD = Kit.PAD
+local NAME = 96      -- width of the variant name column
+local COLUMN_GAP, ROW_GAP = 10, 12
+
+local function cells()
+    local list = {}
+    for _, size in ipairs(Kit.BUTTON_SIZES) do
+        local square = size:find('^icon') ~= nil
+        list[#list + 1] = { size = size, label = square and '+' or 'Button', icon = square and Kit.ICONS.plus or nil }
+    end
+    list[#list + 1] = { size = 'default', label = 'Add', icon = Kit.ICONS.plus }
+    list[#list + 1] = { size = 'default', label = 'Disabled', disabled = true }
+    return list
+end
+
+function Gallery:Build()
+    if self.frame then return self.frame end
+    local f = CreateFrame('Frame', 'WanderlistButtonGallery', UIParent, 'BackdropTemplate')
+    self.frame = f
+    f:Hide()
+    f:SetFrameStrata('DIALOG')
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag('LeftButton')
+    f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
+    f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
+    f:SetClampedToScreen(true)
+    Kit.Check(app.ui:Style(f, 'dialog'))
+    if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistButtonGallery') end
+    f:SetPoint('CENTER')
+    f.close = Kit.CloseButton(f)
+
+    f.title = Kit.Text(f, 'heading', 'accent')
+    f.title:SetPoint('TOPLEFT', PAD, -PAD)
+    f.title:SetText('Buttons')
+    f.hint = Kit.Text(f, 'muted', 'muted')
+    f.hint:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
+    f.hint:SetText('Every variant and size. Point at and press them to check their states; the last column is disabled.')
+
+    -- Build every button first, then line them up in columns as wide as
+    -- their widest button.
+    local layout = cells()
+    self.rows = {}
+    for _, variant in ipairs(Kit.BUTTON_VARIANTS) do
+        local row = { variant = variant, buttons = {} }
+        row.name = Kit.Text(f, 'body', 'muted')
+        row.name:SetText(variant)
+        for index, cell in ipairs(layout) do
+            local button = Kit.Button(f, {
+                id = 'gallery-' .. variant .. '-' .. index,
+                label = cell.label, icon = cell.icon, variant = variant, size = cell.size,
+                tooltip = { variant .. ', ' .. cell.size },
+                onClick = function() end,
+            })
+            if cell.disabled then button:SetEnabled(false) end
+            row.buttons[index] = button
+        end
+        self.rows[#self.rows + 1] = row
+    end
+    self:Layout()
+    f:HookScript('OnHide', function()
+        if self.view then self.view:Cancel() end
+        self.view = nil
+    end)
+    return f
+end
+
+-- Positions everything; also run when fonts change (button widths follow).
+function Gallery:Layout()
+    local f = self.frame
+    local widths, rowHeight = {}, 0
+    for _, row in ipairs(self.rows) do
+        for index, button in ipairs(row.buttons) do
+            widths[index] = math.max(widths[index] or 0, button:GetWidth() or 0)
+            rowHeight = math.max(rowHeight, button:GetHeight() or 0)
+        end
+    end
+    local top = PAD + (f.title:GetStringHeight() or 0) + 8 + (f.hint:GetStringHeight() or 0) + 16
+    local y, right = top, 0
+    for _, row in ipairs(self.rows) do
+        row.name:ClearAllPoints()
+        row.name:SetPoint('LEFT', f, 'TOPLEFT', PAD, -(y + rowHeight / 2))
+        local x = PAD + NAME
+        for index, button in ipairs(row.buttons) do
+            button:ClearAllPoints()
+            button:SetPoint('CENTER', f, 'TOPLEFT', x + widths[index] / 2, -(y + rowHeight / 2))
+            x = x + widths[index] + COLUMN_GAP
+        end
+        right = math.max(right, x - COLUMN_GAP)
+        y = y + rowHeight + ROW_GAP
+    end
+    local width = math.max(right + PAD, PAD * 2 + (f.hint:GetStringWidth() or 0))
+    f:SetSize(width, y - ROW_GAP + PAD)
+end
+
+function Gallery:Toggle()
+    local f = self:Build()
+    if f:IsShown() then
+        f:Hide()
+        return
+    end
+    f:Show()
+    if self.view then self.view:Cancel() end
+    self.view = app:Scope()
+    self.view:Watch(app:SelectAppearance(function(value) return value end), function()
+        Kit.Check(self.view:After(0, 'layout', function() self:Layout() end))
+    end)
+end
