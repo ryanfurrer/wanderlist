@@ -128,8 +128,8 @@ Tab skips Location and Add while they're disabled. The focused field has an acce
 movement and keybinds are paused, as in chat; Escape gives them back. Adding a
 task puts you back in the task box for the next one.
 
-After you add a task the Location field clears, unless **Keep location for the
-next task** is ticked: then it stays filled in (even after closing the list)
+After you add a task the Location field clears, unless **Keep location** is
+switched on: then it stays filled in (even after closing the list)
 for jotting down several errands for the same place. **Shift+Enter** ignores
 it and pins the task to where you are (precision set in settings).
 
@@ -145,11 +145,12 @@ Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it or delete
 it. Tasks for where you are now sort first in their section.
 
-**Selecting several tasks**: the select button at the top of the list (beside
-**!**), Ctrl-click or Shift-click a task, or **Select** in a task's menu. Then
-click tasks (or their boxes) to pick them, Shift-click to pick everything
-between, or tick a section's box for all of it. The footer becomes a bar:
-**Mark done** (or **Not done** when they all are), **Location...**,
+**Selecting several tasks**: tick the **Select** box above the tasks (it picks
+every task shown; tick it again for none), Ctrl-click or Shift-click a task, or
+choose **Select** in a task's menu. Then click tasks (or their boxes) to pick
+them, Shift-click to pick everything between, or tick a section's box for all
+of it. The box shows how many are picked, and a row of buttons appears under
+it: **Mark done** (or **Not done** when they all are), **Location...**,
 **Share...** and **Delete** (which asks first). Right-click any task for the
 same choices. **Cancel**, or closing the list, stops selecting.
 
@@ -253,7 +254,8 @@ Wanderlist/
   Slash.lua            /wanderlist
   Launcher.lua         Minimap button and addon-menu entry
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
-                       MapPin.tga: map marker, from tools/make-map-pin.py)
+                       MapPin.tga: map marker; Circle.tga: switch parts;
+                       both from tools/make-map-pin.py)
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
 plans/                 Planned work (dungeons and raids, maintenance dashboard, shared lists,
@@ -265,7 +267,7 @@ docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = th
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tools/test.py          Runs the tests without a Lua install (via lupa)
-tools/make-map-pin.py  Draws Media/MapPin.tga from docs/logo-mark.png (needs Pillow)
+tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png) and Circle.tga (needs Pillow)
 tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
 tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)
 tools/link-addon.ps1   Links the addon into the game for development

@@ -648,9 +648,11 @@ step('add a task for a zone you are not in, and for the map pin', function()
 
     -- "Keep location" on: the place stays for the next task.
     assert(app:Get('keepLocation') == false, 'off by default')
+    assert(f.keep.knobOff:IsShown() and not f.keep.knobOn:IsShown(), 'the switch shows off')
     f.keep:SetChecked(true)
     f.keep.scripts.OnClick(f.keep, 'LeftButton')
     assert(app:Get('keepLocation') == true)
+    assert(f.keep.knobOn:IsShown() and not f.keep.knobOff:IsShown(), 'the switch slides on')
 
     typeInto(f.input, 'Buy fish')
     openDropdown()
@@ -1875,7 +1877,17 @@ step('select several tasks and change them together', function()
     list:Open()
     settle()
     local f = list.frame
-    assert(f.showDone:IsShown() and not f.selDone:IsShown())
+    assert(not f.actions:IsShown() and not f.selCancel:IsShown() and f.selAll.label:GetText() == 'Select')
+    -- The toolbar's box picks every task shown; again, none; Cancel ends it.
+    f.selAll:SetChecked(true)
+    f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
+    assert(list.selecting and #list:SelectedIDs() == #list.order and #list.order > 0, 'all of them')
+    assert(f.actions:IsShown() and f.selAll:GetChecked() and f.selAll.label:GetText() == #list.order .. ' selected')
+    f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
+    assert(list.selecting and #list:SelectedIDs() == 0 and f.selAll.label:GetText() == 'None selected')
+    assert(not f.selDone:IsEnabled(), 'nothing to act on')
+    f.selCancel.scripts.OnClick(f.selCancel, 'LeftButton')
+    assert(not list.selecting and not f.actions:IsShown())
     local function rowFor(id)
         for _, row in ipairs(list.rows) do
             if row:IsShown() and row.taskID == id then return row end
@@ -1889,7 +1901,7 @@ step('select several tasks and change them together', function()
     row.scripts.OnClick(row, 'LeftButton')
     ctrlDown = false
     assert(list.selecting and list.selected[first.id], 'started with the task clicked')
-    assert(f.selDone:IsShown() and not f.showDone:IsShown() and f.selCount:GetText() == '1 selected')
+    assert(f.actions:IsShown() and f.showDone:IsShown() and f.selAll.label:GetText() == '1 selected')
     assert(row.picked.alpha > 0 and row.check:GetChecked() and not row.more:IsShown())
     -- Shift-click: everything between.
     local third = elwynn.tasks[3]
@@ -1910,7 +1922,7 @@ step('select several tasks and change them together', function()
     header.pick.scripts.OnClick(header.pick)
     for _, task in ipairs(elwynn.tasks) do assert(list.selected[task.id]) end
     local count = #elwynn.tasks
-    assert(f.selCount:GetText() == count .. ' selected')
+    assert(f.selAll.label:GetText() == count .. ' selected')
 
     -- Share, move, mark done.
     list:BulkShare(true)
@@ -1943,7 +1955,7 @@ step('select several tasks and change them together', function()
     confirm:Choose()
     settle()
     assert(not ns.tasks:Get(first.id) and not list.selecting, 'deleted, and done selecting')
-    assert(f.showDone:IsShown())
+    assert(not f.actions:IsShown())
 
     -- The menu's Select, and closing the list, end it too.
     local other = ns.tasks:All()[1]

@@ -28,7 +28,9 @@ local TEXT_X = INDENT + CHECK + GAP
 local ACTION, ACTION_INSET = 24, 4
 local BAR = 14
 -- The footer's height, and the selection bar above it while selecting.
-local FOOTER, SELECT_BAR, SELECT_GAP = 24, 22, 8
+local FOOTER = 24
+-- The toolbar above the tasks, and the row of actions under it while selecting.
+local TOOLBAR, ACTIONS, ACTIONS_GAP = 24, 22, 6
 
 local function shorten(text, limit)
     if #text <= limit then return text end
@@ -73,13 +75,6 @@ function List:Build()
         onClick = function() ns.QuestPicker:Toggle() end,
     })
     f.quests:SetPoint('RIGHT', f.settings, 'LEFT', -2, 0)
-
-    f.select = Kit.Button(f, {
-        label = 'Select', icon = Kit.ICONS.select, variant = 'ghost', size = 'icon',
-        tooltip = { 'Select tasks', 'Pick several tasks to mark done, move, share or delete together. Ctrl-click a task to start with it.' },
-        onClick = function() self:SetSelecting(not self.selecting) end,
-    })
-    f.select:SetPoint('RIGHT', f.quests, 'LEFT', -2, 0)
 
     f.here = Kit.Text(f, 'muted', 'muted')
     f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
@@ -143,7 +138,8 @@ function List:Build()
     end)
     location:SetScript('OnTabPressed', function() self:LocationTab(Kit.ShiftDown()) end)
 
-    f.keep = Kit.LabeledCheckbox(f, 'keepLocation', 'Keep location for the next task', function(box)
+    -- A switch, so it doesn't read as one more task checkbox.
+    f.keep = Kit.Switch(f, 'Keep location', function(box)
         Kit.Check(app:Set('keepLocation', box:GetChecked() and true or false))
     end)
     f.keep:SetPoint('TOPLEFT', location, 'BOTTOMLEFT', 0, -8)
@@ -164,27 +160,45 @@ function List:Build()
     })
     f.clear:SetPoint('BOTTOMRIGHT', -PAD, PAD)
 
-    -- While selecting, the footer becomes the selection's bar:
-    --   [Mark done] [Location...] [Share...]
-    --   3 selected ................ [Delete]  Cancel
-    f.selDone = Kit.Button(f, { label = 'Mark done', variant = 'outline', size = 'sm', onClick = function() self:BulkDone() end })
-    f.selDone:SetPoint('BOTTOMLEFT', PAD, PAD + FOOTER + SELECT_GAP)
-    f.selPlace = Kit.Button(f, {
+    -- The toolbar above the tasks. Its box selects every task shown and
+    -- starts selecting; while selecting, it shows the count, Cancel, and a
+    -- row of actions under it:
+    --   [x] 3 selected ........................ Cancel
+    --   [Mark done] [Location...] [Share...] [Delete]
+    f.toolbar = CreateFrame('Frame', nil, f)
+    f.toolbar:SetHeight(TOOLBAR)
+    f.toolbar:SetPoint('TOPLEFT', f.keep, 'BOTTOMLEFT', 0, -10)
+    f.toolbar:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    f.toolbar.line = f.toolbar:CreateTexture(nil, 'ARTWORK')
+    f.toolbar.line:SetHeight(1)
+    f.toolbar.line:SetPoint('BOTTOMLEFT')
+    f.toolbar.line:SetPoint('BOTTOMRIGHT')
+    Kit.Tint(f.toolbar.line, 'border', 0.6)
+    f.selAll = Kit.LabeledCheckbox(f.toolbar, 'selectAll', 'Select', function(box) self:ToggleAll() end)
+    f.selAll:SetPoint('LEFT', INDENT, 0)
+    Kit.Tooltip(f.selAll, 'Select',
+        'Select every task shown, to mark done, move, share or delete them together. Untick the ones to leave out, or Ctrl-click a task to start with just that one.')
+    f.selCancel = Kit.Button(f.toolbar, { label = 'Cancel', variant = 'link', onClick = function() self:SetSelecting(false) end })
+    f.selCancel:SetPoint('RIGHT', 0, 0)
+
+    f.actions = CreateFrame('Frame', nil, f)
+    f.actions:SetHeight(ACTIONS)
+    f.actions:SetPoint('TOPLEFT', f.toolbar, 'BOTTOMLEFT', 0, -ACTIONS_GAP)
+    f.actions:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    f.selDone = Kit.Button(f.actions, { label = 'Mark done', variant = 'outline', size = 'sm', onClick = function() self:BulkDone() end })
+    f.selDone:SetPoint('LEFT', 0, 0)
+    f.selPlace = Kit.Button(f.actions, {
         label = 'Location...', variant = 'outline', size = 'sm',
         onClick = function(button) self:BulkPlace(button) end,
     })
     f.selPlace:SetPoint('LEFT', f.selDone, 'RIGHT', 6, 0)
-    f.selShare = Kit.Button(f, {
+    f.selShare = Kit.Button(f.actions, {
         label = 'Share...', variant = 'outline', size = 'sm',
         onClick = function(button) self:BulkShareMenu(button) end,
     })
     f.selShare:SetPoint('LEFT', f.selPlace, 'RIGHT', 6, 0)
-    f.selCount = Kit.Text(f, 'body', 'accent')
-    f.selCount:SetPoint('BOTTOMLEFT', PAD, PAD + 6)
-    f.selCancel = Kit.Button(f, { label = 'Cancel', variant = 'link', onClick = function() self:SetSelecting(false) end })
-    f.selCancel:SetPoint('BOTTOMRIGHT', -PAD, PAD)
-    f.selDelete = Kit.Button(f, { label = 'Delete', variant = 'destructive', onClick = function() self:BulkDelete() end })
-    f.selDelete:SetPoint('RIGHT', f.selCancel, 'LEFT', -10, 0)
+    f.selDelete = Kit.Button(f.actions, { label = 'Delete', variant = 'destructive', size = 'sm', onClick = function() self:BulkDelete() end })
+    f.selDelete:SetPoint('LEFT', f.selShare, 'RIGHT', 6, 0)
     self:UpdateSelectionBar()
 
     self.scroller = Kit.Scroller(f)
@@ -206,9 +220,8 @@ end
 function List:FitScroller(withBar)
     local f, scroll = self.frame, self.scroller.scroll
     scroll:ClearAllPoints()
-    scroll:SetPoint('TOPLEFT', f.location, 'BOTTOMLEFT', 0, -8 - CHECK - 12)
-    local bottom = PAD + FOOTER + 12 + (self.selecting and (SELECT_BAR + SELECT_GAP) or 0)
-    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - (withBar and BAR or 0), bottom)
+    scroll:SetPoint('TOPLEFT', f.toolbar, 'BOTTOMLEFT', 0, -6 - (self.selecting and (ACTIONS + ACTIONS_GAP) or 0))
+    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - (withBar and BAR or 0), PAD + FOOTER + 12)
     return (f:GetWidth() or WIDTH) - PAD * 2 - (withBar and BAR or 0)
 end
 
@@ -763,10 +776,10 @@ function List:OpenMenu(owner, id)
 end
 
 ---------------------------------------------------------------- selecting
--- Select mode: the title bar's Select button, Ctrl- or Shift-clicking a task,
--- or Select in a task's menu. Click tasks (or their boxes) to pick them,
+-- Select mode: the toolbar's box above the tasks (which picks them all),
+-- Ctrl- or Shift-clicking a task, or Select in a task's menu. Click tasks (or their boxes) to pick them,
 -- Shift-click for everything between, a section's box for all of it. The
--- footer turns into the selection's bar; Cancel (or closing the list) ends it.
+-- toolbar shows the count and the actions; Cancel (or closing the list) ends it.
 
 -- on: true/false. firstID: a task to start with.
 function List:SetSelecting(on, firstID)
@@ -839,19 +852,53 @@ local function allDone(ids)
     return #ids > 0
 end
 
+-- Every task shown (in open sections), in order.
+function List:ShownIDs()
+    return self.order or {}
+end
+
+function List:AllShownPicked()
+    local shown = self:ShownIDs()
+    if #shown == 0 then return false end
+    for _, id in ipairs(shown) do
+        if not self.selected[id] then return false end
+    end
+    return true
+end
+
+-- The toolbar's box: starts selecting with every task shown; while
+-- selecting, picks all of them, or none once they all are.
+function List:ToggleAll()
+    if not self.selecting then
+        self:SetSelecting(true)
+        for _, id in ipairs(self:ShownIDs()) do self.selected[id] = true end
+    elseif self:AllShownPicked() then
+        self.selected = {}
+    else
+        for _, id in ipairs(self:ShownIDs()) do self.selected[id] = true end
+    end
+    self.anchor = nil
+    self:Render()
+end
+
 function List:UpdateSelectionBar()
     local f = self.frame
-    if not (f and f.selDone) then return end
+    if not (f and f.selAll) then return end
     local on = self.selecting == true
-    f.showDone:SetShown(not on)
-    f.clear:SetShown(not on)
-    for _, item in ipairs({ f.selDone, f.selPlace, f.selShare, f.selCount, f.selDelete, f.selCancel }) do
-        item:SetShown(on)
+    f.actions:SetShown(on)
+    f.selCancel:SetShown(on)
+    f.selAll:SetEnabled(on or #self:ShownIDs() > 0)
+    if not on then
+        f.selAll:SetChecked(false)
+        f.selAll.label:SetText('Select')
+        f.selAll:FitLabel()
+        return
     end
-    if not on then return end
     local ids = self:SelectedIDs()
     local any = #ids > 0
-    f.selCount:SetText(any and string.format('%d selected', #ids) or 'Pick tasks to select')
+    f.selAll:SetChecked(self:AllShownPicked())
+    f.selAll.label:SetText(any and string.format('%d selected', #ids) or 'None selected')
+    f.selAll:FitLabel()
     f.selDone.label:SetText(allDone(ids) and 'Not done' or 'Mark done')
     for _, button in ipairs({ f.selDone, f.selPlace, f.selShare, f.selDelete }) do button:SetEnabled(any) end
 end

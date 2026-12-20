@@ -80,7 +80,6 @@ end
 Kit.ICONS = {
     settings = { 'uitools-icon-settings', 'questlog-icon-setting', 'gm-icon-settings' },
     quests = { 'questnormal' },
-    select = { 'uitools-icon-checkbox' },
     close = { 'uitools-icon-close' },
     plus = { 'uitools-icon-plus' },
     expanded = { 'uitools-icon-chevron-down' },
@@ -537,6 +536,85 @@ function Kit.LabeledCheckbox(parent, id, label, onClick)
     end
     box:FitLabel()
     return box
+end
+
+-- An on/off switch with a label, for a setting that sits among checkboxes
+-- for other things (Keep location, among the task checkboxes). WoW has no
+-- switch art, so it's drawn from a disc (Media/Circle) and a bar in the
+-- skin's colors: off, a dim track with the knob on the left; on, a gold
+-- track with the knob on the right. It works like a checkbox: SetChecked,
+-- GetChecked, a click flips it, FitLabel after fonts change.
+local CIRCLE = 'Interface\\AddOns\\Wanderlist\\Media\\Circle'
+local SWITCH_W, SWITCH_H, KNOB_INSET = 28, 16, 2
+local TRACK_ALPHA = { on = 0.55, off = 0.45 }
+
+local function paintSwitch(switch)
+    local on = switch:GetChecked() and true or false
+    for state, parts in pairs(switch.tracks) do
+        for _, part in ipairs(parts) do part:SetShown((state == 'on') == on) end
+    end
+    switch.knobOn:SetShown(on)
+    switch.knobOff:SetShown(not on)
+end
+
+function Kit.Switch(parent, label, onClick)
+    local switch = CreateFrame('CheckButton', nil, parent)
+    switch.isCheckbox = true
+    switch:SetSize(SWITCH_W, SWITCH_H)
+    -- The track: a disc at each end and a bar between, per state.
+    local function track(role, alpha)
+        local left = switch:CreateTexture(nil, 'BACKGROUND')
+        left:SetTexture(CIRCLE)
+        left:SetSize(SWITCH_H, SWITCH_H)
+        left:SetPoint('LEFT')
+        local right = switch:CreateTexture(nil, 'BACKGROUND')
+        right:SetTexture(CIRCLE)
+        right:SetSize(SWITCH_H, SWITCH_H)
+        right:SetPoint('RIGHT')
+        local middle = switch:CreateTexture(nil, 'BACKGROUND')
+        middle:SetColorTexture(1, 1, 1, 1)
+        middle:SetPoint('TOPLEFT', SWITCH_H / 2, 0)
+        middle:SetPoint('BOTTOMRIGHT', -SWITCH_H / 2, 0)
+        local parts = { left, right, middle }
+        for _, part in ipairs(parts) do
+            Kit.Check(app.ui:Color(part, role))
+            Kit.SetTint(part, alpha)
+        end
+        return parts
+    end
+    switch.tracks = { on = track('accent', TRACK_ALPHA.on), off = track('border', TRACK_ALPHA.off) }
+    local function knob(role, point, x)
+        local texture = switch:CreateTexture(nil, 'ARTWORK')
+        texture:SetTexture(CIRCLE)
+        texture:SetSize(SWITCH_H - KNOB_INSET * 2, SWITCH_H - KNOB_INSET * 2)
+        texture:SetPoint(point, x, 0)
+        Kit.Check(app.ui:Color(texture, role))
+        return texture
+    end
+    switch.knobOn = knob('accent', 'RIGHT', -KNOB_INSET)
+    switch.knobOff = knob('muted', 'LEFT', KNOB_INSET)
+
+    local setChecked = switch.SetChecked
+    function switch:SetChecked(value)
+        setChecked(self, value)
+        paintSwitch(self)
+    end
+    switch:SetScript('OnClick', function(self, ...)
+        paintSwitch(self)
+        if onClick then onClick(self, ...) end
+    end)
+
+    switch.label = Kit.Text(switch, 'control', 'text')
+    switch.label:SetPoint('LEFT', switch, 'RIGHT', 6, 0)
+    switch.label:SetJustifyV('MIDDLE')
+    switch.label:SetWordWrap(false)
+    switch.label:SetText(label)
+    function switch:FitLabel()
+        self:SetHitRectInsets(0, -(6 + self.label:GetStringWidth()), 0, 0)
+    end
+    switch:FitLabel()
+    switch:SetChecked(false)
+    return switch
 end
 
 -- Gray hint text inside an empty input, hidden while it has focus or text.

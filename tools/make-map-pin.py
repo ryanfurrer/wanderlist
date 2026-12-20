@@ -1,6 +1,7 @@
 # Draws Wanderlist/Media/MapPin.tga, the map marker: the green disc with a
 # gold rim like the game's quest markers, and the mark (docs/logo-mark.png) in
-# the middle. 64x64, drawn at 8x and scaled down. Needs Pillow.
+# the middle. 64x64, drawn at 8x and scaled down. Also Media/Circle.tga, a
+# white disc the Keep location switch (Kit.Switch) is drawn from. Needs Pillow.
 # Run from the repository root: python tools/make-map-pin.py
 import os
 from PIL import Image, ImageDraw, ImageFilter
@@ -52,4 +53,11 @@ m = mark.resize((mw, mh), Image.LANCZOS)
 img.alpha_composite(m, (int(c - mw / 2 - 0.5 * K), int(c - mh / 2 + 0.5 * K)))
 small = img.resize((N, N), Image.LANCZOS)
 small.save(os.path.join(out, 'MapPin.tga'))
+
+# A white disc on transparent, tinted in the game (Kit.Switch).
+disc = Image.new('L', (W, W), 0)
+ImageDraw.Draw(disc).ellipse((K, K, W - K - 1, W - K - 1), fill=255)
+circle = Image.new('RGBA', (N, N), (255, 255, 255, 0))
+circle.putalpha(disc.resize((N, N), Image.LANCZOS))
+circle.save(os.path.join(out, 'Circle.tga'))
 print('ok')
