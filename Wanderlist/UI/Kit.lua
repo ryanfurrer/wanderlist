@@ -636,6 +636,8 @@ function Kit.Place(frame, x, y)
     frame:SetPoint('CENTER', UIParent, 'CENTER', x * ratio, y * ratio)
 end
 
+-- Saves the window's center, and its size if it's resizable, in one write:
+-- a size saved on its own would put the window back on its old center first.
 function Kit.SavePosition(frame)
     local cx, cy = frame:GetCenter()
     local ux, uy = UIParent:GetCenter()
@@ -644,6 +646,12 @@ function Kit.SavePosition(frame)
     local function round(value) return math.floor(value + 0.5) end
     local values = { [frame.xKey] = round(cx * ratio - ux), [frame.yKey] = round(cy * ratio - uy) }
     if frame.movedKey then values[frame.movedKey] = true end
+    if frame.widthKey then
+        local width, height = frame:GetWidth(), frame:GetHeight()
+        if width and height then
+            values[frame.widthKey], values[frame.heightKey] = round(width), round(height)
+        end
+    end
     Kit.Check(app:SetMany(values))
 end
 
@@ -692,14 +700,6 @@ end
 local GRIP = 'Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-'
 local GRIP_SIZE = 16
 
-local function round(value) return math.floor(value + 0.5) end
-
-local function saveSize(frame)
-    local width, height = frame:GetWidth(), frame:GetHeight()
-    if not (width and height) then return end
-    Kit.Check(app:SetMany({ [frame.widthKey] = round(width), [frame.heightKey] = round(height) }))
-end
-
 -- Back to the size the window was made with (its settings' defaults too).
 function Kit.ResetSize(frame)
     local size = frame.defaultSize
@@ -730,8 +730,8 @@ function Kit.ResizeGrip(frame, min, max)
         if not frame.sizing then return end
         frame.sizing = false
         frame:StopMovingOrSizing()
-        -- Sizing anchors the frame by its corner; keep its new center too.
-        saveSize(frame)
+        -- Sizing anchors the frame by its corner; save its new center with
+        -- the size.
         Kit.SavePosition(frame)
     end)
     grip:SetScript('OnDoubleClick', function() Kit.ResetSize(frame) end)
@@ -780,6 +780,9 @@ function Kit.SelectPlacement(frame)
 end
 
 -- Vertical scroll area with an SND-styled scrollbar.
+-- The edge fade: an item's top within FADE of the bottom edge (or its bottom
+-- within FADE of the top edge) fades, down to FADE_MIN.
+local FADE, FADE_MIN = 40, 0.15
 function Kit.Scroller(parent)
     local scroll = CreateFrame('ScrollFrame', nil, parent)
     local content = CreateFrame('Frame', nil, scroll)
@@ -796,7 +799,11 @@ function Kit.Scroller(parent)
     bar:SetPoint('TOPLEFT', scroll, 'TOPRIGHT', 6, 0)
     bar:SetPoint('BOTTOMLEFT', scroll, 'BOTTOMRIGHT', 6, 0)
     Kit.Check(app.ui:Style(bar, 'scrollbar'))
-    bar:SetScript('OnValueChanged', function(_, value) scroll:SetVerticalScroll(value) end)
+    local scroller
+    bar:SetScript('OnValueChanged', function(_, value)
+        scroll:SetVerticalScroll(value)
+        scroller:Fade()
+    end)
 
     scroll:EnableMouseWheel(true)
     scroll:SetScript('OnMouseWheel', function(_, delta)
@@ -804,7 +811,7 @@ function Kit.Scroller(parent)
         bar:SetValue(math.max(low, math.min(high, bar:GetValue() - delta * 40)))
     end)
 
-    local scroller = { scroll = scroll, content = content, bar = bar }
+    scroller = { scroll = scroll, content = content, bar = bar, items = {}, contentHeight = 0 }
     function scroller:Width()
         return math.max(1, scroll:GetWidth())
     end
@@ -813,11 +820,35 @@ function Kit.Scroller(parent)
     function scroller:SetContentHeight(height, width)
         content:SetWidth(width or self:Width())
         content:SetHeight(math.max(1, height))
+        self.contentHeight = height
         local maximum = math.max(0, height - scroll:GetHeight())
         bar:SetMinMaxValues(0, maximum)
         bar:SetShown(maximum > 0)
         if bar:GetValue() > maximum then bar:SetValue(maximum) end
         scroll:SetVerticalScroll(bar:GetValue())
+        self:Fade()
+    end
+    -- What's in the content, for the edge fade: { frame, y (from the top),
+    -- height, alpha (the item's own, e.g. a finished task's) }. Set before
+    -- SetContentHeight.
+    function scroller:SetItems(items)
+        self.items = items
+    end
+    -- Like the game's scrolling panes: items fade out toward an edge with
+    -- more content past it, so it's clear there's more to scroll to.
+    function scroller:Fade()
+        local offset = scroll:GetVerticalScroll() or 0
+        local view = scroll:GetHeight() or 0
+        local moreAbove = offset > 0.5
+        local moreBelow = offset + view < self.contentHeight - 0.5
+        for _, item in ipairs(self.items) do
+            local top = item.y - offset
+            local alpha = 1
+            if moreBelow then alpha = math.min(alpha, (view - top) / FADE) end
+            if moreAbove then alpha = math.min(alpha, (top + item.height) / FADE) end
+            alpha = math.max(FADE_MIN, math.min(1, alpha))
+            item.frame:SetAlpha((item.alpha or 1) * alpha)
+        end
     end
     return scroller
 end

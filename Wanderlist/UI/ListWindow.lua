@@ -330,6 +330,7 @@ end
 function List:LayoutSections(sections, collapsed, here, width)
     local textWidth = math.max(40, width - TEXT_X - (ACTION + ACTION_INSET + GAP))
     local y, rowCount = 0, 0
+    local items = {}
     for index, section in ipairs(sections) do
         local header = self:Header(index)
         local open = not collapsed[section.key]
@@ -344,18 +345,23 @@ function List:LayoutSections(sections, collapsed, here, width)
         header.count:SetText(section.open > 0 and tostring(section.open) or 'done')
         layoutHeader(header, section)
         header:Show()
+        items[#items + 1] = { frame = header, y = y, height = HEADER }
         y = y + HEADER + 4
 
         if open then
             for _, task in ipairs(section.tasks) do
                 rowCount = rowCount + 1
-                y = y + self:LayoutRow(self:Row(rowCount), task, y, width, textWidth, here)
+                local row = self:Row(rowCount)
+                local height = self:LayoutRow(row, task, y, width, textWidth, here)
+                items[#items + 1] = { frame = row, y = y, height = height - ROW_GAP, alpha = row:GetAlpha() }
+                y = y + height
             end
         end
         y = y + SECTION_GAP
     end
     for index = #sections + 1, #self.headers do self.headers[index]:Hide() end
     for index = rowCount + 1, #self.rows do self.rows[index]:Hide() end
+    self.scroller:SetItems(items)
     return y
 end
 

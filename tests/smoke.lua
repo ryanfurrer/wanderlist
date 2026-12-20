@@ -24,6 +24,7 @@ function methods:SetPushedTexture(value) self.pushedTexture = value end
 function methods:SetResizable(value) self.resizable = value end
 function methods:SetResizeBounds(...) self.resizeBounds = { ... } end
 function methods:StartSizing(corner) self.sizingFrom = corner end
+function methods:GetVerticalScroll() return self.offset or 0 end
 -- Like the client: a size change runs OnSizeChanged.
 local setSize = methods.SetSize
 function methods:SetSize(width, height)
@@ -1209,10 +1210,17 @@ step('the list resizes from its corner, and resets to its default size', functio
     assert(list.resizeBounds[1] == 300 and list.resizeBounds[2] == 340, 'not smaller than the content needs')
 
     -- Drag the corner out: the game resizes the frame, Wanderlist saves it.
+    -- The size and the new center go in one write, so the window doesn't jump
+    -- back to its old center in between.
     grip.scripts.OnMouseDown(grip, 'LeftButton')
     assert(list.sizingFrom == 'BOTTOMRIGHT')
     list:SetSize(520, 600)
+    local writes = 0
+    local setMany = app.SetMany
+    app.SetMany = function(...) writes = writes + 1; return setMany(...) end
     grip.scripts.OnMouseUp(grip, 'LeftButton')
+    app.SetMany = setMany
+    assert(writes == 1, 'size and position saved together')
     settle()
     assert(app:Get('listWidth') == 520 and app:Get('listHeight') == 600, 'size saved')
     assert(list.width == 520 and list.height == 600)
@@ -1238,6 +1246,33 @@ step('the list resizes from its corner, and resets to its default size', functio
     settle()
     assert(list.width == 380 and list.height == 480, 'Reset list size')
     list:Hide()
+end)
+
+step('scrolling content fades out toward an edge with more past it', function()
+    local Kit = ns.Kit
+    local holder = CreateFrame('Frame', nil, UIParent)
+    local s = Kit.Scroller(holder)
+    s.scroll.height = 100
+    local items = {}
+    for i = 1, 8 do
+        items[i] = { frame = CreateFrame('Frame', nil, s.content), y = (i - 1) * 30, height = 24 }
+    end
+    items[3].alpha = 0.55
+    s:SetItems(items)
+    s:SetContentHeight(240, 200)
+    -- At the top: nothing above, so only the bottom edge fades.
+    assert(items[1].frame:GetAlpha() == 1 and items[3].frame:GetAlpha() == 0.55, "a finished task keeps its own dimming")
+    assert(items[4].frame:GetAlpha() == 0.25, 'the last row in view fades')
+    assert(items[6].frame:GetAlpha() == 0.15, 'rows out of view are faintest')
+    -- Scrolled to the bottom: the top edge fades instead.
+    s.bar:SetValue(140)
+    s.bar.scripts.OnValueChanged(s.bar, 140)
+    assert(math.abs(items[6].frame:GetAlpha() - 34 / 40) < 1e-9, 'the first row in view fades')
+    assert(items[8].frame:GetAlpha() == 1, 'nothing below')
+    -- Everything fits: no fade.
+    s:SetContentHeight(90, 200)
+    assert(items[1].frame:GetAlpha() == 1 and items[2].frame:GetAlpha() == 1)
+    holder:Hide()
 end)
 
 step('no errors reported', function()
