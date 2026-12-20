@@ -1,0 +1,102 @@
+-- Which map icons to show for which tasks, and the minimap's geometry.
+-- Plain Lua only: the map lookups come in as functions from Locator.lua.
+local _, ns = ...
+ns = ns or {}
+
+local Pins = {}
+ns.Pins = Pins
+
+local function visible(task, character)
+    return task.owner == nil or task.owner == character
+end
+
+-- Icons for the map `mapID`, one per place with open tasks:
+--   * Tasks for a zone or city that sits inside this map (a continent, or a
+--     zone with a city in it) share one icon at its middle.
+--   * On a zone's own map: one icon per subzone, at its middle, and one per
+--     spot. Tasks for the whole zone have no point of their own, so none.
+-- lookup (from Locator):
+--   childCenter(zoneMapID) -> x, y | nil   the middle of that zone on this map
+--   subzoneCenter(subzone) -> x, y | nil   the middle of a subzone of this map
+--   spotOn(place) -> x, y | nil            a spot's point on this map
+-- Returns { { key, kind, x, y, label, ids = { taskID, ... } }, ... }, in the
+-- order the tasks come.
+function Pins.ForMap(tasks, character, mapID, lookup)
+    local pins, byKey = {}, {}
+    local function add(key, kind, x, y, label, id)
+        local pin = byKey[key]
+        if not pin then
+            pin = { key = key, kind = kind, x = x, y = y, label = label, ids = {} }
+            byKey[key] = pin
+            pins[#pins + 1] = pin
+        end
+        pin.ids[#pin.ids + 1] = id
+    end
+    for _, task in ipairs(tasks) do
+        local place = task.place
+        if place and not task.done and visible(task, character) then
+            if place.mapID == mapID then
+                if place.kind == 'subzone' and lookup.subzoneCenter then
+                    local x, y = lookup.subzoneCenter(place.subzone)
+                    if x then add('subzone:' .. place.subzone, 'subzone', x, y, place.label, task.id) end
+                elseif place.kind == 'spot' and lookup.spotOn then
+                    local x, y = lookup.spotOn(place)
+                    if x then
+                        add(string.format('spot:%.4f:%.4f', x, y), 'spot', x, y, place.label, task.id)
+                    end
+                end
+            else
+                local x, y
+                if lookup.childCenter then x, y = lookup.childCenter(place.mapID) end
+                if x then
+                    add('zone:' .. place.mapID, 'zone', x, y, place.zone or place.label, task.id)
+                elseif place.kind == 'spot' and lookup.spotOn then
+                    -- A spot pinned on another map (a parent's, say) that
+                    -- still falls on this one.
+                    x, y = lookup.spotOn(place)
+                    if x then
+                        add(string.format('spot:%.4f:%.4f', x, y), 'spot', x, y, place.label, task.id)
+                    end
+                end
+            end
+        end
+    end
+    return pins
+end
+
+---------------------------------------------------------------- minimap
+-- view (from Locator.MinimapView): the player's zone map and position on it,
+-- that map's size in yards, the minimap's view radius in yards, and the
+-- player's facing (radians, 0 = north, counterclockwise) when the minimap
+-- rotates, else nil.
+--   { mapID, x, y, width, height, radius, facing }
+-- Minimap offsets are in yards: right and up from the minimap's middle.
+
+-- A point on the view's map -> its offset on the minimap.
+function Pins.MinimapOffset(view, x, y)
+    local east = (x - view.x) * view.width
+    local north = -(y - view.y) * view.height
+    local facing = view.facing
+    if not facing then return east, north end
+    -- Turn the world so the way the player faces points up.
+    local c, s = math.cos(facing), math.sin(facing)
+    return c * east + s * north, -s * east + c * north
+end
+
+-- The reverse: a minimap offset -> a point on the view's map.
+function Pins.MinimapPoint(view, right, up)
+    local east, north = right, up
+    local facing = view.facing
+    if facing then
+        local c, s = math.cos(facing), math.sin(facing)
+        east, north = c * right - s * up, s * right + c * up
+    end
+    return view.x + east / view.width, view.y - north / view.height
+end
+
+-- Whether an offset is inside the (round) minimap.
+function Pins.OnMinimap(view, right, up)
+    return right * right + up * up <= view.radius * view.radius
+end
+
+return Pins

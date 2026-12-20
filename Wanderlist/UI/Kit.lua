@@ -66,6 +66,7 @@ end
 -- shows the button's text instead.
 Kit.ICONS = {
     settings = { 'uitools-icon-settings', 'questlog-icon-setting', 'gm-icon-settings' },
+    quests = { 'questnormal' },
     close = { 'uitools-icon-close' },
     plus = { 'uitools-icon-plus' },
     expanded = { 'uitools-icon-chevron-down' },
@@ -676,9 +677,23 @@ function Kit.Solid(frame)
     Kit.PlaceSolid(frame)
 end
 
--- A movable, skinned window that closes with Escape.
+-- Whether Escape closes the frame named `name` (the game closes the frames
+-- listed in UISpecialFrames).
+function Kit.SetEscapeCloses(name, closes)
+    if not UISpecialFrames then return end
+    for index = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[index] == name then table.remove(UISpecialFrames, index) end
+    end
+    if closes then table.insert(UISpecialFrames, name) end
+end
+
+local windowScope = app:Scope('kit-windows')
+
+-- A movable, skinned window that closes with Escape (or only while the
+-- boolean setting `escape` is on).
 -- placement: { x = settingKey, y = settingKey, moved = settingKey?, default = { fx, fy }?,
---              width = settingKey?, height = settingKey?, min = { w, h }?, max = { w, h }? }
+--              width = settingKey?, height = settingKey?, min = { w, h }?, max = { w, h }?,
+--              escape = settingKey? }
 --   x/y hold the saved center. If `moved` is given, the window opens with its
 --   center at `default` (fractions of the screen) until the player drags it.
 --   With width/height the window gets a resize grip in its bottom-right
@@ -702,7 +717,14 @@ function Kit.Window(name, width, height, placement)
     Kit.Check(app.ui:Style(frame, 'dialog'))
     local kept = app.layout:KeepOnScreen(frame, { margin = 8 })
     if not kept then frame:SetClampedToScreen(true) end
-    if UISpecialFrames then table.insert(UISpecialFrames, name) end
+    if placement.escape then
+        local key = placement.escape
+        windowScope:Watch(app:SelectSettings(function(values) return values[key] end), function(closes)
+            Kit.SetEscapeCloses(name, closes == true)
+        end)
+    else
+        Kit.SetEscapeCloses(name, true)
+    end
 
     frame.xKey, frame.yKey = xKey, yKey
     frame.movedKey, frame.defaultCenter = placement.moved, placement.default

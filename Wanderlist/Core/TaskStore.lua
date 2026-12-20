@@ -54,11 +54,18 @@ local function copyPlace(place)
     }
 end
 
+-- A task made from a quest keeps its quest ID (quest), and questTurnIn once
+-- Wanderlist has moved it to where the quest is turned in (see Quests.lua).
 local function copyTask(task)
     return {
         id = task.id, text = task.text, done = task.done, created = task.created,
         completed = task.completed, owner = task.owner, place = copyPlace(task.place),
+        quest = task.quest, questTurnIn = task.questTurnIn,
     }
+end
+
+local function validQuest(quest)
+    return finite(quest) and quest > 0 and quest == math.floor(quest)
 end
 Store.CopyTask = copyTask
 
@@ -88,7 +95,9 @@ function Store.Normalize(saved)
                     created = finite(task.created) and task.created or 0,
                     completed = finite(task.completed) and task.completed or nil,
                     owner = nonEmptyString(task.owner) and task.owner or nil,
+                    quest = validQuest(task.quest) and task.quest or nil,
                 }
+                if clean.quest and task.questTurnIn == true then clean.questTurnIn = true end
                 if task.place ~= nil then
                     if Store.ValidPlace(task.place) then
                         clean.place = copyPlace(task.place)
@@ -158,7 +167,16 @@ function Methods:All()
     return result
 end
 
--- options: { place = place?, owner = 'Name-Realm'? }  (no owner = every character)
+-- The task made from a quest for a character (owner nil = shared), or nil.
+function Methods:QuestTask(quest, owner)
+    for _, task in ipairs(self.db.tasks) do
+        if task.quest == quest and task.owner == owner then return copyTask(task) end
+    end
+    return nil
+end
+
+-- options: { place = place?, owner = 'Name-Realm'?, quest = questID? }
+-- (no owner = every character)
 function Methods:Add(text, options)
     options = options or {}
     local clean, err = cleanText(text)
@@ -169,9 +187,10 @@ function Methods:Add(text, options)
     end
     local ownerOK, ownerErr = checkOwner(options.owner)
     if not ownerOK then return false, ownerErr end
+    if options.quest ~= nil and not validQuest(options.quest) then return false, 'Invalid quest.' end
     local task = {
         id = self.db.nextID, text = clean, done = false, created = self.clock(),
-        owner = options.owner, place = copyPlace(options.place),
+        owner = options.owner, place = copyPlace(options.place), quest = options.quest,
     }
     self.db.nextID = self.db.nextID + 1
     self.db.tasks[#self.db.tasks + 1] = task
@@ -208,6 +227,22 @@ function Methods:SetPlace(id, place)
         if not ok then return false, err end
     end
     task.place = copyPlace(place)
+    return changed(self)
+end
+
+-- A quest task's objectives are done: move it to where the quest is turned in
+-- (place; nil keeps its place) and remember that, so it moves only once.
+function Methods:SetQuestTurnIn(id, place)
+    local task = find(self, id)
+    if not task then return false, 'That task no longer exists.' end
+    if not task.quest then return false, 'That task is not a quest.' end
+    if place ~= nil then
+        local ok, err = Store.ValidPlace(place)
+        if not ok then return false, err end
+    end
+    if task.questTurnIn and place == nil then return true end
+    task.questTurnIn = true
+    if place ~= nil then task.place = copyPlace(place) end
     return changed(self)
 end
 

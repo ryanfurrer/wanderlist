@@ -48,6 +48,7 @@ function List:Build()
         {
             x = 'listX', y = 'listY', moved = 'listMoved', default = DEFAULT_CENTER,
             width = 'listWidth', height = 'listHeight', min = MIN, max = MAX,
+            escape = 'listEscapeCloses',
         })
     self.frame = f
     -- Sections and rows are laid out for the width, so redo them on a resize.
@@ -63,6 +64,13 @@ function List:Build()
         onClick = function() Kit.Check(ns.options:Open()) end,
     })
     f.settings:SetPoint('RIGHT', f.close, 'LEFT', -2, 0)
+
+    f.quests = Kit.Button(f, {
+        label = '!', icon = Kit.ICONS.quests, variant = 'ghost', size = 'icon',
+        tooltip = { 'Add from quest log', 'Pick quests from your quest log to add as tasks.' },
+        onClick = function() ns.QuestPicker:Toggle() end,
+    })
+    f.quests:SetPoint('RIGHT', f.settings, 'LEFT', -2, 0)
 
     f.here = Kit.Text(f, 'muted', 'muted')
     f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)

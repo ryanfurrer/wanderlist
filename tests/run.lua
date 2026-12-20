@@ -6,8 +6,9 @@ assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Groups.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Pins.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Areas.lua'))('Wanderlist', ns)
-local Store, Match, Search, Groups = ns.TaskStore, ns.Match, ns.Search, ns.Groups
+local Store, Match, Search, Groups, Pins = ns.TaskStore, ns.Match, ns.Search, ns.Groups, ns.Pins
 
 local total, failed = 0, 0
 local function test(name, run)
@@ -405,6 +406,83 @@ test('generated area data has no developer leftovers', function()
             local lower = sub[2]:lower()
             assert(not lower:find('not used', 1, true) and not lower:find('delete me', 1, true) and not lower:find('unused', 1, true), sub[2])
         end
+    end
+end)
+
+test('quest tasks keep their quest, one per character, and move to the turn-in once', function()
+    local store = newStore()
+    local ok, task = store:Add('The Fargodeep Mine', { place = zonePlace, owner = 'A-R', quest = 62 })
+    assert(ok and task.quest == 62 and not task.questTurnIn)
+    assert(not store:Add('Bad', { quest = 1.5 }), 'whole quest IDs only')
+    assert(not store:Add('Bad', { quest = -3 }))
+    assert(store:QuestTask(62, 'A-R').id == task.id)
+    assert(store:QuestTask(62, 'B-R') == nil, 'another character has their own')
+    assert(store:QuestTask(63, 'A-R') == nil)
+    local revision = store:Revision()
+    assert(store:SetQuestTurnIn(task.id, spotPlace))
+    local moved = store:Get(task.id)
+    assert(moved.questTurnIn and moved.place.kind == 'spot' and store:Revision() == revision + 1)
+    assert(store:SetQuestTurnIn(task.id, nil) and store:Revision() == revision + 1, 'already moved: no change')
+    local _, plain = store:Add('Plain task')
+    assert(not store:SetQuestTurnIn(plain.id, spotPlace), 'only quest tasks')
+    -- Survives a save and reload; junk is dropped.
+    local db = Store.Normalize({ version = 1, nextID = 9, tasks = {
+        { id = 1, text = 'Q', quest = 62, questTurnIn = true },
+        { id = 2, text = 'Junk', quest = 'x', questTurnIn = true },
+    } })
+    assert(db.tasks[1].quest == 62 and db.tasks[1].questTurnIn == true)
+    assert(db.tasks[2].quest == nil and db.tasks[2].questTurnIn == nil)
+end)
+
+test('map pins: zones on a continent, subzones and spots on their zone', function()
+    local CONTINENT = 13
+    local tasks = {
+        { id = 1, text = 'Zone task', place = zonePlace },
+        { id = 2, text = 'Subzone task', place = subzonePlace },
+        { id = 3, text = 'Another in Goldshire', place = subzonePlace },
+        { id = 4, text = 'Spot task', place = spotPlace },
+        { id = 5, text = 'Done', done = true, place = spotPlace },
+        { id = 6, text = 'Someone else', owner = 'B-R', place = spotPlace },
+        { id = 7, text = 'City task', place = { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' } },
+        { id = 8, text = 'Unexplored', place = { kind = 'subzone', mapID = ELWYNN, zone = 'Elwynn Forest', subzone = 'Nowhere', label = 'Nowhere, Elwynn Forest' } },
+        { id = 9, text = 'No place' },
+    }
+    local centers = { [ELWYNN] = { 0.5, 0.7 }, [STORMWIND] = { 0.4, 0.6 } }
+    local continent = Pins.ForMap(tasks, 'A-R', CONTINENT, {
+        childCenter = function(mapID) local c = centers[mapID]; if c then return c[1], c[2] end end,
+        spotOn = function() return 0.5, 0.7 end,
+    })
+    assert(#continent == 2, 'one icon per zone: ' .. #continent)
+    assert(continent[1].key == 'zone:' .. ELWYNN and #continent[1].ids == 5 and continent[1].label == 'Elwynn Forest')
+    assert(continent[2].label == 'Stormwind City' and continent[2].ids[1] == 7)
+
+    local zone = Pins.ForMap(tasks, 'A-R', ELWYNN, {
+        childCenter = function(mapID) if mapID == STORMWIND then return 0.3, 0.2 end end,
+        subzoneCenter = function(name) if name == 'Goldshire' then return 0.42, 0.66 end end,
+        spotOn = function(place) return place.x, place.y end,
+    })
+    local kinds = {}
+    for _, pin in ipairs(zone) do kinds[pin.kind] = pin end
+    assert(#zone == 3, 'Goldshire, the spot and Stormwind: ' .. #zone)
+    assert(#kinds.subzone.ids == 2 and kinds.subzone.x == 0.42)
+    assert(kinds.spot.ids[1] == 4 and #kinds.spot.ids == 1, 'done and other characters\' tasks have no icon')
+    assert(kinds.zone.ids[1] == 7, 'a city inside the zone')
+end)
+
+test('minimap offsets turn with the player and back', function()
+    local view = { mapID = ELWYNN, x = 0.5, y = 0.5, width = 1000, height = 1000, radius = 100 }
+    local right, up = Pins.MinimapOffset(view, 0.55, 0.45)
+    assert(math.abs(right - 50) < 1e-9 and math.abs(up - 50) < 1e-9, 'north-east is up and right')
+    assert(Pins.OnMinimap(view, right, up))
+    assert(not Pins.OnMinimap(view, 80, 80), 'outside the round minimap')
+    -- Facing west, with a rotating minimap: west is up.
+    view.facing = math.pi / 2
+    right, up = Pins.MinimapOffset(view, 0.45, 0.5)
+    assert(math.abs(right) < 1e-9 and math.abs(up - 50) < 1e-9, right .. ',' .. up)
+    for _, facing in ipairs({ 0, 1, 2.5, 4 }) do
+        view.facing = facing
+        local x, y = Pins.MinimapPoint(view, Pins.MinimapOffset(view, 0.61, 0.43))
+        assert(math.abs(x - 0.61) < 1e-9 and math.abs(y - 0.43) < 1e-9, 'round trip at ' .. facing)
     end
 end)
 

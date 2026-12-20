@@ -161,6 +161,126 @@ C_Map = {
 function GetSubZoneText() return player.subzone end
 function GetRealZoneText() return MAPS[player.mapID] and MAPS[player.mapID].name or '' end
 
+-- The world map, the minimap's view and the quest log (UI/MapPins.lua, Quests.lua).
+function methods:Raise() end
+local altDown = false
+function IsAltKeyDown() return altDown end
+-- Where maps sit on others: { minX, maxX, minY, maxY }.
+local RECTS = {
+    [1429] = { [13] = { 0.40, 0.50, 0.70, 0.80 } },
+    [1453] = { [13] = { 0.42, 0.46, 0.62, 0.66 }, [1429] = { 0.20, 0.40, 0.10, 0.30 } },
+    [1437] = { [13] = { 0.45, 0.55, 0.30, 0.40 } },
+}
+C_Map.GetMapRectOnMap = function(child, top)
+    local rect = RECTS[child] and RECTS[child][top]
+    if rect then return rect[1], rect[2], rect[3], rect[4] end
+    return 0, 0, 0, 0
+end
+C_Map.GetMapInfoAtPosition = function(mapID, x, y)
+    for child, tops in pairs(RECTS) do
+        local rect = tops[mapID]
+        if rect and MAPS[child].parentMapID == mapID and x >= rect[1] and x <= rect[2] and y >= rect[3] and y <= rect[4] then
+            local info = MAPS[child]
+            return { mapID = child, name = info.name, mapType = info.mapType, parentMapID = info.parentMapID }
+        end
+    end
+    local info = MAPS[mapID]
+    return { mapID = mapID, name = info.name, mapType = info.mapType, parentMapID = info.parentMapID }
+end
+-- Elwynn Forest: the zone's own area everywhere, Goldshire in a box (explored).
+local AREAS = { [12] = 'Elwynn Forest', [87] = 'Goldshire' }
+C_Map.GetAreaInfo = function(areaID) return AREAS[areaID] end
+local function inGoldshire(x, y) return x >= 0.38 and x <= 0.46 and y >= 0.60 and y <= 0.70 end
+C_MapExplorationInfo = {
+    GetExploredAreaIDsAtPosition = function(mapID, position)
+        if mapID ~= 1429 then return nil end
+        local x, y = position:GetXY()
+        if inGoldshire(x, y) then return { 12, 87 } end
+        return { 12 }
+    end,
+}
+C_Minimap = { GetViewRadius = function() return 100 end }
+local cvars = { rotateMinimap = '0' }
+C_CVar = { GetCVar = function(name) return cvars[name] end }
+function GetPlayerFacing() return 0 end
+
+MapCanvasDataProviderMixin = {}
+function MapCanvasDataProviderMixin:OnAdded(map) self.owningMap = map end
+function MapCanvasDataProviderMixin:OnRemoved() self.owningMap = nil end
+function MapCanvasDataProviderMixin:GetMap() return self.owningMap end
+function CreateFromMixins(...)
+    local result = {}
+    for _, mixin in ipairs({ ... }) do for key, value in pairs(mixin) do result[key] = value end end
+    return result
+end
+WorldMapFrame = CreateFrame('Frame', 'WorldMapFrame', UIParent)
+WorldMapFrame:Hide()
+WorldMapFrame.canvas = CreateFrame('Frame', nil, WorldMapFrame)
+WorldMapFrame.canvas:SetSize(1000, 700)
+WorldMapFrame.mapID, WorldMapFrame.clickHandlers, WorldMapFrame.providers = 1429, {}, {}
+function WorldMapFrame:GetCanvas() return self.canvas end
+function WorldMapFrame:GetMapID() return self.mapID end
+function WorldMapFrame:GetCanvasScale() return 2 end
+function WorldMapFrame:GetGlobalPinScale() return 1 end
+function WorldMapFrame:AddCanvasClickHandler(handler) table.insert(self.clickHandlers, handler) end
+function WorldMapFrame:RemoveCanvasClickHandler() end
+function WorldMapFrame:AddDataProvider(provider)
+    table.insert(self.providers, provider)
+    provider:OnAdded(self)
+end
+local function showMap(mapID)
+    WorldMapFrame.mapID = mapID
+    WorldMapFrame:Show()
+    for _, provider in ipairs(WorldMapFrame.providers) do provider:RefreshAllData() end
+end
+local function clickMap(x, y)
+    for _, handler in ipairs(WorldMapFrame.clickHandlers) do
+        if handler(WorldMapFrame, 'LeftButton', x, y) then return true end
+    end
+    return false
+end
+
+local questLog = {
+    { title = 'Elwynn Forest', isHeader = true },
+    { title = 'The Fargodeep Mine', questID = 62 },
+    { title = 'Princess Must Die!', questID = 88 },
+    { title = 'Wetlands', isHeader = true },
+    { title = 'Daily Grind', questID = 300 },
+}
+local questComplete, questFlagged, questPOIs = {}, {}, {}
+local function dropQuest(questID)
+    for index, entry in ipairs(questLog) do
+        if entry.questID == questID then table.remove(questLog, index) return end
+    end
+end
+C_QuestLog = {
+    GetNumQuestLogEntries = function() return #questLog end,
+    GetInfo = function(index)
+        local entry = questLog[index]
+        if not entry then return nil end
+        return { title = entry.title, isHeader = entry.isHeader == true, questID = entry.questID or 0, isHidden = false }
+    end,
+    IsComplete = function(questID) return questComplete[questID] == true end,
+    ReadyForTurnIn = function(questID) return questComplete[questID] == true end,
+    IsQuestFlaggedCompleted = function(questID) return questFlagged[questID] == true end,
+    GetQuestsOnMap = function(mapID)
+        local result = {}
+        for questID, poi in pairs(questPOIs) do
+            if poi.mapID == mapID then result[#result + 1] = { questID = questID, mapID = mapID, x = poi.x, y = poi.y } end
+        end
+        return result
+    end,
+}
+local menuModifiers = {}
+Menu = { ModifyMenu = function(tag, modify) menuModifiers[tag] = modify end }
+QuestMapFrame = CreateFrame('Frame', 'QuestMapFrame', UIParent)
+QuestMapFrame.DetailsFrame = CreateFrame('Frame', nil, QuestMapFrame)
+QuestMapFrame.DetailsFrame.BackFrame = CreateFrame('Frame', nil, QuestMapFrame.DetailsFrame)
+function QuestMapFrame_ShowQuestDetails(questID)
+    QuestMapFrame.DetailsFrame.questID = questID
+    QuestMapFrame.DetailsFrame:Show()
+end
+
 ---------------------------------------------------------------- load addon
 local ns = {}
 for _, file in ipairs({ 'Core', 'Diagnostics', 'Scope', 'State', 'Settings', 'UI', 'Options' }) do
@@ -1333,6 +1453,252 @@ step('the task menu is filled inside its border, not past it', function()
     assert(#openFills() == 0, 'Minimal keeps the native menu')
     assert(app:Set('theme', 'forever'))
     settle()
+end)
+
+step('Escape leaves the list open unless the setting says so', function()
+    local function closesOnEscape(name)
+        for _, entry in ipairs(UISpecialFrames) do if entry == name then return true end end
+        return false
+    end
+    assert(app:Get('listEscapeCloses') == false, 'off by default')
+    ns.List:Open()
+    settle()
+    assert(not closesOnEscape('WanderlistListWindow'), 'the list stays open on Escape')
+    assert(closesOnEscape('WanderlistPopup'), 'the popup still closes with Escape')
+    assert(app:Set('listEscapeCloses', true))
+    settle()
+    assert(closesOnEscape('WanderlistListWindow'))
+    assert(app:Set('listEscapeCloses', false))
+    settle()
+    assert(not closesOnEscape('WanderlistListWindow'))
+    ns.List.frame:Hide()
+end)
+
+local function shownPins(set)
+    local result = {}
+    for index = 1, set.count do
+        local pin = set.pins[index]
+        if pin:IsShown() then result[pin.data.key] = pin end
+    end
+    return result
+end
+
+step('the world map shows the logo where tasks are', function()
+    moveTo(1437, '', 0.5, 0.5) -- the Wetlands, out of the way
+    zone()
+    local goldshire = { kind = 'subzone', mapID = 1429, zone = 'Elwynn Forest', subzone = 'Goldshire', label = 'Goldshire, Elwynn Forest' }
+    assert(ns.AddTask('Map: a drink at the inn', goldshire))
+    assert(ns.AddTask('Map: by the river', { kind = 'spot', mapID = 1429, zone = 'Elwynn Forest', x = 0.8, y = 0.2, radius = 40, label = 'Elwynn Forest (80.0, 20.0)' }))
+    assert(ns.AddTask('Map: the Wetlands', { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }))
+    settle()
+
+    showMap(1429)
+    local world = ns.MapPins._world
+    local pins = shownPins(world)
+    local sub, spot = pins['subzone:Goldshire'], pins['spot:0.8000:0.2000']
+    assert(sub and sub.data.x >= 0.38 and sub.data.x <= 0.46 and sub.data.y >= 0.60 and sub.data.y <= 0.70,
+        'Goldshire marked inside Goldshire')
+    assert(spot, 'the spot is marked')
+    assert(sub.icon.texture:find('Media\\Minimap', 1, true), 'the logo')
+    -- The canvas is zoomed 2x: the pin is scaled back to its size, and placed
+    -- in its own units.
+    assert(spot.scale == 0.5 and spot.points[1] == 'CENTER' and spot.points[2] == WorldMapFrame.canvas)
+    assert(math.abs(spot.points[4] - 0.8 * 1000 / 0.5) < 1e-6 and math.abs(spot.points[5] + 0.2 * 700 / 0.5) < 1e-6)
+    assert(pins['zone:1453'], 'Stormwind City (inside Elwynn) has tasks too')
+
+    showMap(13)
+    pins = shownPins(world)
+    assert(pins['zone:1429'] and math.abs(pins['zone:1429'].data.x - 0.45) < 1e-9, 'Elwynn on the continent')
+    assert(pins['zone:1437'] and pins['zone:1453'], 'the Wetlands and Stormwind too')
+    assert(not pins['subzone:Goldshire'], 'subzones only on their zone')
+
+    assert(app:Set('mapIcons', false))
+    settle()
+    showMap(13)
+    assert(next(shownPins(world)) == nil, 'off in settings')
+    assert(app:Set('mapIcons', true))
+    settle()
+    WorldMapFrame:Hide()
+end)
+
+step('Alt-click the world map to add a task there', function()
+    showMap(1429)
+    assert(not clickMap(0.42, 0.65), 'a plain click is the game\'s')
+    altDown = true
+    assert(clickMap(0.42, 0.65), 'Alt-click is ours')
+    local quick = ns.QuickAdd
+    assert(quick:IsOpen() and quick.place.kind == 'subzone' and quick.place.subzone == 'Goldshire', 'Goldshire, explored')
+    assert(quick.frame.where:GetText() == 'Goldshire, Elwynn Forest')
+    assert(not quick.frame.add:IsEnabled(), 'Add waits for text')
+    quick.frame.input:SetText('Map: ask the innkeeper')
+    quick:Submit()
+    assert(not quick:IsOpen(), 'closes after adding')
+    local added = ns.tasks:All()[#ns.tasks:All()]
+    assert(added.text == 'Map: ask the innkeeper' and added.place.subzone == 'Goldshire')
+
+    assert(clickMap(0.8, 0.3))
+    assert(quick.place.kind == 'spot' and quick.place.mapID == 1429 and quick.place.label == 'Elwynn Forest (80.0, 30.0)',
+        'no named area there: a spot')
+    quick.frame:Hide()
+
+    showMap(13)
+    assert(clickMap(0.45, 0.75))
+    assert(quick.place.kind == 'zone' and quick.place.mapID == 1429, 'on a continent: the zone')
+    quick.frame:Hide()
+    local said = #chat
+    assert(clickMap(0.05, 0.05))
+    assert(not quick:IsOpen() and #chat == said + 1 and chat[#chat]:find('inside a zone', 1, true))
+
+    assert(app:Set('mapClickAdd', false))
+    settle()
+    assert(not clickMap(0.45, 0.75), 'off in settings')
+    assert(app:Set('mapClickAdd', true))
+    settle()
+    altDown = false
+    W.event('MODIFIER_STATE_CHANGED', 'LALT', 0)
+    WorldMapFrame:Hide()
+end)
+
+step('the minimap shows the zone\'s tasks, and Alt-click adds one there', function()
+    moveTo(1429, 'Goldshire', 0.42, 0.62)
+    zone()
+    local mini = ns.MapPins._minimap
+    settle()
+    local pins = shownPins(mini)
+    local sub = pins['subzone:Goldshire']
+    assert(sub, 'Goldshire is near')
+    assert(not pins['spot:0.8000:0.2000'], 'the far spot is off the minimap')
+    -- 70 units across 100 yards; north is up.
+    local perYard = 70 / 100
+    assert(math.abs(sub.points[4] - (sub.data.x - 0.42) * 1000 * perYard) < 1e-6)
+    assert(math.abs(sub.points[5] + (sub.data.y - 0.62) * 1000 * perYard) < 1e-6)
+
+    local overlay = _G.WanderlistMinimapClicks
+    assert(overlay and not overlay.mouseEnabled, 'plain clicks still ping')
+    altDown = true
+    W.event('MODIFIER_STATE_CHANGED', 'LALT', 1)
+    assert(overlay.mouseEnabled, 'Alt down: Wanderlist takes the click')
+    -- Alt let go without the game saying so: pointing at it lets go too.
+    altDown = false
+    overlay.scripts.OnEnter(overlay)
+    assert(not overlay.mouseEnabled)
+    altDown = true
+    W.event('MODIFIER_STATE_CHANGED', 'LALT', 1)
+    cursor[1], cursor[2] = 1000 + 35, 500 -- 50 yards east
+    overlay.scripts.OnClick(overlay, 'LeftButton')
+    local quick = ns.QuickAdd
+    assert(quick:IsOpen() and quick.place.kind == 'spot', 'east of Goldshire: a spot')
+    assert(quick.place.label == 'Elwynn Forest (47.0, 62.0)', quick.place.label)
+    quick.frame:Hide()
+    altDown = false
+    W.event('MODIFIER_STATE_CHANGED', 'LALT', 0)
+    assert(not overlay.mouseEnabled)
+    cursor[1], cursor[2] = 1000, 600
+
+    assert(app:Set('minimapIcons', false))
+    settle()
+    assert(next(shownPins(mini)) == nil, 'off in settings')
+    assert(app:Set('minimapIcons', true))
+    settle()
+end)
+
+step('quests: pick them from the log, and they follow the quest', function()
+    local Quests = ns.Quests
+    ns.QuestPicker:Open()
+    local picker = ns.QuestPicker
+    assert(picker.frame:IsShown() and #picker.entries == 3)
+    for _, entry in ipairs(picker.entries) do
+        assert(entry.picked, 'all ticked to start')
+        if entry.questID == 300 then entry.picked = false end
+    end
+    picker:UpdateForm()
+    assert(picker.frame.add.label:GetText() == 'Add 2')
+    picker:Submit()
+    assert(not picker.frame:IsShown())
+    local mine = Quests.TaskFor(62)
+    assert(mine and mine.text == 'The Fargodeep Mine' and mine.owner == 'Tester-Realm')
+    assert(mine.place and mine.place.kind == 'zone' and mine.place.mapID == 1429, 'in its zone')
+    assert(Quests.TaskFor(88) and not Quests.TaskFor(300))
+    picker:Open()
+    for _, entry in ipairs(picker.entries) do
+        if entry.questID == 62 then assert(entry.onList and not entry.picked, 'already on the list') end
+    end
+    picker.frame:Hide()
+
+    -- The quest log's right-click menu.
+    local function menuFor(questID)
+        local root = { buttons = {} }
+        function root:CreateDivider() end
+        function root:CreateButton(label, onClick)
+            local button = { label = label, onClick = onClick, enabled = true }
+            function button:SetEnabled(value) self.enabled = value end
+            self.buttons[#self.buttons + 1] = button
+            return button
+        end
+        menuModifiers.MENU_QUEST_MAP_LOG_TITLE({ questID = questID }, root)
+        return root.buttons[1]
+    end
+    local item = menuFor(300)
+    assert(item.label == 'Add to Wanderlist' and item.enabled)
+    item.onClick()
+    assert(Quests.TaskFor(300) and Quests.TaskFor(300).place.mapID == 1437, 'Daily Grind, in the Wetlands')
+    item = menuFor(300)
+    assert(item.label == 'On your Wanderlist' and not item.enabled)
+
+    -- The button on a quest's page.
+    local button = _G.WanderlistQuestDetailsButton
+    QuestMapFrame_ShowQuestDetails(62)
+    assert(button:GetText() == 'On Wanderlist' and not button:IsEnabled())
+
+    -- Objectives done: the task moves to the turn-in, if the map shows it.
+    questComplete[62], questPOIs[62] = true, { mapID = 1429, x = 0.41, y = 0.66 }
+    questComplete[88] = true
+    W.event('QUEST_LOG_UPDATE')
+    settle(0.7)
+    mine = Quests.TaskFor(62)
+    assert(mine.questTurnIn and mine.place.kind == 'spot' and mine.place.label == 'Turn in, Elwynn Forest (41.0, 66.0)',
+        mine.place.label)
+    local princess = Quests.TaskFor(88)
+    assert(not princess.questTurnIn and princess.place.kind == 'zone', 'no turn-in on the map yet: stays in its zone')
+    -- The marker shows up a moment later.
+    questPOIs[88] = { mapID = 1429, x = 0.5, y = 0.5 }
+    W.event('QUEST_POI_UPDATE')
+    settle(0.7)
+    princess = Quests.TaskFor(88)
+    assert(princess.questTurnIn and princess.place.kind == 'spot', 'then it moves')
+
+    -- Turned in: ticked. Abandoned: deleted.
+    dropQuest(62)
+    W.event('QUEST_TURNED_IN', 62, 100, 0)
+    W.event('QUEST_REMOVED', 62, false)
+    dropQuest(300)
+    W.event('QUEST_REMOVED', 300, false)
+    settle(0.7)
+    assert(Quests.TaskFor(62) and Quests.TaskFor(62).done, 'turned in')
+    assert(Quests.TaskFor(300) == nil, 'abandoned')
+end)
+
+step('quests: added as you accept them, when that is on', function()
+    local Quests = ns.Quests
+    assert(app:Get('questAutoAdd') == false, 'off by default')
+    table.insert(questLog, 2, { title = 'A Threat Within', questID = 400 })
+    W.event('QUEST_ACCEPTED', 400)
+    settle()
+    assert(not Quests.TaskFor(400))
+    assert(app:Set('questAutoAdd', true))
+    table.insert(questLog, 2, { title = 'Wolves Across the Border', questID = 401 })
+    W.event('QUEST_ACCEPTED', 401)
+    settle()
+    local task = Quests.TaskFor(401)
+    assert(task and task.text == 'Wolves Across the Border' and task.place.mapID == 1429)
+    assert(app:Set('questAutoAdd', false))
+
+    -- Catching up after time away: turned in, or gone from the log.
+    assert(ns.Command('Add', 'Old: done', { owner = 'Tester-Realm', quest = 500 }))
+    assert(ns.Command('Add', 'Old: dropped', { owner = 'Tester-Realm', quest = 501 }))
+    questFlagged[500] = true
+    Quests.Reconcile()
+    assert(Quests.TaskFor(500).done and Quests.TaskFor(501) == nil)
 end)
 
 step('no errors reported', function()

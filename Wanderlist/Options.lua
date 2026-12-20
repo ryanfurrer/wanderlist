@@ -27,6 +27,11 @@ ns.options = app:Options({
                             type = 'button', label = 'Reset list size', action = function() ns.List:ResetSize() end,
                             hint = 'Drag the corner of the list to resize it; this puts it back to its default size.',
                         },
+                        {
+                            type = 'checkbox', key = 'listEscapeCloses', label = 'Escape closes the list',
+                            hint = 'Off, the list stays open when you press Escape. Close it with its X, '
+                                .. 'the minimap button or your key binding.',
+                        },
                         { type = 'checkbox', key = 'minimapButton', label = 'Show minimap button' },
                     },
                 },
@@ -63,6 +68,43 @@ ns.options = app:Options({
                                 .. 'Goldshire or Stormwind City.',
                         },
                         { type = 'button', label = 'Preview popup', action = function() ns.Popup:Preview() end },
+                    },
+                },
+            },
+        },
+        {
+            id = 'map', label = 'Map & quests',
+            sections = {
+                {
+                    title = 'Map',
+                    controls = {
+                        {
+                            type = 'checkbox', key = 'mapIcons', label = 'Show tasks on the world map',
+                            hint = 'The Wanderlist logo marks each zone with tasks on a continent map, and each '
+                                .. 'subzone and spot on a zone map. Subzones show once you have explored them.',
+                        },
+                        { type = 'checkbox', key = 'minimapIcons', label = 'Show tasks on the minimap' },
+                        {
+                            type = 'checkbox', key = 'mapClickAdd', label = 'Alt-click a map to add a task there',
+                            hint = 'Alt-click the world map or the minimap to add a task for the subzone there, '
+                                .. 'or for that spot where the area has no name. On a continent, for the zone.',
+                        },
+                    },
+                },
+                {
+                    title = 'Quests',
+                    controls = {
+                        {
+                            type = 'checkbox', key = 'questAutoAdd', label = 'Add quests when I accept them',
+                            hint = 'Each quest becomes a task in its zone. When its objectives are done, the task '
+                                .. 'moves to where you turn it in; turning it in ticks it off, and abandoning '
+                                .. 'the quest deletes it.',
+                        },
+                        {
+                            type = 'button', label = 'Add from quest log...',
+                            action = function() ns.QuestPicker:Open() end,
+                            hint = 'You can also right-click a quest in the quest log, or use the button on its page.',
+                        },
                     },
                 },
             },

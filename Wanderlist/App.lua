@@ -34,9 +34,20 @@ app:Settings({
         -- Collapsed task list sections: zone names, one per line (Core/Groups.lua).
         collapsedZones = { type = 'string', default = '', maxLength = 4000 },
 
+        -- Off: Escape leaves the list open (close it with its X, the minimap
+        -- button or a key binding).
+        listEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the list' },
+
         minimapButton = { type = 'boolean', default = true, label = 'Show minimap button' },
         -- Position around the minimap, in degrees (0 = right, 90 = top).
         minimapAngle = { type = 'number', default = 200, min = 0, max = 360 },
+
+        -- The logo where tasks are, and Alt-click to add one (UI/MapPins.lua).
+        mapIcons = { type = 'boolean', default = true, label = 'Show tasks on the world map' },
+        minimapIcons = { type = 'boolean', default = true, label = 'Show tasks on the minimap' },
+        mapClickAdd = { type = 'boolean', default = true, label = 'Alt-click a map to add a task there' },
+        -- Add quests to the list as they're accepted (Quests.lua).
+        questAutoAdd = { type = 'boolean', default = false, label = 'Add quests when I accept them' },
 
         popupEnabled = { type = 'boolean', default = true, label = 'Show tasks when I arrive' },
         popupSound = { type = 'boolean', default = true, label = 'Play a sound' },
