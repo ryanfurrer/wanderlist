@@ -29,8 +29,15 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   SetScript would drop SND's hooks.
 - Never write to state or settings from inside an SND watcher or change
   callback; schedule with `scope:After(0, ...)` instead.
-- The minimap button (`Launcher.lua`) is the one place that uses game artwork
-  directly, so it matches other addons' minimap buttons in both skins.
+- Make buttons with `Kit.Button(parent, spec)`: `variant` 'default' (SND's
+  themed button, for actions) or 'ghost' (no chrome until hovered, for small
+  frequent actions), `size` 'default', 'sm', 'icon' or 'icon-sm'. Icons come
+  from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
+  and tinted to a theme color, with text as the fallback. The minimap button
+  (`Launcher.lua`) is the only other game artwork, so it matches other addons'
+  minimap buttons in both skins.
+- Lay out on the grid in `ListWindow.lua` (controls at the content edge,
+  checkboxes and arrows 8 in, text 34 in); keep the popup on the same one.
 - Keyboard focus only exists on edit boxes. To put a button or checkbox in the
   Tab order use `Kit.Focusable`, and move focus with `Kit.FocusNext`.
 - Popup and arrival behavior is still being tuned in game; keep its rules in

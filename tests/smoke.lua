@@ -18,6 +18,14 @@ function methods:SetAltArrowKeyMode() end
 function methods:IsMouseOver() return false end
 function methods:SetHighlightTexture(value) self.highlight = value end
 function methods:SetFrameLevel(value) self.level = value end
+function methods:SetDesaturated(value) self.desaturated = value end
+function methods:GetAlpha() return self.alpha or 1 end
+-- The client's icon art: the "uitools" set exists, older fallbacks don't.
+C_Texture = {
+    GetAtlasInfo = function(name)
+        if name:find('^uitools%-icon%-') then return { width = 20, height = 20 } end
+    end,
+}
 -- The minimap: 140 wide, centered at (1000, 500); the cursor is at (1000, 600).
 Minimap = CreateFrame('Frame', 'Minimap', UIParent)
 Minimap:SetSize(140, 140)
@@ -551,14 +559,14 @@ step('sections expand and collapse, and remember it', function()
     assert(not headers[2].hereLabel:IsShown(), 'only the zone you are in says so')
     assert(headers[2].name.text == 'Stormwind City' and headers[3].name.text == 'Wetlands')
     assert(headers[4].name.text == 'No location')
-    assert(headers[3].count.text == '2' and headers[3].toggle.text == '-')
+    assert(headers[3].count.text == '2' and headers[3].toggle.open == true)
     local ok, shown = rowsFor('5,2,4,6,3')
     assert(ok, 'rows ' .. shown)
 
     local wetlands = section('Wetlands')
     wetlands.scripts.OnClick(wetlands, 'LeftButton')
     settle()
-    assert(section('Wetlands').toggle.text == '+')
+    assert(section('Wetlands').toggle.open == false)
     ok, shown = rowsFor('5,2,3')
     assert(ok, 'Wetlands tasks hidden, rows ' .. shown)
     assert(app:Get('collapsedZones') == 'Wetlands', 'saved: ' .. app:Get('collapsedZones'))
@@ -567,12 +575,12 @@ step('sections expand and collapse, and remember it', function()
     f:Hide()
     f:Show()
     settle()
-    assert(section('Wetlands').toggle.text == '+')
+    assert(section('Wetlands').toggle.open == false)
     typeInto(f.input, 'Check the boat')
     ns.List:SetDraftPlace({ kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' })
     ns.List:Submit(false)
     settle()
-    assert(section('Wetlands').toggle.text == '-' and app:Get('collapsedZones') == '', 'expanded for the new task')
+    assert(section('Wetlands').toggle.open == true and app:Get('collapsedZones') == '', 'expanded for the new task')
     assert(ns.Command('Remove', ns.tasks:All()[#ns.tasks:All()].id))
     f:Hide()
 end)
@@ -607,7 +615,7 @@ step('the + on a section header starts a task in that zone', function()
     local draft = ns.List.draftPlace
     assert(draft and draft.kind == 'zone' and draft.zone == 'Wetlands' and draft.mapID == 1437, 'Wetlands drafted')
     assert(field():GetText() == 'Wetlands' and f.input:HasFocus())
-    assert(section('Wetlands').toggle.text == '-' and app:Get('collapsedZones') == '', 'not collapsed by the +')
+    assert(section('Wetlands').toggle.open == true and app:Get('collapsedZones') == '', 'not collapsed by the +')
     typeInto(f.input, 'Buy fish')
     press(f.input, 'ENTER')
     settle()
@@ -973,6 +981,64 @@ step('the popup lists the rest of the zone, and cities inside it', function()
     assert(app:Set('popupNearby', true))
     settle()
     assert(#ns.hereState:Read().nearby == 2)
+end)
+
+step('buttons come in variants, and the list keeps to its grid', function()
+    local Kit = ns.Kit
+    ns.List:Open()
+    settle()
+    local f = ns.List.frame
+    local function at(frame, point) return frame.anchors and frame.anchors[point] end
+
+    -- Title bar: ghost icon buttons, their icons PAD in from the corner.
+    assert(f.settings.variant == 'ghost' and f.settings.icon.atlas == 'uitools-icon-settings')
+    assert(not f.settings.label:IsShown() and f.settings.width == 24 and f.settings.height == 24)
+    assert(f.close.icon.atlas == 'uitools-icon-close')
+    local corner = at(f.close, 'TOPRIGHT')
+    assert(corner[2] == -(Kit.PAD - 4) and corner[3] == -(Kit.PAD - 4), 'close sits PAD - 4 in')
+    f.settings.scripts.OnClick(f.settings)
+    assert(ns.options:IsShown(), 'the cog opens settings')
+    ns.options:Close()
+
+    -- Ghost: quiet until pointed at, faded when disabled.
+    local ghost = f.settings
+    assert(ghost.hover:GetAlpha() == 0 and ghost.content:GetAlpha() < 1)
+    ghost.scripts.OnEnter(ghost)
+    assert(ghost.hover:GetAlpha() > 0 and ghost.content:GetAlpha() == 1)
+    ghost.scripts.OnLeave(ghost)
+    assert(ghost.hover:GetAlpha() == 0)
+    -- Art the client doesn't have: the text shows instead, and the button grows to fit.
+    local missing = Kit.Button(f, { label = 'Settings', icon = { 'no-such-atlas' }, variant = 'ghost', size = 'icon' })
+    assert(missing.icon.atlas == nil and missing.label:IsShown() and missing.width > 24)
+    missing:Hide()
+    -- Default buttons are SND's themed control, sized to fit unless given a width.
+    assert(f.add.variant == 'default' and f.add.width == 64 and f.add.label.text == 'Add')
+    assert(f.clear.width == f.clear.label:GetStringWidth() + 24)
+
+    -- The grid: form controls at 0; arrows and checkboxes 8 in; names and
+    -- task text 34 in; + and ... in one column on the right.
+    assert(at(f.keep, 'TOPLEFT')[4] == 0, 'Keep location lines up with the inputs')
+    local header, row = ns.List.headers[1], ns.List.rows[1]
+    assert(at(header.toggle, 'CENTER')[4] == 8 + 18 / 2, 'arrow centered over the checkboxes')
+    assert(header.toggle.atlas == 'uitools-icon-chevron-down' or header.toggle.atlas == 'uitools-icon-chevron-right')
+    assert(at(header.name, 'LEFT')[4] == 34 and at(row.text, 'TOPLEFT')[2] == 34)
+    assert(at(row.check, 'TOPLEFT')[2] == 8)
+    assert(header.add.icon.atlas == 'uitools-icon-plus' and header.add.variant == 'ghost')
+    assert(header.add.width == row.more.width and at(header.add, 'RIGHT')[2] == at(row.more, 'TOPRIGHT')[2])
+    local dotsY = select(5, unpack(at(row.more.label, 'CENTER')))
+    assert(dotsY > 0, 'the dots are raised to the middle')
+
+    -- The task area reaches the inputs' right edge unless the scrollbar shows.
+    local scroll = ns.List.scroller.scroll
+    local height = scroll.height
+    scroll.height = 10000
+    ns.List:Render()
+    assert(at(scroll, 'BOTTOMRIGHT')[4] == -Kit.PAD and not ns.List.scroller.bar:IsShown(), 'full width')
+    scroll.height = 10
+    ns.List:Render()
+    assert(at(scroll, 'BOTTOMRIGHT')[4] == -Kit.PAD - 14 and ns.List.scroller.bar:IsShown(), 'room for the bar')
+    scroll.height = height
+    f:Hide()
 end)
 
 step('no errors reported', function()

@@ -52,8 +52,7 @@ function Picker:Build()
         f.title = Kit.Text(f, 'heading', 'accent')
         f.title:SetPoint('TOPLEFT', pad, -pad)
         f.title:SetText('Choose a location')
-        f.close = Kit.Button(f, 'close', 'X', 24, function() f:Hide() end)
-        f.close:SetPoint('TOPRIGHT', -10, -10)
+        f.close = Kit.CloseButton(f)
 
         local input = Kit.Input(f, 'search', 60)
         f.input = input

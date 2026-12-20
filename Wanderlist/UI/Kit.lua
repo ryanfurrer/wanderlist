@@ -33,18 +33,197 @@ local function control(parent, id, kind)
     return frame
 end
 
-function Kit.Button(parent, id, label, width, onClick)
-    local button = control(parent, id, 'button')
-    button:SetSize(width or 80, 24)
+---------------------------------------------------------------- icons
+-- Line icons from the client's own UI art (the "uitools" set, plus older
+-- look-alikes), desaturated and tinted to a theme color so they suit both
+-- skins. Each entry lists atlases to try in order; a client with none of them
+-- shows the button's text instead.
+Kit.ICONS = {
+    settings = { 'uitools-icon-settings', 'questlog-icon-setting', 'gm-icon-settings' },
+    close = { 'uitools-icon-close' },
+    plus = { 'uitools-icon-plus' },
+    expanded = { 'uitools-icon-chevron-down' },
+    collapsed = { 'uitools-icon-chevron-right' },
+}
+
+local function firstAtlas(names)
+    if not (C_Texture and C_Texture.GetAtlasInfo) then return nil end
+    for _, name in ipairs(names or {}) do
+        local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+        if ok and info then return name end
+    end
+    return nil
+end
+
+-- A size x size icon, or `fallback` text where the client lacks the art.
+-- icon:Set(names, fallback) switches it; icon.atlas is the atlas shown (nil
+-- when showing text).
+function Kit.Icon(parent, size, color)
+    local icon = CreateFrame('Frame', nil, parent)
+    icon:SetSize(size, size)
+    icon.texture = icon:CreateTexture(nil, 'ARTWORK')
+    icon.texture:SetAllPoints()
+    if icon.texture.SetDesaturated then icon.texture:SetDesaturated(true) end
+    Kit.Check(app.ui:Color(icon.texture, color or 'text'))
+    icon.label = Kit.Text(icon, 'control', color or 'text')
+    icon.label:SetPoint('CENTER')
+    icon.label:SetJustifyH('CENTER')
+    icon.label:SetJustifyV('MIDDLE')
+    function icon:Set(names, fallback)
+        local atlas = firstAtlas(names)
+        if atlas and not pcall(self.texture.SetAtlas, self.texture, atlas) then atlas = nil end
+        self.atlas = atlas
+        self.texture:SetShown(atlas ~= nil)
+        self.label:SetShown(atlas == nil)
+        self.label:SetText(atlas and '' or (fallback or ''))
+    end
+    return icon
+end
+
+---------------------------------------------------------------- buttons
+-- Buttons in a few variants and sizes, after shadcn/ui's Button:
+--
+--   variant  'default'  SND's themed button: bordered, and the game's own
+--                       look in the WoW Forever skin. For actions: Add,
+--                       Dismiss, Clear completed.
+--            'ghost'    No border or fill until you point at it. For small,
+--                       frequent actions that shouldn't compete with the
+--                       content: settings, close, a section's +, a row's ...
+--   size     'default'  24 tall        'icon'     24 x 24, icon only
+--            'sm'       20 tall        'icon-sm'  20 x 20, icon only
+--
+-- Kit.Button(parent, {
+--     id = 'add',              -- required for 'default' (SND keys controls by id)
+--     label = 'Add',           -- text; for icon sizes, shown only if the art is missing
+--     icon = Kit.ICONS.plus,   -- optional; with a label it sits before the text
+--     variant = 'ghost', size = 'icon-sm',
+--     width = 64,              -- optional; otherwise it fits the content
+--     tooltip = { 'Title', 'Body or function' },
+--     onClick = function(button) end,
+-- })
+--
+-- Not here because nothing needs them yet: outline (the default already is
+-- one), secondary, destructive (needs a red in both themes) and link.
+local SIZES = {
+    default = { height = 24, pad = 12, icon = 16 },
+    sm = { height = 20, pad = 8, icon = 14 },
+    icon = { height = 24, pad = 8, icon = 16, square = true },
+    ['icon-sm'] = { height = 20, pad = 6, icon = 14, square = true },
+}
+local ICON_GAP = 6
+local GHOST = { rest = 0.75, hover = 0.16, pressed = 0.28, disabled = 0.35 }
+
+local buttons = setmetatable({}, { __mode = 'k' })
+
+-- Sizes the button to its content: square for icon sizes (wider if it fell
+-- back to text), otherwise padding + icon + text. A label of only dots ("...")
+-- is raised so the dots sit in the middle instead of on the baseline.
+local function fit(button)
+    local size, icon, label = button.sizeSpec, button.icon, button.label
+    local hasIcon = icon and icon.atlas ~= nil
+    local text = label:GetText() or ''
+    local showText = text ~= '' and not (size.square and hasIcon)
+    label:SetShown(showText)
+    if icon then icon:SetShown(hasIcon) end
+
+    local raise = 0
+    if text:match('^%.+$') then
+        local _, fontSize = label:GetFont()
+        raise = math.floor((tonumber(fontSize) or 13) * 0.3 + 0.5)
+    end
+
+    local textWidth = showText and label:GetStringWidth() or 0
+    local iconWidth = hasIcon and size.icon or 0
+    local gap = (hasIcon and showText) and ICON_GAP or 0
+    local content = iconWidth + gap + textWidth
+    local width = button.fixedWidth
+    if not width then
+        if size.square and not showText then width = size.height else width = content + size.pad * 2 end
+    end
+    button:SetSize(math.max(width, size.height), size.height)
+
+    -- Center the icon and text together.
+    local left = -content / 2
+    if hasIcon then
+        icon:ClearAllPoints()
+        icon:SetPoint('CENTER', button, 'CENTER', left + iconWidth / 2, 0)
+    end
+    if showText then
+        label:ClearAllPoints()
+        label:SetPoint('CENTER', button, 'CENTER', left + iconWidth + gap + textWidth / 2, raise)
+    end
+end
+
+local function paintGhost(button)
+    local content = button.content
+    if not button:IsEnabled() then
+        button.hover:SetAlpha(0)
+        content:SetAlpha(GHOST.disabled)
+    elseif button.pressed then
+        button.hover:SetAlpha(GHOST.pressed)
+        content:SetAlpha(1)
+    elseif button.hovered then
+        button.hover:SetAlpha(GHOST.hover)
+        content:SetAlpha(1)
+    else
+        button.hover:SetAlpha(0)
+        content:SetAlpha(GHOST.rest)
+    end
+end
+
+function Kit.Button(parent, spec)
+    local variant = spec.variant or 'default'
+    local size = SIZES[spec.size or 'default'] or error('Wanderlist: unknown button size ' .. tostring(spec.size), 2)
+    local button
+    if variant == 'default' then
+        button = control(parent, spec.id or error('Wanderlist: a default button needs an id', 2), 'button')
+    elseif variant == 'ghost' then
+        button = CreateFrame('Button', nil, parent)
+        button:RegisterForClicks('LeftButtonUp')
+        -- Content sits in its own frame so hover and disabled fade it as one.
+        button.content = CreateFrame('Frame', nil, button)
+        button.content:SetAllPoints()
+        button.hover = button:CreateTexture(nil, 'BACKGROUND')
+        button.hover:SetColorTexture(1, 1, 1, 1)
+        Kit.Check(app.ui:Color(button.hover, 'accent'))
+        button.hover:SetAllPoints()
+        button:SetScript('OnEnter', function(self) self.hovered = true; paintGhost(self) end)
+        button:SetScript('OnLeave', function(self) self.hovered, self.pressed = false, false; paintGhost(self) end)
+        button:SetScript('OnMouseDown', function(self) self.pressed = true; paintGhost(self) end)
+        button:SetScript('OnMouseUp', function(self) self.pressed = false; paintGhost(self) end)
+        button:SetScript('OnEnable', paintGhost)
+        button:SetScript('OnDisable', paintGhost)
+    else
+        error('Wanderlist: unknown button variant ' .. tostring(variant), 2)
+    end
+    button.variant, button.sizeSpec, button.fixedWidth = variant, size, spec.width
+
+    local holder = button.content or button
     if not button.label then
-        button.label = Kit.Text(button, 'control', 'text')
-        button.label:SetPoint('CENTER')
+        button.label = Kit.Text(holder, 'control', 'text')
+        button.label:SetJustifyH('CENTER')
         button.label:SetJustifyV('MIDDLE')
     end
-    button.label:SetText(label)
-    button:SetScript('OnClick', onClick)
+    button.label:SetText(spec.label or '')
+    if spec.icon then
+        button.icon = button.icon or Kit.Icon(holder, size.icon, 'text')
+        button.icon:Set(spec.icon, nil)
+    end
+    button.Fit = fit
+    fit(button)
+    if variant == 'ghost' then paintGhost(button) end
+    buttons[button] = true
+
+    button:SetScript('OnClick', spec.onClick)
+    if spec.tooltip then Kit.Tooltip(button, spec.tooltip[1], spec.tooltip[2]) end
     return button
 end
+
+-- Text widths change with the font; refit every button when it does.
+local buttonScope = app:Scope('kit-buttons')
+buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
+    for button in pairs(buttons) do button:Fit() end
+end)
 
 -- Hover tooltip. HookScript keeps SND's own OnEnter/OnLeave hover styling.
 -- body may be a function, called on each hover, for text that changes.
@@ -249,9 +428,21 @@ function Kit.Window(name, width, height, placement)
 
     frame.xKey, frame.yKey = xKey, yKey
     frame.movedKey, frame.defaultCenter = placement.moved, placement.default
-    frame.close = Kit.Button(frame, 'close', 'X', 24, function() frame:Hide() end)
-    frame.close:SetPoint('TOPRIGHT', -10, -10)
+    frame.close = Kit.CloseButton(frame)
     return frame
+end
+
+-- The X in a window's top right corner. Its icon lines up with the content's
+-- right edge and the title's top (PAD in from each), so the button itself
+-- sits (24 - 16) / 2 = 4 further out.
+Kit.CORNER = Kit.PAD - 4
+function Kit.CloseButton(frame)
+    local button = Kit.Button(frame, {
+        label = 'X', icon = Kit.ICONS.close, variant = 'ghost', size = 'icon',
+        onClick = function() frame:Hide() end,
+    })
+    button:SetPoint('TOPRIGHT', -Kit.CORNER, -Kit.CORNER)
+    return button
 end
 
 -- Applies scale and saved position. Call when the window opens and on changes.
@@ -302,8 +493,10 @@ function Kit.Scroller(parent)
     function scroller:Width()
         return math.max(1, scroll:GetWidth())
     end
-    function scroller:SetContentHeight(height)
-        content:SetWidth(self:Width())
+    -- width: the content width, when the caller knows it (the scroll frame's
+    -- own size can lag a re-anchor until the next layout pass).
+    function scroller:SetContentHeight(height, width)
+        content:SetWidth(width or self:Width())
         content:SetHeight(math.max(1, height))
         local maximum = math.max(0, height - scroll:GetHeight())
         bar:SetMinMaxValues(0, maximum)

@@ -19,7 +19,10 @@ ns.Popup = Popup
 local WIDTH = 320
 local PAD = Kit.PAD
 local MAX_HERE, MAX_ROWS = 6, 10 -- rows for tasks here; rows in all
-local CHECK = 18
+-- Same grid as the list: bands and the input box at 0, checkboxes and section
+-- names INDENT in, task text at TEXT_X.
+local INDENT, CHECK, GAP = 8, 18, 8
+local TEXT_X = INDENT + CHECK + GAP
 local HEADER, HEADER_GAP = 20, 6
 local BAND_ALPHA = 0.10
 local INPUT, BUTTON, GAP = 24, 24, 8
@@ -72,14 +75,17 @@ function Popup:Build()
     input:SetScript('OnEnterPressed', function() self:Submit() end)
     input:SetScript('OnEscapePressed', function(box) box:ClearFocus() end)
 
-    f.dismiss = Kit.Button(f, 'dismiss', 'Dismiss', 84, function() f:Hide() end)
+    f.dismiss = Kit.Button(f, { id = 'dismiss', label = 'Dismiss', width = 84, onClick = function() f:Hide() end })
     f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
     Kit.Tooltip(f.dismiss, 'Dismiss',
         'Bring it back with Shift-click on the minimap button, /wl here, or a key you set in Key Bindings > AddOns > Wanderlist.')
-    f.open = Kit.Button(f, 'open', 'Open list', 96, function()
-        ns.List:Open()
-        f:Hide()
-    end)
+    f.open = Kit.Button(f, {
+        id = 'open', label = 'Open list', width = 96,
+        onClick = function()
+            ns.List:Open()
+            f:Hide()
+        end,
+    })
     f.open:SetPoint('RIGHT', f.dismiss, 'LEFT', -6, 0)
 
     f:HookScript('OnShow', function() self:Activate() end)
@@ -96,9 +102,9 @@ function Popup:Row(index)
             ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
         end
     end)
-    row.check:SetPoint('TOPLEFT', 0, -1)
+    row.check:SetPoint('TOPLEFT', INDENT, -1)
     row.text = Kit.Text(row, 'body', 'text')
-    row.text:SetPoint('TOPLEFT', row.check, 'TOPRIGHT', 8, 0)
+    row.text:SetPoint('TOPLEFT', TEXT_X, 0)
     row.text:SetWordWrap(true)
     self.rows[index] = row
     return row
@@ -116,8 +122,8 @@ function Popup:Header(index)
     header.band:SetAllPoints(header)
     header.band:SetAlpha(BAND_ALPHA)
     header.name = Kit.Text(header, 'emphasis', 'accent')
-    header.name:SetPoint('LEFT', 6, 0)
-    header.name:SetPoint('RIGHT', -6, 0)
+    header.name:SetPoint('LEFT', INDENT, 0)
+    header.name:SetPoint('RIGHT', -INDENT, 0)
     header.name:SetJustifyV('MIDDLE')
     header.name:SetWordWrap(false)
     self.headers[index] = header
@@ -188,7 +194,7 @@ function Popup:Render()
     Kit.UpdatePlaceholder(f.input)
 
     local width = WIDTH - PAD * 2
-    local textWidth = width - CHECK - 8
+    local textWidth = width - TEXT_X
     local y, openHere, openNearby, rowCount, hidden = 0, 0, 0, 0, 0
     local function addRow(task)
         rowCount = rowCount + 1
@@ -238,7 +244,7 @@ function Popup:Render()
     f.more:SetShown(hidden > 0)
     if hidden > 0 then
         f.more:ClearAllPoints()
-        f.more:SetPoint('TOPLEFT', 0, -y)
+        f.more:SetPoint('TOPLEFT', INDENT, -y)
         f.more:SetText(string.format('+%d more in your list', hidden))
         y = y + f.more:GetStringHeight() + 6
     end

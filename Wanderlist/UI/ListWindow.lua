@@ -12,9 +12,18 @@ local WIDTH, HEIGHT = 380, 480
 local DEFAULT_CENTER = { 0.66, 0.5 }
 local PAD = Kit.PAD
 local ROW_GAP = 8
-local CHECK, MORE = 18, 28
 local HEADER, SECTION_GAP = 24, 6
-local ADD = 22
+-- The grid, from the left of the input boxes (PAD in from the window):
+--   0   input boxes, section bands, the Keep location and Show completed boxes
+--   8   inside a section: the expand arrow and the task checkboxes (CHECK wide)
+--   34  section names and task text (INDENT + CHECK + GAP)
+-- On the right, a section's + and a row's ... share a column, 4 in from the
+-- band so their icons sit 8 in, matching the left. The scrollbar takes BAR
+-- from the right edge only while it's showing.
+local INDENT, CHECK, GAP = 8, 18, 8
+local TEXT_X = INDENT + CHECK + GAP
+local ACTION, ACTION_INSET = 24, 4
+local BAR = 14
 
 local function shorten(text, limit)
     if #text <= limit then return text end
@@ -40,10 +49,12 @@ function List:Build()
     f.title:SetPoint('TOPLEFT', PAD, -PAD)
     f.title:SetText('Wanderlist')
 
-    f.settings = Kit.Button(f, 'settings', 'Settings', 76, function()
-        Kit.Check(ns.options:Open())
-    end)
-    f.settings:SetPoint('RIGHT', f.close, 'LEFT', -6, 0)
+    f.settings = Kit.Button(f, {
+        label = 'Settings', icon = Kit.ICONS.settings, variant = 'ghost', size = 'icon',
+        tooltip = { 'Settings' },
+        onClick = function() Kit.Check(ns.options:Open()) end,
+    })
+    f.settings:SetPoint('RIGHT', f.close, 'LEFT', -2, 0)
 
     f.here = Kit.Text(f, 'muted', 'muted')
     f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
@@ -72,7 +83,7 @@ function List:Build()
     end)
     input:SetScript('OnTabPressed', tab)
 
-    f.add = Kit.Button(f, 'add', 'Add', 64, function() self:Submit(false) end)
+    f.add = Kit.Button(f, { id = 'add', label = 'Add', width = 64, onClick = function() self:Submit(false) end })
     f.add:SetPoint('TOPRIGHT', input, 'BOTTOMRIGHT', 0, -6)
     f.add:SetMotionScriptsWhileDisabled(true)
     Kit.Tooltip(f.add, 'Add', 'Enter adds the task. Shift+Enter adds it pinned to where you are.')
@@ -110,7 +121,7 @@ function List:Build()
     f.keep = Kit.LabeledCheckbox(f, 'keepLocation', 'Keep location for the next task', function(box)
         Kit.Check(app:Set('keepLocation', box:GetChecked() and true or false))
     end)
-    f.keep:SetPoint('TOPLEFT', location, 'BOTTOMLEFT', 2, -8)
+    f.keep:SetPoint('TOPLEFT', location, 'BOTTOMLEFT', 0, -8)
     Kit.Tooltip(f.keep, 'Keep location',
         'Leave the location filled in after adding a task, for jotting down several errands for the same place.')
     local keepFocus = Kit.Focusable(f.keep, { onEnter = function() self:Submit(Kit.ShiftDown()) end })
@@ -121,17 +132,16 @@ function List:Build()
         Kit.Check(app:Set('showCompleted', box:GetChecked() and true or false))
     end)
     f.showDone:SetPoint('BOTTOMLEFT', PAD, PAD + 3)
-    f.clear = Kit.Button(f, 'clear', 'Clear completed', 124, function()
-        ns.Command('ClearCompleted', ns.CharacterKey())
-    end)
+    f.clear = Kit.Button(f, {
+        id = 'clear', label = 'Clear completed',
+        onClick = function() ns.Command('ClearCompleted', ns.CharacterKey()) end,
+    })
     f.clear:SetPoint('BOTTOMRIGHT', -PAD, PAD)
 
-    local scroller = Kit.Scroller(f)
-    self.scroller = scroller
-    scroller.scroll:SetPoint('TOPLEFT', location, 'BOTTOMLEFT', 0, -8 - CHECK - 12)
-    scroller.scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - 14, PAD + 24 + 12)
+    self.scroller = Kit.Scroller(f)
+    self:FitScroller(false)
 
-    f.empty = Kit.Text(scroller.content, 'body', 'muted')
+    f.empty = Kit.Text(self.scroller.content, 'body', 'muted')
     f.empty:SetPoint('TOPLEFT', 0, -4)
     f.empty:SetText('No tasks yet. Type one above and choose a location, and Wanderlist reminds you when you get there.')
 
@@ -140,6 +150,16 @@ function List:Build()
     f:HookScript('OnShow', function() self:Activate() end)
     f:HookScript('OnHide', function() self:Deactivate() end)
     return f
+end
+
+-- The task area spans the same width as the input boxes, minus room for the
+-- scrollbar while it's showing (BAR: its 6 gap plus 8 width).
+function List:FitScroller(withBar)
+    local f, scroll = self.frame, self.scroller.scroll
+    scroll:ClearAllPoints()
+    scroll:SetPoint('TOPLEFT', f.location, 'BOTTOMLEFT', 0, -8 - CHECK - 12)
+    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - (withBar and BAR or 0), PAD + 24 + 12)
+    return WIDTH - PAD * 2 - (withBar and BAR or 0)
 end
 
 function List:Row(index)
@@ -154,14 +174,17 @@ function List:Row(index)
     row.check = Kit.Checkbox(row, 'done', function(box)
         ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
     end)
-    row.check:SetPoint('TOPLEFT', 8, -1)
+    row.check:SetPoint('TOPLEFT', INDENT, -1)
 
-    row.more = Kit.Button(row, 'more', '...', MORE, function(button) self:OpenMenu(button, row.taskID) end)
-    row.more:SetHeight(20)
-    row.more:SetPoint('TOPRIGHT', 0, 0)
+    row.more = Kit.Button(row, {
+        label = '...', variant = 'ghost', size = 'sm', width = ACTION,
+        tooltip = { 'More', 'Edit, set the location, share with all characters, or delete. Right-click the task works too.' },
+        onClick = function(button) self:OpenMenu(button, row.taskID) end,
+    })
+    row.more:SetPoint('TOPRIGHT', -ACTION_INSET, 0)
 
     row.text = Kit.Text(row, 'body', 'text')
-    row.text:SetPoint('TOPLEFT', row.check, 'TOPRIGHT', 8, 0)
+    row.text:SetPoint('TOPLEFT', TEXT_X, 0)
     row.text:SetWordWrap(true)
 
     row.meta = Kit.Text(row, 'muted', 'muted')
@@ -173,10 +196,10 @@ function List:Row(index)
 end
 
 -- A section header, styled like a quest log category: a tinted band with the
--- zone name in the accent color, a +/- toggle, the open count and an add button
--- on the right. The zone you're in says "You are here". Click to expand or
--- collapse; the button starts a new task in that zone.
---   [-] Stormwind City                    You are here   3  [+]
+-- zone name in the accent color, an expand arrow, the open count and an add
+-- button on the right. The zone you're in says "You are here". Click to expand
+-- or collapse; the + starts a new task in that zone.
+--   v Stormwind City                    You are here   3   +
 local BAND_ALPHA, BAND_HOVER_ALPHA = 0.10, 0.18
 
 function List:Header(index)
@@ -195,29 +218,28 @@ function List:Header(index)
     header:SetScript('OnEnter', function(button) button.band:SetAlpha(BAND_HOVER_ALPHA) end)
     header:SetScript('OnLeave', function(button) button.band:SetAlpha(BAND_ALPHA) end)
 
-    -- A real button (bordered, unlike the +/- toggle), so it reads as an action.
-    header.add = Kit.Button(header, 'sectionAdd', '+', ADD, function() self:AddToSection(header.key) end)
-    header.add:SetHeight(18)
-    header.add:SetPoint('RIGHT', -4, 0)
-    Kit.Tooltip(header.add, 'Add a task here', function()
-        local section = self.sectionByKey and self.sectionByKey[header.key]
-        if not section or section.key == Groups.NONE then return 'Start a new task with no location.' end
-        return 'Start a new task in ' .. section.name .. '.'
-    end)
+    header.add = Kit.Button(header, {
+        label = '+', icon = Kit.ICONS.plus, variant = 'ghost', size = 'icon-sm', width = ACTION,
+        tooltip = { 'Add a task here', function()
+            local section = self.sectionByKey and self.sectionByKey[header.key]
+            if not section or section.key == Groups.NONE then return 'Start a new task with no location.' end
+            return 'Start a new task in ' .. section.name .. '.'
+        end },
+        onClick = function() self:AddToSection(header.key) end,
+    })
+    header.add:SetPoint('RIGHT', -ACTION_INSET, 0)
     -- Moving onto the button leaves the header; keep the band lit meanwhile.
     header.add:HookScript('OnEnter', function() header.band:SetAlpha(BAND_HOVER_ALPHA) end)
     header.add:HookScript('OnLeave', function()
         if not header:IsMouseOver() then header.band:SetAlpha(BAND_ALPHA) end
     end)
 
-    header.toggle = Kit.Text(header, 'emphasis', 'accent')
-    header.toggle:SetPoint('LEFT', 8, 0)
-    header.toggle:SetWidth(12)
-    header.toggle:SetJustifyH('CENTER')
-    header.toggle:SetJustifyV('MIDDLE')
+    -- The arrow is centered over the task checkboxes below it.
+    header.toggle = Kit.Icon(header, 14, 'accent')
+    header.toggle:SetPoint('CENTER', header, 'LEFT', INDENT + CHECK / 2, 0)
 
     header.count = Kit.Text(header, 'muted', 'muted')
-    header.count:SetPoint('RIGHT', header.add, 'LEFT', -8, 0)
+    header.count:SetPoint('RIGHT', header.add, 'LEFT', -(8 - ACTION_INSET), 0)
     header.count:SetJustifyH('RIGHT')
     header.count:SetJustifyV('MIDDLE')
 
@@ -238,7 +260,7 @@ end
 local function layoutHeader(header, section)
     header.hereLabel:SetShown(section.here)
     header.name:ClearAllPoints()
-    header.name:SetPoint('LEFT', header.toggle, 'RIGHT', 6, 0)
+    header.name:SetPoint('LEFT', header, 'LEFT', TEXT_X, 0)
     header.name:SetPoint('RIGHT', section.here and header.hereLabel or header.count, 'LEFT', -8, 0)
 end
 
@@ -283,8 +305,23 @@ function List:Render()
 
     local sections = Groups.Build(tasks, hereState.zone or '')
     local collapsed = Groups.ParseCollapsed(app:Get('collapsedZones'))
-    local width = self.scroller:Width()
-    local textWidth = math.max(40, width - (8 + CHECK + 8) - (MORE + 8))
+    -- Lay out at full width; if that overflows, again with room for the scrollbar.
+    local width = self:FitScroller(false)
+    local y = self:LayoutSections(sections, collapsed, here, width)
+    if y > (self.scroller.scroll:GetHeight() or 0) then
+        width = self:FitScroller(true)
+        y = self:LayoutSections(sections, collapsed, here, width)
+    end
+
+    f.empty:SetWidth(width)
+    f.empty:SetShown(#tasks == 0)
+    if #tasks == 0 then y = f.empty:GetStringHeight() + 8 end
+    self.scroller:SetContentHeight(y, width)
+end
+
+-- Places the section headers and rows; returns the content height.
+function List:LayoutSections(sections, collapsed, here, width)
+    local textWidth = math.max(40, width - TEXT_X - (ACTION + ACTION_INSET + GAP))
     local y, rowCount = 0, 0
     for index, section in ipairs(sections) do
         local header = self:Header(index)
@@ -294,7 +331,8 @@ function List:Render()
         header:SetWidth(width)
         header:ClearAllPoints()
         header:SetPoint('TOPLEFT', 0, -y)
-        header.toggle:SetText(open and '-' or '+')
+        header.toggle.open = open
+        header.toggle:Set(open and Kit.ICONS.expanded or Kit.ICONS.collapsed, open and '-' or '+')
         header.name:SetText(Kit.Escape(section.name))
         header.count:SetText(section.open > 0 and tostring(section.open) or 'done')
         layoutHeader(header, section)
@@ -311,11 +349,7 @@ function List:Render()
     end
     for index = #sections + 1, #self.headers do self.headers[index]:Hide() end
     for index = rowCount + 1, #self.rows do self.rows[index]:Hide() end
-
-    f.empty:SetWidth(width)
-    f.empty:SetShown(#tasks == 0)
-    if #tasks == 0 then y = f.empty:GetStringHeight() + 8 end
-    self.scroller:SetContentHeight(y)
+    return y
 end
 
 -- Places one task row at y and returns its height.
