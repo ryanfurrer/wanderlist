@@ -465,6 +465,7 @@ end
 local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
     for texture, alpha in pairs(tinted) do texture:SetAlpha(alpha) end
+    for frame in pairs(Kit.solids) do Kit.PlaceSolid(frame) end
     for button in pairs(buttons) do
         skin(button)
         button:Fit()
@@ -653,6 +654,26 @@ function Kit.SavePosition(frame)
         end
     end
     Kit.Check(app:SetMany(values))
+end
+
+-- A solid layer under a window's background. The game's dialog background
+-- (WoW Forever) is see-through, which is fine for a window over the world but
+-- not for one that opens over another window, like the location suggestions
+-- over the list. It sits inside the border: SND's backdrop insets per skin.
+local SOLID_INSET = { forever = 11, minimal = 3 }
+Kit.solids = setmetatable({}, { __mode = "k" })
+function Kit.PlaceSolid(frame)
+    local inset = SOLID_INSET[app:Get('theme') == 'forever' and 'forever' or 'minimal']
+    frame.solid:ClearAllPoints()
+    frame.solid:SetPoint('TOPLEFT', inset, -inset)
+    frame.solid:SetPoint('BOTTOMRIGHT', -inset, inset)
+end
+function Kit.Solid(frame)
+    -- Sublevel -8: under the backdrop's own background (BACKGROUND, 0).
+    frame.solid = frame:CreateTexture(nil, 'BACKGROUND', nil, -8)
+    frame.solid:SetColorTexture(0, 0, 0, 1)
+    Kit.solids[frame] = true
+    Kit.PlaceSolid(frame)
 end
 
 -- A movable, skinned window that closes with Escape.

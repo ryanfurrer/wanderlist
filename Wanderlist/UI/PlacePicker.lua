@@ -30,6 +30,8 @@ function Picker:Build()
     f:SetToplevel(true)
     f:EnableMouse(true)
     Kit.Check(app.ui:Style(f, 'dialog'))
+    -- Both open over the list, so the list mustn't show through.
+    Kit.Solid(f)
     local pad = self.dialog and Kit.PAD or 8
 
     f.hint = Kit.Text(f, 'muted', 'muted')

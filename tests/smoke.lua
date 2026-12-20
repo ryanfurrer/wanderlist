@@ -1285,6 +1285,23 @@ step('scrolling content fades out toward an edge with more past it', function()
     holder:Hide()
 end)
 
+step('location pickers are solid, so the list does not show through', function()
+    assert(app:Set('theme', 'forever'))
+    settle()
+    for _, picker in ipairs({ ns.PlaceDropdown, ns.PlacePicker }) do
+        local f = picker:Build()
+        local solid = f.solid
+        assert(solid.color[4] == 1, 'opaque')
+        assert(solid.anchors.TOPLEFT[2] == 11, 'inside the WoW Forever border')
+    end
+    assert(app:Set('theme', 'minimal'))
+    settle()
+    assert(ns.PlaceDropdown.frame.solid.anchors.TOPLEFT[2] == 3, 'inside the Minimal border')
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(ns.PlaceDropdown.frame.solid.anchors.TOPLEFT[2] == 11)
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do
