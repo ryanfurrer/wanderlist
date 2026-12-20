@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background:
+      radial-gradient(1200px 800px at 25% 35%, #1d4a47 0%, #123331 55%, #0b2120 100%);
+    font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    color: #efe6cf;
+    position: relative;
+  }
+  svg.waves { position: absolute; inset: 0; }
+  .copy { position: absolute; left: 150px; top: 0; bottom: 0; width: 720px;
+          display: flex; flex-direction: column; justify-content: center; }
+  .brand { display: flex; align-items: center; gap: 22px; margin-bottom: 56px; }
+  .brand img { width: 84px; height: 84px; }
+  .brand span { font-size: 44px; color: #e2c48a; letter-spacing: .5px; }
+  h1 { font-size: 66px; line-height: 1.08; margin: 0 0 32px; font-weight: normal; color: #f6eedb; }
+  p { font-size: 32px; line-height: 1.45; margin: 0; color: #cfc4a8; max-width: 720px; }
+  .shot { position: absolute; right: 150px; top: 50%; transform: translateY(-50%); }
+  .shot img { display: block; border-radius: 6px;
+              box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(226,196,138,.25); }
+</style>
+</head>
+<body>
+  <svg class="waves" width="1920" height="1080" viewBox="0 0 1920 1080" fill="none" stroke="#2c6460" stroke-opacity=".35" stroke-width="3">
+    <path d="M0 210 C 240 170, 480 250, 720 210 S 1200 170, 1440 210 S 1800 250, 1920 220"/>
+    <path d="M0 420 C 240 380, 480 460, 720 420 S 1200 380, 1440 420 S 1800 460, 1920 430"/>
+    <path d="M0 630 C 240 590, 480 670, 720 630 S 1200 590, 1440 630 S 1800 670, 1920 640"/>
+    <path d="M0 840 C 240 800, 480 880, 720 840 S 1200 800, 1440 840 S 1800 880, 1920 850"/>
+  </svg>
+  <div class="copy">
+    <div class="brand"><img src="../logo.png" alt=""><span>Wanderlist</span></div>
+    <h1>A to-do list that knows where you are</h1>
+    <p>Write tasks for the places they happen. Wanderlist sorts them by zone and shows where you are now.</p>
+  </div>
+  <div class="shot"><img src="list-minimal-crop.png" alt=""></div>
+</body>
+</html>
