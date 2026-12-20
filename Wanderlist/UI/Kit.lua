@@ -94,9 +94,11 @@ end
 ---------------------------------------------------------------- buttons
 -- Buttons in the variants and sizes of shadcn/ui's Button:
 --
---   variant  'default'      SND's themed button. For most actions.
+--   variant  'default'      The primary button. In WoW Forever, the game's red
+--                           button with white text.
 --            'outline'      Just a border.
 --            'secondary'    Quieter than default, for an action beside one.
+--                           In WoW Forever, SND's dark bordered button.
 --            'ghost'        Nothing until you point at it. For small, frequent
 --                           actions that shouldn't compete with the content.
 --            'destructive'  Red, for deleting.
@@ -107,7 +109,6 @@ end
 --            'icon-xs', 'icon-sm', 'icon', 'icon-lg': square, icon only.
 --
 -- Kit.Button(parent, {
---     id = 'add',              -- required for 'default' (SND keys controls by id)
 --     label = 'Add',           -- text; for icon sizes, shown only if the art is missing
 --     icon = Kit.ICONS.plus,   -- optional; with a label it sits before the text
 --     variant = 'ghost', size = 'icon-sm',
@@ -144,14 +145,21 @@ Kit.WHITE = { 1, 1, 1, 1 }
 --   border              a 1-pixel outline (theme role)
 --   underline           a line under the text on hover
 --   dim                 content alpha at rest
--- WoW Forever uses the game's own pieces instead, so they feel like WoW:
---   edge, hoverEdge     the tooltip-style border SND's Forever controls use
+--   backdrop            SND's control look, copied: 'game' (Forever's dark
+--                       fill and tooltip border), 'edge' (that border alone)
+--                       or 'thin' (Minimal's line around the surface color).
+--                       The border lights up (hoverEdge, else accent) when
+--                       pointed at; disabled fades the whole button, like SND.
+-- WoW Forever uses the game's own pieces, so they feel like WoW:
 --   art                 an atlas per state, stretched with SLICE-wide edges kept
 --   glow                an atlas added on hover
 --   pressed content moves 1 down and right, like the game's buttons.
--- A Forever style whose art the client lacks falls back to the Minimal one.
+-- A Forever style whose art the client lacks uses its `fallback` style (or
+-- the Minimal one).
 local STYLES = {
     minimal = {
+        -- SND's own Minimal button.
+        default = { color = 'text', backdrop = 'thin' },
         outline = { color = 'text', fill = 'accent', rest = 0, hover = 0.12, pressed = 0.22, border = 'border' },
         secondary = { color = 'text', fill = 'text', rest = 0.08, hover = 0.14, pressed = 0.20 },
         ghost = { color = 'text', fill = 'accent', rest = 0, hover = 0.16, pressed = 0.28, dim = 0.75 },
@@ -159,26 +167,22 @@ local STYLES = {
         link = { color = 'accent', underline = true },
     },
     forever = {
-        -- SND's own button, without the fill.
-        outline = { color = 'text', edge = 'border', hoverEdge = 'accent' },
-        -- The game's "tertiary" button: dark, beveled, quieter than the rest.
-        secondary = {
-            color = 'text', slice = 8,
-            art = {
-                rest = 'common-button-tertiary-normal', hover = 'common-button-tertiary-hover',
-                pressed = 'common-button-tertiary-pressed', disabled = 'common-button-tertiary-disabled',
-            },
-        },
-        -- The settings panel's row highlight.
-        ghost = { color = 'text', glow = 'options_list_hover', dim = 0.75 },
-        -- The red button from the game's "Are you sure?" dialogs.
-        destructive = {
-            color = Kit.GOLD, hoverColor = Kit.WHITE, slice = 6, glow = 'ui-dialogbox-button-highlight',
+        -- The game's red button, white text (the dialog box button).
+        default = {
+            color = Kit.WHITE, slice = 6, glow = 'ui-dialogbox-button-highlight', fallback = 'secondary',
             art = {
                 rest = 'ui-dialogbox-button-up', pressed = 'ui-dialogbox-button-down',
                 disabled = 'ui-dialogbox-button-disabled',
             },
         },
+        -- SND's own Forever button: dark, with the tooltip-style border.
+        secondary = { color = 'text', backdrop = 'game' },
+        -- The same border, no fill.
+        outline = { color = 'text', backdrop = 'edge' },
+        -- The settings panel's row highlight.
+        ghost = { color = 'text', glow = 'options_list_hover', dim = 0.75 },
+        -- The dark button with red text; the border turns red when pointed at.
+        destructive = { color = Kit.DANGER, backdrop = 'game', hoverEdge = Kit.DANGER },
         -- Clickable text in the game: gold, lighter when pointed at.
         link = { color = 'accent', hoverColor = 'text' },
     },
@@ -186,7 +190,20 @@ local STYLES = {
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
 local DISABLED = 0.35
-local TOOLTIP_EDGE = { edgeFile = 'Interface\\Tooltips\\UI-Tooltip-Border', edgeSize = 8 }
+-- SND's control backdrops (UI.lua), so these match its other controls.
+local BACKDROPS = {
+    game = {
+        bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Tooltips\\UI-Tooltip-Border', edgeSize = 8,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    },
+    edge = { edgeFile = 'Interface\\Tooltips\\UI-Tooltip-Border', edgeSize = 8 },
+    thin = {
+        bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    },
+}
+local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
+local SND_DISABLED = 0.45
 
 local buttons = setmetatable({}, { __mode = 'k' })
 
@@ -229,10 +246,12 @@ local function fit(button)
     end
 end
 
-local function themeColor(role)
+-- A theme role's color in the current skin, or an RGBA table as is.
+local function themeColor(color)
+    if type(color) == 'table' then return color end
     local themes = ns.SomethingNeedDoing.Themes
     local theme = app:Get('theme') == 'forever' and themes.forever or themes.modern
-    return theme.colors[role] or Kit.WHITE
+    return theme.colors[color] or Kit.WHITE
 end
 
 local function setAtlas(texture, name)
@@ -265,15 +284,23 @@ local function paint(button)
         button.glow:SetShown(style.glow ~= nil and lit)
         button.glow:SetAlpha(now == 'pressed' and 0.6 or 1)
     end
-    if style.edge and button.SetBackdropBorderColor then
-        button:SetBackdropBorderColor(unpack(themeColor(lit and style.hoverEdge or style.edge)))
+    if style.backdrop and button.SetBackdropBorderColor then
+        local edge = (lit and now ~= 'disabled') and (style.hoverEdge or 'accent') or 'border'
+        button:SetBackdropBorderColor(unpack(themeColor(edge)))
     end
     if button.underline then button.underline:SetShown(style.underline == true and lit) end
 
     local color = (lit and style.hoverColor) or style.color
     Kit.Paint(button.label, color)
     if button.icon then Kit.Paint(button.icon.texture, color) end
-    button.content:SetAlpha(now == 'disabled' and DISABLED or (now == 'rest' and style.dim) or 1)
+    if style.backdrop then
+        -- Like SND's controls: the whole button fades when disabled.
+        button:SetAlpha(now == 'disabled' and SND_DISABLED or 1)
+        button.content:SetAlpha(1)
+    else
+        button:SetAlpha(1)
+        button.content:SetAlpha(now == 'disabled' and DISABLED or (now == 'rest' and style.dim) or 1)
+    end
     -- The game's buttons push their label down and right while pressed.
     local push = (button.theme == 'forever' and now == 'pressed') and 1 or 0
     button.content:ClearAllPoints()
@@ -305,7 +332,7 @@ local function skin(button)
     local theme = app:Get('theme') == 'forever' and 'forever' or 'minimal'
     local style = STYLES[theme][button.variant]
     if theme == 'forever' and style.art and not firstAtlas({ style.art.rest }) then
-        theme, style = 'minimal', STYLES.minimal[button.variant]
+        if style.fallback then style = STYLES.forever[style.fallback] else theme, style = 'minimal', STYLES.minimal[button.variant] end
     end
     button.theme, button.style = theme, style
 
@@ -322,7 +349,14 @@ local function skin(button)
         texture:SetShown(style.border ~= nil)
         if style.border then Kit.Paint(texture, style.border) end
     end
-    if button.SetBackdrop then button:SetBackdrop(style.edge and TOOLTIP_EDGE or nil) end
+    if button.SetBackdrop then
+        button:SetBackdrop(style.backdrop and BACKDROPS[style.backdrop] or nil)
+        if style.backdrop == 'game' then
+            button:SetBackdropColor(unpack(GAME_FILL))
+        elseif style.backdrop == 'thin' then
+            button:SetBackdropColor(unpack(themeColor('surface')))
+        end
+    end
     if style.art and not button.art then
         button.art = button:CreateTexture(nil, 'BACKGROUND')
         button.art:SetAllPoints()
@@ -372,17 +406,11 @@ end
 function Kit.Button(parent, spec)
     local variant = spec.variant or 'default'
     local size = SIZES[spec.size or 'default'] or error('Wanderlist: unknown button size ' .. tostring(spec.size), 2)
-    local button
-    if variant == 'default' then
-        button = control(parent, spec.id or error('Wanderlist: a default button needs an id', 2), 'button')
-    elseif STYLES.minimal[variant] then
-        button = drawn(parent)
-    else
-        error('Wanderlist: unknown button variant ' .. tostring(variant), 2)
-    end
+    if not STYLES.minimal[variant] then error('Wanderlist: unknown button variant ' .. tostring(variant), 2) end
+    local button = drawn(parent)
     button.variant, button.sizeSpec, button.fixedWidth = variant, size, spec.width
 
-    local holder = button.content or button
+    local holder = button.content
     if not button.label then
         button.label = Kit.Text(holder, 'control', 'text')
         button.label:SetJustifyH('CENTER')
@@ -395,7 +423,7 @@ function Kit.Button(parent, spec)
     end
     button.Fit = fit
     fit(button)
-    if button.content then skin(button) end
+    skin(button)
     buttons[button] = true
 
     button:SetScript('OnClick', spec.onClick)
@@ -407,7 +435,7 @@ end
 local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
     for button in pairs(buttons) do
-        if button.content then skin(button) end
+        skin(button)
         button:Fit()
     end
 end)

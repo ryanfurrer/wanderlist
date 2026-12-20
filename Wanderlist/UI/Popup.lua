@@ -75,7 +75,7 @@ function Popup:Build()
     input:SetScript('OnEnterPressed', function() self:Submit() end)
     input:SetScript('OnEscapePressed', function(box) box:ClearFocus() end)
 
-    f.dismiss = Kit.Button(f, { id = 'dismiss', label = 'Dismiss', width = 84, onClick = function() f:Hide() end })
+    f.dismiss = Kit.Button(f, { label = 'Dismiss', width = 84, onClick = function() f:Hide() end })
     f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
     Kit.Tooltip(f.dismiss, 'Dismiss',
         'Bring it back with Shift-click on the minimap button, /wl here, or a key you set in Key Bindings > AddOns > Wanderlist.')

@@ -61,7 +61,6 @@ function Gallery:Build()
         row.name:SetText(variant)
         for index, cell in ipairs(layout) do
             local button = Kit.Button(f, {
-                id = 'gallery-' .. variant .. '-' .. index,
                 label = cell.label, icon = cell.icon, variant = variant, size = cell.size,
                 tooltip = { variant .. ', ' .. cell.size },
                 onClick = function() end,

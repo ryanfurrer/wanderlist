@@ -83,7 +83,7 @@ function List:Build()
     end)
     input:SetScript('OnTabPressed', tab)
 
-    f.add = Kit.Button(f, { id = 'add', label = 'Add', width = 64, onClick = function() self:Submit(false) end })
+    f.add = Kit.Button(f, { label = 'Add', width = 64, onClick = function() self:Submit(false) end })
     f.add:SetPoint('TOPRIGHT', input, 'BOTTOMRIGHT', 0, -6)
     f.add:SetMotionScriptsWhileDisabled(true)
     Kit.Tooltip(f.add, 'Add', 'Enter adds the task. Shift+Enter adds it pinned to where you are.')

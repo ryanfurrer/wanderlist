@@ -30,9 +30,12 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - Never write to state or settings from inside an SND watcher or change
   callback; schedule with `scope:After(0, ...)` instead.
 - Make buttons with `Kit.Button(parent, spec)`, after shadcn/ui: `variant`
-  'default' (SND's themed button), 'outline', 'secondary', 'ghost',
-  'destructive' or 'link'; `size` 'xs', 'sm', 'default', 'lg' or an icon size
-  ('icon-xs' to 'icon-lg'). `/wanderlist buttons` shows them all. Icons come
+  'default', 'outline', 'secondary', 'ghost', 'destructive' or 'link'; `size`
+  'xs', 'sm', 'default', 'lg' or an icon size ('icon-xs' to 'icon-lg').
+  `/wanderlist buttons` shows them all. Buttons are the one control Kit draws
+  itself (STYLES in Kit.lua), so a variant can look different per skin: in
+  WoW Forever they use the game's own art (default is the red button), in
+  Minimal they're flat; they restyle on skin changes. Icons come
   from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
   and tinted to a theme color, with text as the fallback. The minimap button
   (`Launcher.lua`) is the only other game artwork, so it matches other addons'
