@@ -23,6 +23,8 @@ app:Settings({
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
         scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
+        -- How far the list's rows fade toward a scrolling edge (Kit.Scroller).
+        scrollFade = { type = 'number', default = 0.5, min = 0, max = 1, label = 'Scroll fade' },
 
         showCompleted = { type = 'boolean', default = true, label = 'Show completed tasks' },
         pinPrecision = { type = 'enum', default = 'zone', values = { 'zone', 'subzone', 'spot' }, label = 'Shift+Enter pins to' },

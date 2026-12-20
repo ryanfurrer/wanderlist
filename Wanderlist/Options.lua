@@ -19,6 +19,10 @@ ns.options = app:Options({
                         { type = 'slider', key = 'fontSize', label = 'Text size', step = 1, editable = true },
                         { type = 'slider', key = 'scale', label = 'Window scale', format = 'percent', step = 0.05 },
                         {
+                            type = 'slider', key = 'scrollFade', label = 'Scroll fade', format = 'percent', step = 0.05,
+                            hint = 'How far the list fades out toward an edge with more to scroll to. 0% turns it off.',
+                        },
+                        {
                             type = 'button', label = 'Reset list size', action = function() ns.List:ResetSize() end,
                             hint = 'Drag the corner of the list to resize it; this puts it back to its default size.',
                         },
