@@ -18,6 +18,10 @@ ns.options = app:Options({
                         { type = 'font', key = 'font', label = 'Font' },
                         { type = 'slider', key = 'fontSize', label = 'Text size', step = 1, editable = true },
                         { type = 'slider', key = 'scale', label = 'Window scale', format = 'percent', step = 0.05 },
+                        {
+                            type = 'button', label = 'Reset list size', action = function() ns.List:ResetSize() end,
+                            hint = 'Drag the corner of the list to resize it; this puts it back to its default size.',
+                        },
                         { type = 'checkbox', key = 'minimapButton', label = 'Show minimap button' },
                     },
                 },

@@ -18,6 +18,19 @@ function methods:SetAltArrowKeyMode() end
 function methods:IsMouseOver() return false end
 function methods:SetHighlightTexture(value) self.highlight = value end
 function methods:SetFrameLevel(value) self.level = value end
+function methods:GetFrameLevel() return self.level or 1 end
+function methods:SetNormalTexture(value) self.normalTexture = value end
+function methods:SetPushedTexture(value) self.pushedTexture = value end
+function methods:SetResizable(value) self.resizable = value end
+function methods:SetResizeBounds(...) self.resizeBounds = { ... } end
+function methods:StartSizing(corner) self.sizingFrom = corner end
+-- Like the client: a size change runs OnSizeChanged.
+local setSize = methods.SetSize
+function methods:SetSize(width, height)
+    local changed = width ~= self.width or height ~= self.height
+    setSize(self, width, height)
+    if changed and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self, width, height) end
+end
 function methods:SetDesaturated(value) self.desaturated = value end
 function methods:GetAlpha() return self.alpha or 1 end
 -- Like the client: a texture's alpha is its vertex color's alpha. Textures
@@ -1184,6 +1197,47 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
     handler('buttons')
     assert(not gallery:IsShown())
+end)
+
+step('the list resizes from its corner, and resets to its default size', function()
+    ns.List:Open()
+    settle()
+    local list = ns.List.frame
+    local grip = list.grip
+    assert(list.resizable and grip and grip:IsShown(), 'a grip in the corner')
+    assert(list.width == 380 and list.height == 480)
+    assert(list.resizeBounds[1] == 300 and list.resizeBounds[2] == 340, 'not smaller than the content needs')
+
+    -- Drag the corner out: the game resizes the frame, Wanderlist saves it.
+    grip.scripts.OnMouseDown(grip, 'LeftButton')
+    assert(list.sizingFrom == 'BOTTOMRIGHT')
+    list:SetSize(520, 600)
+    grip.scripts.OnMouseUp(grip, 'LeftButton')
+    settle()
+    assert(app:Get('listWidth') == 520 and app:Get('listHeight') == 600, 'size saved')
+    assert(list.width == 520 and list.height == 600)
+    -- Sections and rows fill the new width.
+    local header = ns.List.headers[1]
+    assert(header.width >= 520 - 2 * 16 - 14, 'sections laid out for the new width')
+
+    -- It comes back at that size.
+    list:Hide()
+    ns.List:Open()
+    settle()
+    assert(list.width == 520 and list.height == 600)
+
+    -- Double-click the grip, or Settings > Reset list size.
+    grip.scripts.OnDoubleClick(grip)
+    settle()
+    assert(app:Get('listWidth') == 380 and app:Get('listHeight') == 480 and list.width == 380, 'double-click resets')
+    assert(header.width <= 380 - 2 * 16, 'laid out for the default width again')
+    assert(app:SetMany({ listWidth = 600, listHeight = 700 }))
+    settle()
+    assert(list.width == 600)
+    ns.List:ResetSize()
+    settle()
+    assert(list.width == 380 and list.height == 480, 'Reset list size')
+    list:Hide()
 end)
 
 step('no errors reported', function()

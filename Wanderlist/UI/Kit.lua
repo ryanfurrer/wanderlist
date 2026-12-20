@@ -648,9 +648,12 @@ function Kit.SavePosition(frame)
 end
 
 -- A movable, skinned window that closes with Escape.
--- placement: { x = settingKey, y = settingKey, moved = settingKey?, default = { fx, fy }? }
+-- placement: { x = settingKey, y = settingKey, moved = settingKey?, default = { fx, fy }?,
+--              width = settingKey?, height = settingKey?, min = { w, h }?, max = { w, h }? }
 --   x/y hold the saved center. If `moved` is given, the window opens with its
 --   center at `default` (fractions of the screen) until the player drags it.
+--   With width/height the window gets a resize grip in its bottom-right
+--   corner (double-click it, or call Kit.ResetSize, for the default size).
 function Kit.Window(name, width, height, placement)
     local xKey, yKey = placement.x, placement.y
     local frame = CreateFrame('Frame', name, UIParent, 'BackdropTemplate')
@@ -675,7 +678,67 @@ function Kit.Window(name, width, height, placement)
     frame.xKey, frame.yKey = xKey, yKey
     frame.movedKey, frame.defaultCenter = placement.moved, placement.default
     frame.close = Kit.CloseButton(frame)
+    if placement.width and placement.height then
+        frame.widthKey, frame.heightKey = placement.width, placement.height
+        frame.defaultSize = { width, height }
+        Kit.ResizeGrip(frame, placement.min or { width, height }, placement.max or { width, height })
+    end
     return frame
+end
+
+-- Resizing ------------------------------------------------------------------
+-- The game's own size grabber (as on chat windows), so it reads as one in
+-- every skin, like the minimap button.
+local GRIP = 'Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-'
+local GRIP_SIZE = 16
+
+local function round(value) return math.floor(value + 0.5) end
+
+local function saveSize(frame)
+    local width, height = frame:GetWidth(), frame:GetHeight()
+    if not (width and height) then return end
+    Kit.Check(app:SetMany({ [frame.widthKey] = round(width), [frame.heightKey] = round(height) }))
+end
+
+-- Back to the size the window was made with (its settings' defaults too).
+function Kit.ResetSize(frame)
+    local size = frame.defaultSize
+    Kit.Check(app:SetMany({ [frame.widthKey] = size[1], [frame.heightKey] = size[2] }))
+end
+
+function Kit.ResizeGrip(frame, min, max)
+    frame:SetResizable(true)
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(min[1], min[2], max[1], max[2])
+    elseif frame.SetMinResize then
+        frame:SetMinResize(min[1], min[2])
+        frame:SetMaxResize(max[1], max[2])
+    end
+    local grip = CreateFrame('Button', nil, frame)
+    grip:SetSize(GRIP_SIZE, GRIP_SIZE)
+    grip:SetPoint('BOTTOMRIGHT', -3, 3)
+    grip:SetFrameLevel(frame:GetFrameLevel() + 10)
+    grip:SetNormalTexture(GRIP .. 'Up')
+    grip:SetPushedTexture(GRIP .. 'Down')
+    grip:SetHighlightTexture(GRIP .. 'Highlight')
+    grip:SetScript('OnMouseDown', function(_, mouse)
+        if mouse ~= 'LeftButton' then return end
+        frame.sizing = true
+        frame:StartSizing('BOTTOMRIGHT')
+    end)
+    grip:SetScript('OnMouseUp', function()
+        if not frame.sizing then return end
+        frame.sizing = false
+        frame:StopMovingOrSizing()
+        -- Sizing anchors the frame by its corner; keep its new center too.
+        saveSize(frame)
+        Kit.SavePosition(frame)
+    end)
+    grip:SetScript('OnDoubleClick', function() Kit.ResetSize(frame) end)
+    grip:HookScript('OnHide', function() if frame.sizing then grip:GetScript('OnMouseUp')(grip) end end)
+    Kit.Tooltip(grip, 'Resize', 'Drag to resize. Double-click for the default size.')
+    frame.grip = grip
+    return grip
 end
 
 -- The X in a window's top right corner. Its icon lines up with the content's
@@ -694,6 +757,9 @@ end
 -- Applies scale and saved position. Call when the window opens and on changes.
 function Kit.ApplyPlacement(frame, values)
     frame:SetScale(values.scale)
+    if frame.widthKey and not frame.sizing then
+        frame:SetSize(values[frame.widthKey], values[frame.heightKey])
+    end
     local x, y = values[frame.xKey], values[frame.yKey]
     if frame.movedKey and not values[frame.movedKey] and frame.defaultCenter then
         x = (frame.defaultCenter[1] - 0.5) * UIParent:GetWidth()
@@ -706,6 +772,9 @@ function Kit.SelectPlacement(frame)
     return app:SelectSettings(function(values)
         local selected = { scale = values.scale, [frame.xKey] = values[frame.xKey], [frame.yKey] = values[frame.yKey] }
         if frame.movedKey then selected[frame.movedKey] = values[frame.movedKey] end
+        if frame.widthKey then
+            selected[frame.widthKey], selected[frame.heightKey] = values[frame.widthKey], values[frame.heightKey]
+        end
         return selected
     end)
 end

@@ -26,6 +26,7 @@ Made for **WoW Forever**.
   clean, minimal one.
 - **Keyboard friendly.** Tab between fields, arrow keys through location
   results, Enter to add.
+- **Resizable list.** Drag its corner; double-click the corner to reset it.
 - Minimap button (drag it around, or hide it) and an addon-menu entry.
 
 ## Commands

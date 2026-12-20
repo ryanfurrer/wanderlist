@@ -39,8 +39,9 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   Minimal they're flat; they restyle on skin changes. Icons come
   from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
   and tinted to a theme color, with text as the fallback. The minimap button
-  (`Launcher.lua`) is the only other game artwork, so it matches other addons'
-  minimap buttons in both skins.
+  (`Launcher.lua`) and the resize grip (`Kit.ResizeGrip`, the chat windows'
+  size grabber) are the only other game artwork, so they read as the game's
+  own in both skins.
 - Lay out on the grid in `ListWindow.lua` (controls at the content edge,
   checkboxes and arrows 8 in, text 34 in); keep the popup on the same one.
 - Keyboard focus only exists on edit boxes. To put a button or checkbox in the

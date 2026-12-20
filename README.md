@@ -89,6 +89,10 @@ Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it or delete
 it. Tasks for where you are now sort first in their section.
 
+Drag the list's bottom-right corner to **resize** it; it keeps that size.
+Double-click the corner, or use Settings > General > Reset list size, to put
+it back to the default size.
+
 New tasks belong to the current character unless "New tasks are shared by all
 characters" is on. If the game hasn't reported which character you're on,
 the task isn't added (you get a chat message) rather than being shared by mistake.

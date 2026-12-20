@@ -6,7 +6,10 @@ local app, Kit, Match, Groups = ns.app, ns.Kit, ns.Match, ns.Groups
 local List = { rows = {}, headers = {} }
 ns.List = List
 
+-- The default size; it can be dragged between MIN and MAX (the same as the
+-- listWidth/listHeight settings in App.lua).
 local WIDTH, HEIGHT = 380, 480
+local MIN, MAX = { 300, 340 }, { 900, 1200 }
 -- Where the list opens until it's dragged: its center at 66% of the screen's
 -- width, vertically centered.
 local DEFAULT_CENTER = { 0.66, 0.5 }
@@ -42,8 +45,13 @@ end
 function List:Build()
     if self.frame then return self.frame end
     local f = Kit.Window('WanderlistListWindow', WIDTH, HEIGHT,
-        { x = 'listX', y = 'listY', moved = 'listMoved', default = DEFAULT_CENTER })
+        {
+            x = 'listX', y = 'listY', moved = 'listMoved', default = DEFAULT_CENTER,
+            width = 'listWidth', height = 'listHeight', min = MIN, max = MAX,
+        })
     self.frame = f
+    -- Sections and rows are laid out for the width, so redo them on a resize.
+    f:HookScript('OnSizeChanged', function() self:RequestRender() end)
 
     f.title = Kit.Text(f, 'heading', 'accent')
     f.title:SetPoint('TOPLEFT', PAD, -PAD)
@@ -160,7 +168,7 @@ function List:FitScroller(withBar)
     scroll:ClearAllPoints()
     scroll:SetPoint('TOPLEFT', f.location, 'BOTTOMLEFT', 0, -8 - CHECK - 12)
     scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - (withBar and BAR or 0), PAD + 24 + 12)
-    return WIDTH - PAD * 2 - (withBar and BAR or 0)
+    return (f:GetWidth() or WIDTH) - PAD * 2 - (withBar and BAR or 0)
 end
 
 function List:Row(index)
@@ -608,6 +616,10 @@ function List:OpenMenu(owner, id)
         root:CreateButton('Edit text', function() self:BeginEdit(id) end)
         root:CreateButton('Delete', function() ns.Command('Remove', id) end)
     end)
+end
+
+function List:ResetSize()
+    Kit.ResetSize(self:Build())
 end
 
 function List:Open()

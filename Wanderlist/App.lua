@@ -47,6 +47,10 @@ app:Settings({
         listX = { type = 'number', default = 0, min = -5000, max = 5000 },
         listY = { type = 'number', default = 0, min = -5000, max = 5000 },
         listMoved = { type = 'boolean', default = false },
+        -- The list's size, dragged from its bottom-right corner. Defaults and
+        -- limits match WIDTH/HEIGHT and the bounds in UI/ListWindow.lua.
+        listWidth = { type = 'number', default = 380, min = 300, max = 900 },
+        listHeight = { type = 'number', default = 480, min = 340, max = 1200 },
         popupX = { type = 'number', default = 0, min = -5000, max = 5000 },
         popupY = { type = 'number', default = 0, min = -5000, max = 5000 },
         popupMoved = { type = 'boolean', default = false },
