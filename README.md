@@ -146,8 +146,8 @@ The rules live in `Wanderlist/Tracker.lua` (when to check and announce) and
 
 Settings > General > Skin:
 
+- **WoW Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
-- **WoW Forever**: the game's own dialog borders, textured controls and gold accents (SND's Forever preset).
 
 Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
