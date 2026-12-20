@@ -132,8 +132,9 @@ function List:Build()
         Kit.Check(app:Set('showCompleted', box:GetChecked() and true or false))
     end)
     f.showDone:SetPoint('BOTTOMLEFT', PAD, PAD + 3)
+    -- Destructive: it deletes the completed tasks for good.
     f.clear = Kit.Button(f, {
-        id = 'clear', label = 'Clear completed',
+        label = 'Clear completed', variant = 'destructive',
         onClick = function() ns.Command('ClearCompleted', ns.CharacterKey()) end,
     })
     f.clear:SetPoint('BOTTOMRIGHT', -PAD, PAD)

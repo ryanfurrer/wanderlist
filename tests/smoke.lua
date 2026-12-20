@@ -1013,7 +1013,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     missing:Hide()
     -- Default buttons are SND's themed control, sized to fit unless given a width.
     assert(f.add.variant == 'default' and f.add.width == 64 and f.add.label.text == 'Add')
-    assert(f.clear.width == f.clear.label:GetStringWidth() + 24)
+    assert(f.clear.variant == 'destructive' and f.clear.width == f.clear.label:GetStringWidth() + 24)
 
     -- The grid: form controls at 0; arrows and checkboxes 8 in; names and
     -- task text 34 in; + and ... in one column on the right.
