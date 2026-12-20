@@ -876,11 +876,37 @@ function Kit.Scroller(parent)
     return scroller
 end
 
+-- In WoW Forever a menu gets an opaque fill, like SND's StyleMenu gives it.
+-- StyleMenu (SND 0.6.2) stretches that fill over the whole menu frame, but the
+-- frame also holds the border's drop shadow, so the fill spills past the
+-- border, most at the bottom. Ours sits inside the border, clear of its
+-- cut corners. The insets were measured from an in-game screenshot; the
+-- border art is nine-sliced, so they hold for any menu size. (StyleMenu's
+-- other Forever touch, a gold check on radio rows, has no use here: these
+-- menus have no radios.)
+Kit.MENU_FILL_INSET = { left = 7, top = 6, right = 1, bottom = 12 }
+
 -- Opens a styled context menu. build(root) adds rows with MenuUtil's API.
 function Kit.Menu(owner, build)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         build(root)
-        Kit.Check(app.ui:StyleMenu(root))
+        if app:Get('theme') ~= 'forever' then
+            -- No game artwork: StyleMenu keeps the native menu (and any styling
+            -- SND adds for flat themes later).
+            Kit.Check(app.ui:StyleMenu(root))
+            return
+        end
+        local surface, inset = themeColor('surface'), Kit.MENU_FILL_INSET
+        root:AddMenuAcquiredCallback(function(menu)
+            -- The menu releases the texture with the popup; the border and
+            -- the rows draw above BACKGROUND.
+            local fill = menu:AttachTexture()
+            fill:SetDrawLayer('BACKGROUND')
+            fill:SetColorTexture(surface[1], surface[2], surface[3], 1)
+            fill:ClearAllPoints()
+            fill:SetPoint('TOPLEFT', inset.left, -inset.top)
+            fill:SetPoint('BOTTOMRIGHT', -inset.right, inset.bottom)
+        end)
     end)
 end

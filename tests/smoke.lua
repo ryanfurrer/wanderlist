@@ -1302,6 +1302,39 @@ step('location pickers are solid, so the list does not show through', function()
     assert(ns.PlaceDropdown.frame.solid.anchors.TOPLEFT[2] == 11)
 end)
 
+step('the task menu is filled inside its border, not past it', function()
+    -- Runs the menu's acquired callbacks against a stand-in popup and
+    -- collects the textures they attach.
+    local function openFills()
+        local row = ns.List.rows[1]
+        assert(row, 'a task row')
+        row.more.scripts.OnClick(row.more)
+        local fills, host = {}, CreateFrame('Frame')
+        local menu = { AttachTexture = function()
+            local texture = host:CreateTexture()
+            fills[#fills + 1] = texture
+            return texture
+        end }
+        for _, acquired in ipairs(lastMenu.acquired) do acquired(menu) end
+        return fills
+    end
+    assert(app:Set('theme', 'forever'))
+    settle()
+    local fills = openFills()
+    assert(#fills == 1, 'one fill')
+    local fill, inset = fills[1], ns.Kit.MENU_FILL_INSET
+    assert(fill.color[4] == 1, 'opaque')
+    assert(fill.layer == 'BACKGROUND', 'under the border and rows')
+    assert(not fill.all, 'not stretched over the frame, which includes the shadow')
+    assert(fill.anchors.TOPLEFT[2] == inset.left and fill.anchors.TOPLEFT[3] == -inset.top)
+    assert(fill.anchors.BOTTOMRIGHT[2] == -inset.right and fill.anchors.BOTTOMRIGHT[3] == inset.bottom)
+    assert(app:Set('theme', 'minimal'))
+    settle()
+    assert(#openFills() == 0, 'Minimal keeps the native menu')
+    assert(app:Set('theme', 'forever'))
+    settle()
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do
