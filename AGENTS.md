@@ -34,7 +34,8 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   'xs', 'sm', 'default', 'lg' or an icon size ('icon-xs' to 'icon-lg').
   `/wanderlist buttons` shows them all. Buttons are the one control Kit draws
   itself (STYLES in Kit.lua), so a variant can look different per skin: in
-  WoW Forever they use the game's own art (default is the red button), in
+  WoW Forever they use the game's own art (default is the red button with
+  white text, destructive the same button with yellow text), in
   Minimal they're flat; they restyle on skin changes. Icons come
   from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
   and tinted to a theme color, with text as the fallback. The minimap button

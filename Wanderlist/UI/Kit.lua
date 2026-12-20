@@ -99,9 +99,11 @@ end
 --            'outline'      Just a border.
 --            'secondary'    Quieter than default, for an action beside one.
 --                           In WoW Forever, SND's dark bordered button.
---            'ghost'        Nothing until you point at it. For small, frequent
+--            'ghost'        Nothing until you point at it, then secondary's
+--                           fill without its border. For small, frequent
 --                           actions that shouldn't compete with the content.
---            'destructive'  Red, for deleting.
+--            'destructive'  For deleting. In WoW Forever, the red button with
+--                           yellow text; in Minimal, red.
 --            'link'         Clickable text.
 --   In the WoW Forever skin each is built from the game's own pieces (see
 --   STYLES below), so they feel like WoW; Minimal keeps them flat.
@@ -137,6 +139,8 @@ Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 
 Kit.DANGER = { 0.96, 0.42, 0.36, 1 }
 Kit.GOLD = { 1, 0.82, 0, 1 }
 Kit.WHITE = { 1, 1, 1, 1 }
+-- The fill of SND's Forever controls (UI.lua), our secondary button.
+local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 
 -- How each drawn variant (all but default) looks in each skin.
 --   color, hoverColor   text and icon (theme role or RGBA)
@@ -162,7 +166,8 @@ local STYLES = {
         default = { color = 'text', backdrop = 'thin' },
         outline = { color = 'text', fill = 'accent', rest = 0, hover = 0.12, pressed = 0.22, border = 'border' },
         secondary = { color = 'text', fill = 'text', rest = 0.08, hover = 0.14, pressed = 0.20 },
-        ghost = { color = 'text', fill = 'accent', rest = 0, hover = 0.16, pressed = 0.28, dim = 0.75 },
+        -- Secondary's fill, but only when pointed at or pressed.
+        ghost = { color = 'text', fill = 'text', rest = 0, hover = 0.14, pressed = 0.20, dim = 0.75 },
         destructive = { color = Kit.DANGER, fill = Kit.DANGER, rest = 0.14, hover = 0.24, pressed = 0.34 },
         link = { color = 'accent', underline = true },
     },
@@ -179,10 +184,18 @@ local STYLES = {
         secondary = { color = 'text', backdrop = 'game' },
         -- The same border, no fill.
         outline = { color = 'text', backdrop = 'edge' },
-        -- The settings panel's row highlight.
-        ghost = { color = 'text', glow = 'options_list_hover', dim = 0.75 },
-        -- The dark button with red text; the border turns red when pointed at.
-        destructive = { color = Kit.DANGER, backdrop = 'game', hoverEdge = Kit.DANGER },
+        -- Secondary's dark fill when pointed at or pressed, without its border.
+        ghost = { color = 'text', fill = GAME_FILL, rest = 0, hover = 1, pressed = 1, dim = 0.75 },
+        -- The same red button as default, with the game's yellow text (some of
+        -- its own buttons use it). Without the art: the dark button, yellow text.
+        destructive = {
+            color = Kit.GOLD, slice = 6, glow = 'ui-dialogbox-button-highlight',
+            fallback = { color = Kit.GOLD, backdrop = 'game' },
+            art = {
+                rest = 'ui-dialogbox-button-up', pressed = 'ui-dialogbox-button-down',
+                disabled = 'ui-dialogbox-button-disabled',
+            },
+        },
         -- Clickable text in the game: gold, lighter when pointed at.
         link = { color = 'accent', hoverColor = 'text' },
     },
@@ -202,7 +215,6 @@ local BACKDROPS = {
         insets = { left = 3, right = 3, top = 3, bottom = 3 },
     },
 }
-local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 local SND_DISABLED = 0.45
 
 local buttons = setmetatable({}, { __mode = 'k' })
@@ -332,7 +344,9 @@ local function skin(button)
     local theme = app:Get('theme') == 'forever' and 'forever' or 'minimal'
     local style = STYLES[theme][button.variant]
     if theme == 'forever' and style.art and not firstAtlas({ style.art.rest }) then
-        if style.fallback then style = STYLES.forever[style.fallback] else theme, style = 'minimal', STYLES.minimal[button.variant] end
+        local fallback = style.fallback
+        if type(fallback) == 'string' then fallback = STYLES.forever[fallback] end
+        if fallback then style = fallback else theme, style = 'minimal', STYLES.minimal[button.variant] end
     end
     button.theme, button.style = theme, style
 
