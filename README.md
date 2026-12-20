@@ -145,7 +145,8 @@ Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it or delete
 it. Tasks for where you are now sort first in their section.
 
-**Selecting several tasks**: click **Multi-select** above the tasks, Ctrl-click
+**Selecting several tasks**: click **Multi-select** above the tasks (it then
+reads **Cancel**), Ctrl-click
 or Shift-click a task, or choose **Select** in a task's menu. Then click tasks
 (or their boxes) to pick them, Shift-click to pick everything between, tick a
 section's box for all of it, or **Select all** for every task shown (again for

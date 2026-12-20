@@ -170,10 +170,12 @@ function List:Build()
     })
     f.clear:SetPoint('BOTTOMRIGHT', -PAD, PAD)
 
-    -- The toolbar above the tasks: a Multi-select button. While selecting,
-    -- a box to pick every task shown (or none), the count, Cancel, and a row
-    -- of actions under it:
-    --   [x] 3 selected ........................ Cancel
+    -- The toolbar above the tasks: on the right, one button that enters
+    -- select mode and, in it, says Cancel (same place, same width, so nothing
+    -- moves). While selecting, a box on the left picks every task shown (or
+    -- none) and shows the count, with a row of actions under it:
+    --   ............................................ [Multi-select]
+    --   [x] 3 selected ............................. [   Cancel   ]
     --   [Mark done] [Location...] [Share...] [Delete]
     f.toolbar = CreateFrame('Frame', nil, f)
     f.toolbar:SetHeight(TOOLBAR)
@@ -184,17 +186,18 @@ function List:Build()
     f.toolbar.line:SetPoint('BOTTOMLEFT')
     f.toolbar.line:SetPoint('BOTTOMRIGHT')
     Kit.Tint(f.toolbar.line, 'border', 0.6)
-    f.selStart = Kit.Button(f.toolbar, {
+    f.selMode = Kit.Button(f.toolbar, {
         label = 'Multi-select', variant = 'outline', size = 'sm',
-        tooltip = { 'Multi-select', 'Pick several tasks to mark done, move, share or delete together. Shortcut: Ctrl-click or Shift-click a task.' },
-        onClick = function() self:SetSelecting(true) end,
+        tooltip = { 'Multi-select', function()
+            if self.selecting then return 'Stop selecting.' end
+            return 'Pick several tasks to mark done, move, share or delete together. Shortcut: Ctrl-click or Shift-click a task.'
+        end },
+        onClick = function() self:SetSelecting(not self.selecting) end,
     })
-    f.selStart:SetPoint('LEFT', 0, 0)
+    f.selMode:SetPoint('RIGHT', 0, 0)
     f.selAll = Kit.LabeledCheckbox(f.toolbar, 'selectAll', 'Select all', function() self:ToggleAll() end)
     f.selAll:SetPoint('LEFT', INDENT, 0)
     Kit.Tooltip(f.selAll, 'Select all', 'Pick every task shown, or none once they all are.')
-    f.selCancel = Kit.Button(f.toolbar, { label = 'Cancel', variant = 'link', onClick = function() self:SetSelecting(false) end })
-    f.selCancel:SetPoint('RIGHT', 0, 0)
 
     f.actions = CreateFrame('Frame', nil, f)
     f.actions:SetHeight(ACTIONS)
@@ -912,10 +915,18 @@ function List:UpdateSelectionBar()
     if not (f and f.selAll) then return end
     local on = self.selecting == true
     f.actions:SetShown(on)
-    f.selCancel:SetShown(on)
     f.selAll:SetShown(on)
-    f.selStart:SetShown(not on)
-    f.selStart:SetEnabled(#self:ShownIDs() > 0)
+    -- As wide as the wider of its two labels, so it stays put.
+    local mode = f.selMode
+    local widest = 0
+    for _, text in ipairs({ 'Multi-select', 'Cancel' }) do
+        mode.label:SetText(text)
+        widest = math.max(widest, mode.label:GetStringWidth() or 0)
+    end
+    mode.label:SetText(on and 'Cancel' or 'Multi-select')
+    mode.fixedWidth = math.ceil(widest) + mode.sizeSpec.pad * 2
+    mode:Fit()
+    mode:SetEnabled(on or #self:ShownIDs() > 0)
     if not on then return end
     local ids = self:SelectedIDs()
     local any = #ids > 0

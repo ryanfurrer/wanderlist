@@ -1881,11 +1881,15 @@ step('select several tasks and change them together', function()
     list:Open()
     settle()
     local f = list.frame
-    assert(not f.actions:IsShown() and not f.selCancel:IsShown() and not f.selAll:IsShown() and f.selStart:IsShown())
-    -- Multi-select starts with nothing picked; Select all picks every task
-    -- shown; again, none; Cancel ends it.
-    f.selStart.scripts.OnClick(f.selStart, 'LeftButton')
-    assert(list.selecting and #list:SelectedIDs() == 0 and f.actions:IsShown() and not f.selStart:IsShown())
+    local mode = f.selMode
+    assert(not f.actions:IsShown() and not f.selAll:IsShown() and mode.label:GetText() == 'Multi-select')
+    -- Multi-select starts with nothing picked and becomes Cancel in the same
+    -- place and width; Select all picks every task shown; again, none.
+    local modeWidth, modeRight = mode:GetWidth(), mode.anchors.RIGHT
+    mode.scripts.OnClick(mode, 'LeftButton')
+    assert(list.selecting and #list:SelectedIDs() == 0 and f.actions:IsShown() and mode.label:GetText() == 'Cancel')
+    assert(mode:GetWidth() == modeWidth, 'the mode button keeps its width')
+    assert(mode.anchors.RIGHT == modeRight and modeRight[2] == 0 and modeRight[3] == 0, 'and its place')
     assert(f.selAll:IsShown() and not f.selAll:GetChecked() and f.selAll.label:GetText() == 'Select all')
     f.selAll:SetChecked(true)
     f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
@@ -1894,8 +1898,8 @@ step('select several tasks and change them together', function()
     f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
     assert(list.selecting and #list:SelectedIDs() == 0 and f.selAll.label:GetText() == 'Select all')
     assert(not f.selDone:IsEnabled(), 'nothing to act on')
-    f.selCancel.scripts.OnClick(f.selCancel, 'LeftButton')
-    assert(not list.selecting and not f.actions:IsShown() and f.selStart:IsShown())
+    mode.scripts.OnClick(mode, 'LeftButton')
+    assert(not list.selecting and not f.actions:IsShown() and not f.selAll:IsShown() and mode.label:GetText() == 'Multi-select')
     local function rowFor(id)
         for _, row in ipairs(list.rows) do
             if row:IsShown() and row.taskID == id then return row end
