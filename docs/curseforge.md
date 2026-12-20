@@ -22,8 +22,8 @@ Made for **WoW Forever**.
 - **Sections per zone** that expand and collapse; the zone you're in comes first.
 - **Per character or shared.** Tasks belong to the character who made them, or
   to all your characters.
-- **Two looks:** a WoW-style skin with the game's own borders and buttons, or a
-  clean, minimal one.
+- **Four skins:** a WoW-style one with the game's own borders and buttons, the
+  same on quest parchment, and a clean, minimal one in dark or light.
 - **Keyboard friendly.** Tab between fields, arrow keys through location
   results, Enter to add.
 - Minimap button (drag it around, or hide it) and an addon-menu entry.

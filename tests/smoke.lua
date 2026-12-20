@@ -20,6 +20,8 @@ function methods:SetHighlightTexture(value) self.highlight = value end
 function methods:SetFrameLevel(value) self.level = value end
 function methods:SetDesaturated(value) self.desaturated = value end
 function methods:GetAlpha() return self.alpha or 1 end
+function methods:SetTexCoord(...) self.texCoord = { ... } end
+function methods:SetShadowColor(...) self.shadow = { ... } end
 -- Like the client: a texture's alpha is its vertex color's alpha. Textures
 -- have no SetTextColor there, so coloring one goes through SetVertexColor.
 function methods:SetVertexColor(r, g, b, a) self.tint = { r, g, b, a }; self.alpha = a or 1 end
@@ -29,8 +31,12 @@ function methods:SetTextColor(...)
     return setTextColor(self, ...)
 end
 -- The client's icon art: the "uitools" set exists, older fallbacks don't.
+-- The quest parchment sits in the top left of its sheet, 299x407.
 C_Texture = {
     GetAtlasInfo = function(name)
+        if name == 'questbg-parchment' then
+            return { width = 299, height = 407, leftTexCoord = 0, rightTexCoord = 0.3, topTexCoord = 0, bottomTexCoord = 0.4 }
+        end
         if name:find('^uitools%-icon%-') or name:find('^common%-button%-tertiary%-') or name:find('^ui%-dialogbox%-button%-')
             or name == 'options_list_hover' then
             return { width = 20, height = 20 }
@@ -1184,6 +1190,69 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
     handler('buttons')
     assert(not gallery:IsShown())
+end)
+
+step('light skins: Minimal Light, and WoW Forever on quest parchment', function()
+    local Kit = ns.Kit
+    ns.List:Open()
+    settle()
+    local list, header = ns.List.frame, ns.List.headers[1]
+    local choices = {}
+    for _, entry in ipairs(app.ui:Themes()) do choices[entry.value] = entry.label end
+    assert(choices.minimalLight == 'Minimal Light' and choices.foreverLight == 'WoW Forever Parchment', 'all four in the Skin menu')
+
+    assert(app:Set('theme', 'foreverLight'))
+    settle()
+    assert(list.parchment and list.parchment:IsShown() and list.parchment.atlasName == 'questbg-parchment')
+    assert(list.backdrop.bgFile == nil and list.backdrop.edgeSize == 32, "the paper inside the game's dialog border")
+    -- 360 wide pages are wider than the art, so the paper keeps its proportions.
+    local tc = list.parchment.texCoord
+    assert(tc and tc[1] > 0 and tc[2] < 0.3 and tc[3] > 0 and tc[4] < 0.4, 'torn edges trimmed')
+    local ratio = (tc[2] - tc[1]) / 0.3 * 299 / ((tc[4] - tc[3]) / 0.4 * 407)
+    assert(math.abs(ratio - (list:GetWidth() - 14) / (list:GetHeight() - 14)) < 1e-6, 'cropped to the window, not squashed')
+    assert(header.band:GetAlpha() == 0.10)
+    local ink = ns.THEMES.foreverLight.colors.text
+    local row = ns.List.rows[1]
+    assert(row.text.textColor[1] == ink[1] and row.text.shadow[4] == 0, 'dark ink, no shadow')
+    assert(list.add.theme == 'forever' and list.add.art:IsShown() and list.add.label.shadow[4] == 1,
+        'red buttons keep their art and shadow')
+    assert(list.clear.art:IsShown() and list.clear.label.textColor[1] == Kit.GOLD[1])
+    local more = row.more
+    assert(more.fill:GetAlpha() == 0)
+    more.scripts.OnEnter(more)
+    assert(more.fill:GetAlpha() > 0 and (more.fill.tint or more.fill.textColor)[1] == ns.THEMES.foreverLight.colors.border[1],
+        'ghost: a darker wash of the paper')
+    more.scripts.OnLeave(more)
+    local secondary = Kit.Button(list, { label = 'Go', variant = 'secondary' })
+    assert(secondary.backdrop.edgeFile:find('Tooltip') and secondary.fill:IsShown() and secondary.fill:GetAlpha() > 0)
+    secondary:Hide()
+
+    -- The popup gets the paper too, cropped to its own shape.
+    ns.Popup:Preview()
+    settle()
+    local pop = popup()
+    assert(pop.parchment and pop.parchment:IsShown())
+    pop:Hide()
+
+    -- Without the paper art: SND's flat parchment color.
+    local getAtlas = C_Texture.GetAtlasInfo
+    C_Texture.GetAtlasInfo = function(name) if name ~= 'questbg-parchment' then return getAtlas(name) end end
+    Kit.Dress(list)
+    assert(not list.parchment:IsShown())
+    C_Texture.GetAtlasInfo = getAtlas
+
+    assert(app:Set('theme', 'minimalLight'))
+    settle()
+    assert(not list.parchment:IsShown() and list.backdrop.bgFile and list.backdrop.edgeSize == 1)
+    assert(list.add.theme == 'minimal' and not list.add.art:IsShown())
+    assert(list.clear.label.textColor[1] == Kit.DANGER_LIGHT[1], 'a red that reads on white')
+    assert(row.text.shadow[4] == 0 and list.add.label.shadow[4] == 0)
+
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(not list.parchment:IsShown() and list.backdrop.edgeSize == 32 and list.backdrop.bgFile, "back to SND's dark dialog")
+    assert(row.text.shadow[4] == 1 and header.band:GetAlpha() == 0.10)
+    ns.List.frame:Hide()
 end)
 
 step('no errors reported', function()

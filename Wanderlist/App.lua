@@ -19,7 +19,10 @@ ns.app = app
 app:Settings({
     savedVariables = { 'WanderlistSettings' },
     fields = {
-        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever' }, label = 'Skin' },
+        theme = {
+            type = 'enum', default = 'forever', label = 'Skin',
+            values = { 'minimal', 'minimalLight', 'forever', 'foreverLight' },
+        },
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
         scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
@@ -53,16 +56,38 @@ app:Settings({
     },
 })
 
--- Two skins. "Minimal" reuses SND's Modern palette (flat, thin borders).
--- "WoW Forever" must stay identical to SND's preset: that is what turns on the
--- game's own dialog artwork, so it can't be relabeled or recolored.
+-- Four skins, a dark and a light one per look:
+--   minimal       SND's Modern palette: flat, thin borders.
+--   minimalLight  the same, light.
+--   forever       SND's WoW Forever preset. It must stay identical to the
+--                 preset: that is what turns on the game's dialog artwork, so
+--                 it can't be relabeled or recolored.
+--   foreverLight  quest parchment: Kit draws the quest frame's paper inside the
+--                 game's dialog border (Kit.Dialog), with dark ink colors.
+-- Kit.Skin() says which look and shade the current one is.
 local minimal = {}
 for key, value in pairs(SND.Themes.modern) do minimal[key] = value end
 minimal.label = 'Minimal'
-app:Appearance({
-    defaultTheme = 'forever',
-    themes = { minimal = minimal, forever = SND.Themes.forever },
-})
+ns.THEMES = {
+    minimal = minimal,
+    minimalLight = {
+        label = 'Minimal Light', border = 'thin',
+        colors = {
+            surface = { 0.97, 0.97, 0.965, 0.98 }, border = { 0.78, 0.79, 0.81, 1 },
+            accent = { 0.55, 0.40, 0.10, 1 }, text = { 0.10, 0.11, 0.13, 1 }, muted = { 0.40, 0.41, 0.44, 1 },
+        },
+    },
+    forever = SND.Themes.forever,
+    foreverLight = {
+        label = 'WoW Forever Parchment', border = 'dialog',
+        colors = {
+            -- surface fills input boxes and checkboxes on the parchment.
+            surface = { 0.96, 0.91, 0.79, 0.92 }, border = { 0.50, 0.37, 0.22, 1 },
+            accent = { 0.47, 0.21, 0.05, 1 }, text = { 0.20, 0.13, 0.07, 1 }, muted = { 0.42, 0.31, 0.20, 1 },
+        },
+    },
+}
+app:Appearance({ defaultTheme = 'forever', themes = ns.THEMES })
 
 -- Small read-only projections for views. TaskStore stays the source of truth.
 ns.tasksState = app:State({ revision = 0 })

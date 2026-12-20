@@ -1,5 +1,5 @@
 -- Shared building blocks for Wanderlist windows. Everything is registered with SND
--- (ui:Style, fonts:Apply, ui:Color) so both skins and font settings apply.
+-- (ui:Style, fonts:Apply, ui:Color) so every skin and font setting applies.
 local _, ns = ...
 local app = ns.app
 
@@ -44,10 +44,36 @@ function Kit.Tint(texture, role, alpha)
     Kit.SetTint(texture, alpha)
 end
 
+-- The current skin: its ID, its look ('minimal' or 'forever') and whether it
+-- is a light one. An unknown ID is shown as WoW Forever, as SND does.
+local SKINS = {
+    minimal = { look = 'minimal' }, minimalLight = { look = 'minimal', light = true },
+    forever = { look = 'forever' }, foreverLight = { look = 'forever', light = true },
+}
+function Kit.Skin()
+    local id = app:Get('theme')
+    if not SKINS[id] then id = 'forever' end
+    return id, SKINS[id].look, SKINS[id].light == true
+end
+
+-- The game's fonts cast a black shadow. Dark ink on a light skin is cleaner
+-- without it, so Kit's text drops it there and gets it back on dark skins.
+local shaded = setmetatable({}, { __mode = 'k' })
+function Kit.Shadow(text, on)
+    if not text.SetShadowColor then return end
+    text:SetShadowColor(0, 0, 0, on and 1 or 0)
+end
+local function shade(text)
+    shaded[text] = true
+    local _, _, light = Kit.Skin()
+    Kit.Shadow(text, not light)
+end
+
 function Kit.Text(parent, role, color)
     local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
     Kit.Check(app.fonts:Apply(text, role or 'body'))
     Kit.Paint(text, color)
+    shade(text)
     text:SetJustifyH('LEFT')
     text:SetJustifyV('TOP')
     return text
@@ -149,9 +175,11 @@ Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 
 
 -- Colors outside the themes. The WoW Forever skin must stay identical to
 -- SND's preset (that's what turns on the game's dialog art), so it can't gain
--- any. DANGER reads on both skins' dark backgrounds; GOLD and WHITE are the
--- game's own text colors (NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR).
+-- any. DANGER reads on dark backgrounds, DANGER_LIGHT on light ones; GOLD and
+-- WHITE are the game's own text colors (NORMAL_FONT_COLOR,
+-- HIGHLIGHT_FONT_COLOR).
 Kit.DANGER = { 0.96, 0.42, 0.36, 1 }
+Kit.DANGER_LIGHT = { 0.74, 0.16, 0.12, 1 }
 Kit.GOLD = { 1, 0.82, 0, 1 }
 Kit.WHITE = { 1, 1, 1, 1 }
 -- The fill of SND's Forever controls (UI.lua), our secondary button.
@@ -174,7 +202,7 @@ local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 --   glow                an atlas added on hover
 --   pressed content moves 1 down and right, like the game's buttons.
 -- A Forever style whose art the client lacks uses its `fallback` style (or
--- the Minimal one).
+-- the Minimal one of the same shade). Light skins are below the table.
 local STYLES = {
     minimal = {
         -- SND's own Minimal button.
@@ -215,6 +243,24 @@ local STYLES = {
         link = { color = 'accent', hoverColor = 'text' },
     },
 }
+-- Minimal Light: the same, with a red that reads on white.
+STYLES.minimalLight = {}
+for variant, style in pairs(STYLES.minimal) do STYLES.minimalLight[variant] = style end
+STYLES.minimalLight.destructive = {
+    color = Kit.DANGER_LIGHT, fill = Kit.DANGER_LIGHT, rest = 0.10, hover = 0.16, pressed = 0.24,
+}
+-- Parchment: the same red buttons; the dark ones become the tooltip-style
+-- border around a darker wash of the paper, which ghost shows on hover.
+STYLES.foreverLight = {
+    default = STYLES.forever.default,
+    destructive = STYLES.forever.destructive,
+    secondary = { color = 'text', backdrop = 'edge', fill = 'border', rest = 0.22, hover = 0.32, pressed = 0.40 },
+    outline = { color = 'text', backdrop = 'edge' },
+    ghost = { color = 'text', fill = 'border', rest = 0, hover = 0.32, pressed = 0.40, dim = 0.8 },
+    link = { color = 'accent', hoverColor = 'text' },
+}
+-- Where a Forever skin's buttons go when the client lacks their art.
+local PLAIN = { forever = 'minimal', foreverLight = 'minimalLight' }
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
 local DISABLED = 0.35
@@ -276,9 +322,8 @@ end
 -- A theme role's color in the current skin, or an RGBA table as is.
 local function themeColor(color)
     if type(color) == 'table' then return color end
-    local themes = ns.SomethingNeedDoing.Themes
-    local theme = app:Get('theme') == 'forever' and themes.forever or themes.modern
-    return theme.colors[color] or Kit.WHITE
+    local id = Kit.Skin()
+    return ns.THEMES[id].colors[color] or Kit.WHITE
 end
 
 local function setAtlas(texture, name)
@@ -356,21 +401,28 @@ end
 -- Puts on the look for the current skin. Runs when the button is made and
 -- whenever the skin changes. Layers are made the first time they're needed.
 local function skin(button)
-    local theme = app:Get('theme') == 'forever' and 'forever' or 'minimal'
-    local style = STYLES[theme][button.variant]
-    if theme == 'forever' and style.art and not firstAtlas({ style.art.rest }) then
+    local id, look, light = Kit.Skin()
+    local style = STYLES[id][button.variant]
+    if look == 'forever' and style.art and not firstAtlas({ style.art.rest }) then
         local fallback = style.fallback
-        if type(fallback) == 'string' then fallback = STYLES.forever[fallback] end
-        if fallback then style = fallback else theme, style = 'minimal', STYLES.minimal[button.variant] end
+        if type(fallback) == 'string' then fallback = STYLES[id][fallback] end
+        if fallback then style = fallback else look, style = 'minimal', STYLES[PLAIN[id]][button.variant] end
     end
-    button.theme, button.style = theme, style
+    -- button.theme is the look ('minimal' or 'forever') the button ended up with.
+    button.theme, button.style = look, style
+    -- White text on the red art keeps the game's shadow, even on parchment.
+    Kit.Shadow(button.label, not light or style.art ~= nil)
 
     if style.fill then
         if not button.fill then
             button.fill = button:CreateTexture(nil, 'BACKGROUND')
             button.fill:SetColorTexture(1, 1, 1, 1)
-            button.fill:SetAllPoints()
         end
+        -- Inside a backdrop's border, so it doesn't show past the round corners.
+        local inset = style.backdrop and 2 or 0
+        button.fill:ClearAllPoints()
+        button.fill:SetPoint('TOPLEFT', inset, -inset)
+        button.fill:SetPoint('BOTTOMRIGHT', -inset, inset)
         Kit.Paint(button.fill, style.fill)
     end
     if style.border and not button.edges then button.edges = outline(button) end
@@ -465,6 +517,9 @@ end
 local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
     for texture, alpha in pairs(tinted) do texture:SetAlpha(alpha) end
+    local _, _, light = Kit.Skin()
+    for text in pairs(shaded) do Kit.Shadow(text, not light) end
+    for frame in pairs(Kit.dialogs) do Kit.Dress(frame) end
     for button in pairs(buttons) do
         skin(button)
         button:Fit()
@@ -540,6 +595,7 @@ function Kit.Input(parent, id, maxLetters)
     if input.SetAltArrowKeyMode then input:SetAltArrowKeyMode(false) end
     Kit.Check(app.fonts:Apply(input, 'control'))
     Kit.Check(app.ui:Color(input, 'text'))
+    shade(input)
     return input
 end
 
@@ -651,6 +707,70 @@ end
 -- placement: { x = settingKey, y = settingKey, moved = settingKey?, default = { fx, fy }? }
 --   x/y hold the saved center. If `moved` is given, the window opens with its
 --   center at `default` (fractions of the screen) until the player drags it.
+-- Window backgrounds. SND draws every dialog-styled frame for the skin; on
+-- WoW Forever Parchment, Kit then puts the quest frame's paper inside the
+-- game's dialog border (as SND draws it for WoW Forever). Without the paper
+-- art the window keeps SND's flat parchment color.
+local PARCHMENT = 'questbg-parchment'
+local PARCHMENT_INSET = 7
+local PARCHMENT_BACKDROP = {
+    edgeFile = 'Interface\\DialogFrame\\UI-DialogBox-Border', tile = true, tileEdge = true, tileSize = 32,
+    edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 },
+}
+Kit.dialogs = setmetatable({}, { __mode = 'k' })
+
+-- Shows the middle of the paper at its own proportions (like CSS's
+-- background-size: cover), so a short popup isn't a squashed page. The torn
+-- edges (PARCHMENT_TRIM of each side) are left off; the border frames it.
+local PARCHMENT_TRIM = 0.04
+local function cover(frame)
+    local paper = frame.parchment
+    local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(PARCHMENT)
+    local width = (frame:GetWidth() or 0) - PARCHMENT_INSET * 2
+    local height = (frame:GetHeight() or 0) - PARCHMENT_INSET * 2
+    if not (paper and info and info.leftTexCoord and info.width and info.height) then return end
+    if width <= 0 or height <= 0 or info.width <= 0 or info.height <= 0 then return end
+    local left, right, top, bottom = info.leftTexCoord, info.rightTexCoord, info.topTexCoord, info.bottomTexCoord
+    local trimX, trimY = (right - left) * PARCHMENT_TRIM, (bottom - top) * PARCHMENT_TRIM
+    left, right, top, bottom = left + trimX, right - trimX, top + trimY, bottom - trimY
+    local paperRatio, frameRatio = info.width / info.height, width / height
+    if frameRatio > paperRatio then
+        local keep = (bottom - top) * paperRatio / frameRatio
+        top = top + ((bottom - top) - keep) / 2
+        bottom = top + keep
+    else
+        local keep = (right - left) * frameRatio / paperRatio
+        left = left + ((right - left) - keep) / 2
+        right = left + keep
+    end
+    paper:SetTexCoord(left, right, top, bottom)
+end
+
+function Kit.Dress(frame)
+    local id = Kit.Skin()
+    local on = id == 'foreverLight' and firstAtlas({ PARCHMENT }) ~= nil
+    if on and not frame.parchment then
+        frame.parchment = frame:CreateTexture(nil, 'BACKGROUND', nil, -8)
+        frame.parchment:SetPoint('TOPLEFT', PARCHMENT_INSET, -PARCHMENT_INSET)
+        frame.parchment:SetPoint('BOTTOMRIGHT', -PARCHMENT_INSET, PARCHMENT_INSET)
+        frame:HookScript('OnSizeChanged', function(self) if self.parchment:IsShown() then cover(self) end end)
+    end
+    if frame.parchment then frame.parchment:SetShown(on) end
+    if not on then return end
+    frame.parchment.atlasName = nil
+    setAtlas(frame.parchment, PARCHMENT)
+    cover(frame)
+    frame:SetBackdrop(PARCHMENT_BACKDROP)
+    frame:SetBackdropBorderColor(0.98, 0.95, 0.87, 1)
+end
+
+-- Styles frame as a window for the current skin.
+function Kit.Dialog(frame)
+    Kit.Check(app.ui:Style(frame, 'dialog'))
+    Kit.dialogs[frame] = true
+    Kit.Dress(frame)
+end
+
 function Kit.Window(name, width, height, placement)
     local xKey, yKey = placement.x, placement.y
     local frame = CreateFrame('Frame', name, UIParent, 'BackdropTemplate')
@@ -667,7 +787,7 @@ function Kit.Window(name, width, height, placement)
         self:StopMovingOrSizing()
         Kit.SavePosition(self)
     end)
-    Kit.Check(app.ui:Style(frame, 'dialog'))
+    Kit.Dialog(frame)
     local kept = app.layout:KeepOnScreen(frame, { margin = 8 })
     if not kept then frame:SetClampedToScreen(true) end
     if UISpecialFrames then table.insert(UISpecialFrames, name) end
