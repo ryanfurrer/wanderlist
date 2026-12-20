@@ -20,6 +20,14 @@ function methods:SetHighlightTexture(value) self.highlight = value end
 function methods:SetFrameLevel(value) self.level = value end
 function methods:SetDesaturated(value) self.desaturated = value end
 function methods:GetAlpha() return self.alpha or 1 end
+-- Like the client: a texture's alpha is its vertex color's alpha. Textures
+-- have no SetTextColor there, so coloring one goes through SetVertexColor.
+function methods:SetVertexColor(r, g, b, a) self.tint = { r, g, b, a }; self.alpha = a or 1 end
+local setTextColor = methods.SetTextColor
+function methods:SetTextColor(...)
+    if self.kind == 'Texture' then return self:SetVertexColor(...) end
+    return setTextColor(self, ...)
+end
 -- The client's icon art: the "uitools" set exists, older fallbacks don't.
 C_Texture = {
     GetAtlasInfo = function(name)
@@ -1087,8 +1095,10 @@ step('buttons come in variants, and the list keeps to its grid', function()
     leave(link)
 
     -- WoW Forever: the same buttons restyle with the game's own pieces.
+    assert(header.band:GetAlpha() == 0.10)
     assert(app:Set('theme', 'forever'))
     settle()
+    assert(header.band:GetAlpha() == 0.10, 'section bands stay see-through after a skin change')
     assert(primary.theme == 'forever' and primary.art:IsShown() and primary.art.atlasName == 'ui-dialogbox-button-up')
     assert(primary.backdrop == nil and primary.label.textColor[1] == 1 and primary.label.textColor[3] == 1, 'red button, white text')
     point(primary)

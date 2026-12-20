@@ -29,6 +29,21 @@ function Kit.Paint(object, color)
     end
 end
 
+-- A see-through texture in a theme color, like a section band. A texture's
+-- alpha is its vertex color's alpha, and SND recolors with SetVertexColor at
+-- full alpha on skin changes, so Kit puts the alpha back afterwards. Change it
+-- with Kit.SetTint, not SetAlpha, or a skin change undoes it.
+local tinted = setmetatable({}, { __mode = 'k' })
+function Kit.SetTint(texture, alpha)
+    tinted[texture] = alpha
+    texture:SetAlpha(alpha)
+end
+function Kit.Tint(texture, role, alpha)
+    texture:SetColorTexture(1, 1, 1, 1)
+    Kit.Check(app.ui:Color(texture, role))
+    Kit.SetTint(texture, alpha)
+end
+
 function Kit.Text(parent, role, color)
     local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
     Kit.Check(app.fonts:Apply(text, role or 'body'))
@@ -445,9 +460,11 @@ function Kit.Button(parent, spec)
     return button
 end
 
--- Skin changes restyle drawn buttons; font changes refit every button.
+-- Skin changes restyle drawn buttons and restore tints; font changes refit
+-- every button.
 local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
+    for texture, alpha in pairs(tinted) do texture:SetAlpha(alpha) end
     for button in pairs(buttons) do
         skin(button)
         button:Fit()

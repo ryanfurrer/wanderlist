@@ -212,12 +212,10 @@ function List:Header(index)
     header:SetHeight(HEADER)
 
     header.band = header:CreateTexture(nil, 'BACKGROUND')
-    header.band:SetColorTexture(1, 1, 1, 1)
-    Kit.Check(app.ui:Color(header.band, 'accent'))
+    Kit.Tint(header.band, 'accent', BAND_ALPHA)
     header.band:SetAllPoints(header)
-    header.band:SetAlpha(BAND_ALPHA)
-    header:SetScript('OnEnter', function(button) button.band:SetAlpha(BAND_HOVER_ALPHA) end)
-    header:SetScript('OnLeave', function(button) button.band:SetAlpha(BAND_ALPHA) end)
+    header:SetScript('OnEnter', function(button) Kit.SetTint(button.band, BAND_HOVER_ALPHA) end)
+    header:SetScript('OnLeave', function(button) Kit.SetTint(button.band, BAND_ALPHA) end)
 
     header.add = Kit.Button(header, {
         label = '+', icon = Kit.ICONS.plus, variant = 'ghost', size = 'icon-sm', width = ACTION,
@@ -230,9 +228,9 @@ function List:Header(index)
     })
     header.add:SetPoint('RIGHT', -ACTION_INSET, 0)
     -- Moving onto the button leaves the header; keep the band lit meanwhile.
-    header.add:HookScript('OnEnter', function() header.band:SetAlpha(BAND_HOVER_ALPHA) end)
+    header.add:HookScript('OnEnter', function() Kit.SetTint(header.band, BAND_HOVER_ALPHA) end)
     header.add:HookScript('OnLeave', function()
-        if not header:IsMouseOver() then header.band:SetAlpha(BAND_ALPHA) end
+        if not header:IsMouseOver() then Kit.SetTint(header.band, BAND_ALPHA) end
     end)
 
     -- The arrow is centered over the task checkboxes below it.
