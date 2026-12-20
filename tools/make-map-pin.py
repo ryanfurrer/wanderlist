@@ -1,7 +1,8 @@
 # Draws Wanderlist/Media/MapPin.tga, the map marker: the green disc with a
 # gold rim like the game's quest markers, and the mark (docs/logo-mark.png) in
-# the middle. 64x64, drawn at 8x and scaled down. Also Media/Circle.tga, a
-# white disc the Keep location switch (Kit.Switch) is drawn from. Needs Pillow.
+# the middle. 64x64, drawn at 8x and scaled down. Also Media/Circle.tga and
+# Media/Pill.tga, a white disc and pill the Keep location switch (Kit.Switch)
+# is drawn from. Needs Pillow.
 # Run from the repository root: python tools/make-map-pin.py
 import os
 from PIL import Image, ImageDraw, ImageFilter
@@ -60,4 +61,18 @@ ImageDraw.Draw(disc).ellipse((K, K, W - K - 1, W - K - 1), fill=255)
 circle = Image.new('RGBA', (N, N), (255, 255, 255, 0))
 circle.putalpha(disc.resize((N, N), Image.LANCZOS))
 circle.save(os.path.join(out, 'Circle.tga'))
+
+# A white pill (2:1) on transparent, the switch's track (Kit.Switch).
+PW, PH = 64, 32
+pill = Image.new('L', (PW * K, PH * K), 0)
+pd = ImageDraw.Draw(pill)
+# Two discs and the bar between, a pixel in from the edge (like Circle).
+top, bottom = K, PH * K - K - 1
+r = (bottom - top) / 2
+pd.ellipse((K, top, K + 2 * r, bottom), fill=255)
+pd.ellipse((PW * K - K - 1 - 2 * r, top, PW * K - K - 1, bottom), fill=255)
+pd.rectangle((K + r, top, PW * K - K - 1 - r, bottom), fill=255)
+track = Image.new('RGBA', (PW, PH), (255, 255, 255, 0))
+track.putalpha(pill.resize((PW, PH), Image.LANCZOS))
+track.save(os.path.join(out, 'Pill.tga'))
 print('ok')

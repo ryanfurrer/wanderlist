@@ -31,6 +31,9 @@ local BAR = 14
 local FOOTER = 24
 -- The toolbar above the tasks, and the row of actions under it while selecting.
 local TOOLBAR, ACTIONS, ACTIONS_GAP = 24, 22, 6
+-- The title's and "You are in" line's heights until their fonts settle (see
+-- FitHeader).
+local TITLE_H, HERE_H = 20, 14
 
 local function shorten(text, limit)
     if #text <= limit then return text end
@@ -58,8 +61,13 @@ function List:Build()
     -- Sections and rows are laid out for the width, so redo them on a resize.
     f:HookScript('OnSizeChanged', function() self:RequestRender() end)
 
+    -- The title and the "You are in" line get explicit sizes: everything
+    -- below hangs off them, and at login their fonts may not be ready, which
+    -- left the form and list stuck in the window's middle until it moved.
     f.title = Kit.Text(f, 'heading', 'accent')
     f.title:SetPoint('TOPLEFT', PAD, -PAD)
+    f.title:SetHeight(TITLE_H)
+    f.title:SetWordWrap(false)
     f.title:SetText('Wanderlist')
 
     f.settings = Kit.Button(f, {
@@ -75,11 +83,13 @@ function List:Build()
         onClick = function() ns.QuestPicker:Toggle() end,
     })
     f.quests:SetPoint('RIGHT', f.settings, 'LEFT', -2, 0)
+    f.title:SetPoint('RIGHT', f.quests, 'LEFT', -8, 0)
 
     f.here = Kit.Text(f, 'muted', 'muted')
     f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
     f.here:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     f.here:SetWordWrap(false)
+    f.here:SetHeight(HERE_H)
 
     -- New task, a small form that works like one on the web:
     --   [ task                          ]
@@ -160,9 +170,9 @@ function List:Build()
     })
     f.clear:SetPoint('BOTTOMRIGHT', -PAD, PAD)
 
-    -- The toolbar above the tasks. Its box selects every task shown and
-    -- starts selecting; while selecting, it shows the count, Cancel, and a
-    -- row of actions under it:
+    -- The toolbar above the tasks: a Multi-select button. While selecting,
+    -- a box to pick every task shown (or none), the count, Cancel, and a row
+    -- of actions under it:
     --   [x] 3 selected ........................ Cancel
     --   [Mark done] [Location...] [Share...] [Delete]
     f.toolbar = CreateFrame('Frame', nil, f)
@@ -174,10 +184,15 @@ function List:Build()
     f.toolbar.line:SetPoint('BOTTOMLEFT')
     f.toolbar.line:SetPoint('BOTTOMRIGHT')
     Kit.Tint(f.toolbar.line, 'border', 0.6)
-    f.selAll = Kit.LabeledCheckbox(f.toolbar, 'selectAll', 'Select', function(box) self:ToggleAll() end)
+    f.selStart = Kit.Button(f.toolbar, {
+        label = 'Multi-select', variant = 'outline', size = 'sm',
+        tooltip = { 'Multi-select', 'Pick several tasks to mark done, move, share or delete together. Shortcut: Ctrl-click or Shift-click a task.' },
+        onClick = function() self:SetSelecting(true) end,
+    })
+    f.selStart:SetPoint('LEFT', 0, 0)
+    f.selAll = Kit.LabeledCheckbox(f.toolbar, 'selectAll', 'Select all', function() self:ToggleAll() end)
     f.selAll:SetPoint('LEFT', INDENT, 0)
-    Kit.Tooltip(f.selAll, 'Select',
-        'Select every task shown, to mark done, move, share or delete them together. Untick the ones to leave out, or Ctrl-click a task to start with just that one.')
+    Kit.Tooltip(f.selAll, 'Select all', 'Pick every task shown, or none once they all are.')
     f.selCancel = Kit.Button(f.toolbar, { label = 'Cancel', variant = 'link', onClick = function() self:SetSelecting(false) end })
     f.selCancel:SetPoint('RIGHT', 0, 0)
 
@@ -394,6 +409,7 @@ function List:Render()
 
     local hereState = ns.hereState:Read()
     f.here:SetText(hereState.label ~= '' and ('You are in ' .. hereState.label) or ' ')
+    self:FitHeader()
     local here = {}
     for _, id in ipairs(hereState.ids) do here[id] = true end
 
@@ -546,6 +562,16 @@ end
 
 function List:ToggleSection(key)
     self:SetSectionCollapsed(key, nil)
+end
+
+-- The title and "You are in" line, sized to their fonts once those are
+-- ready (Render runs again when fonts settle).
+function List:FitHeader()
+    local f = self.frame
+    f.title:SetText('Wanderlist')
+    local title, here = f.title:GetStringHeight() or 0, f.here:GetStringHeight() or 0
+    f.title:SetHeight(title > 0 and title or TITLE_H)
+    f.here:SetHeight(here > 0 and here or HERE_H)
 end
 
 function List:RequestRender()
@@ -776,8 +802,8 @@ function List:OpenMenu(owner, id)
 end
 
 ---------------------------------------------------------------- selecting
--- Select mode: the toolbar's box above the tasks (which picks them all),
--- Ctrl- or Shift-clicking a task, or Select in a task's menu. Click tasks (or their boxes) to pick them,
+-- Select mode: the toolbar's Multi-select button above the tasks, Ctrl- or
+-- Shift-clicking a task, or Select in a task's menu. Click tasks (or their boxes) to pick them,
 -- Shift-click for everything between, a section's box for all of it. The
 -- toolbar shows the count and the actions; Cancel (or closing the list) ends it.
 
@@ -866,8 +892,8 @@ function List:AllShownPicked()
     return true
 end
 
--- The toolbar's box: starts selecting with every task shown; while
--- selecting, picks all of them, or none once they all are.
+-- The toolbar's Select all box: picks every task shown, or none once they
+-- all are (and starts selecting, if it wasn't).
 function List:ToggleAll()
     if not self.selecting then
         self:SetSelecting(true)
@@ -887,17 +913,14 @@ function List:UpdateSelectionBar()
     local on = self.selecting == true
     f.actions:SetShown(on)
     f.selCancel:SetShown(on)
-    f.selAll:SetEnabled(on or #self:ShownIDs() > 0)
-    if not on then
-        f.selAll:SetChecked(false)
-        f.selAll.label:SetText('Select')
-        f.selAll:FitLabel()
-        return
-    end
+    f.selAll:SetShown(on)
+    f.selStart:SetShown(not on)
+    f.selStart:SetEnabled(#self:ShownIDs() > 0)
+    if not on then return end
     local ids = self:SelectedIDs()
     local any = #ids > 0
     f.selAll:SetChecked(self:AllShownPicked())
-    f.selAll.label:SetText(any and string.format('%d selected', #ids) or 'None selected')
+    f.selAll.label:SetText(any and string.format('%d selected', #ids) or 'Select all')
     f.selAll:FitLabel()
     f.selDone.label:SetText(allDone(ids) and 'Not done' or 'Mark done')
     for _, button in ipairs({ f.selDone, f.selPlace, f.selShare, f.selDelete }) do button:SetEnabled(any) end

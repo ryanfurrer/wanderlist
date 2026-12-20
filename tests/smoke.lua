@@ -653,6 +653,7 @@ step('add a task for a zone you are not in, and for the map pin', function()
     f.keep.scripts.OnClick(f.keep, 'LeftButton')
     assert(app:Get('keepLocation') == true)
     assert(f.keep.knobOn:IsShown() and not f.keep.knobOff:IsShown(), 'the switch slides on')
+    for _, part in ipairs(f.keep.offParts) do assert(not part:IsShown(), 'only the on track shows') end
 
     typeInto(f.input, 'Buy fish')
     openDropdown()
@@ -1213,6 +1214,9 @@ step('buttons come in variants, and the list keeps to its grid', function()
     -- The grid: form controls at 0; arrows and checkboxes 8 in; names and
     -- task text 34 in; + and ... in one column on the right.
     assert(at(f.keep, 'TOPLEFT')[4] == 0, 'Keep location lines up with the inputs')
+    -- The form hangs off the title and "You are in" line, so they get sizes
+    -- of their own (a font not ready at login left them unsized).
+    assert(f.title:GetHeight() > 0 and f.here:GetHeight() > 0 and at(f.title, 'RIGHT'), 'the header has a size')
     local header, row = ns.List.headers[1], ns.List.rows[1]
     assert(at(header.toggle, 'CENTER')[4] == 8 + 18 / 2, 'arrow centered over the checkboxes')
     assert(header.toggle.atlas == 'uitools-icon-chevron-down' or header.toggle.atlas == 'uitools-icon-chevron-right')
@@ -1877,17 +1881,21 @@ step('select several tasks and change them together', function()
     list:Open()
     settle()
     local f = list.frame
-    assert(not f.actions:IsShown() and not f.selCancel:IsShown() and f.selAll.label:GetText() == 'Select')
-    -- The toolbar's box picks every task shown; again, none; Cancel ends it.
+    assert(not f.actions:IsShown() and not f.selCancel:IsShown() and not f.selAll:IsShown() and f.selStart:IsShown())
+    -- Multi-select starts with nothing picked; Select all picks every task
+    -- shown; again, none; Cancel ends it.
+    f.selStart.scripts.OnClick(f.selStart, 'LeftButton')
+    assert(list.selecting and #list:SelectedIDs() == 0 and f.actions:IsShown() and not f.selStart:IsShown())
+    assert(f.selAll:IsShown() and not f.selAll:GetChecked() and f.selAll.label:GetText() == 'Select all')
     f.selAll:SetChecked(true)
     f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
     assert(list.selecting and #list:SelectedIDs() == #list.order and #list.order > 0, 'all of them')
     assert(f.actions:IsShown() and f.selAll:GetChecked() and f.selAll.label:GetText() == #list.order .. ' selected')
     f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
-    assert(list.selecting and #list:SelectedIDs() == 0 and f.selAll.label:GetText() == 'None selected')
+    assert(list.selecting and #list:SelectedIDs() == 0 and f.selAll.label:GetText() == 'Select all')
     assert(not f.selDone:IsEnabled(), 'nothing to act on')
     f.selCancel.scripts.OnClick(f.selCancel, 'LeftButton')
-    assert(not list.selecting and not f.actions:IsShown())
+    assert(not list.selecting and not f.actions:IsShown() and f.selStart:IsShown())
     local function rowFor(id)
         for _, row in ipairs(list.rows) do
             if row:IsShown() and row.taskID == id then return row end

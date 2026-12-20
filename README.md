@@ -145,12 +145,12 @@ Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it or delete
 it. Tasks for where you are now sort first in their section.
 
-**Selecting several tasks**: tick the **Select** box above the tasks (it picks
-every task shown; tick it again for none), Ctrl-click or Shift-click a task, or
-choose **Select** in a task's menu. Then click tasks (or their boxes) to pick
-them, Shift-click to pick everything between, or tick a section's box for all
-of it. The box shows how many are picked, and a row of buttons appears under
-it: **Mark done** (or **Not done** when they all are), **Location...**,
+**Selecting several tasks**: click **Multi-select** above the tasks, Ctrl-click
+or Shift-click a task, or choose **Select** in a task's menu. Then click tasks
+(or their boxes) to pick them, Shift-click to pick everything between, tick a
+section's box for all of it, or **Select all** for every task shown (again for
+none); it shows how many are picked. A row of buttons appears under it:
+**Mark done** (or **Not done** when they all are), **Location...**,
 **Share...** and **Delete** (which asks first). Right-click any task for the
 same choices. **Cancel**, or closing the list, stops selecting.
 
@@ -254,7 +254,7 @@ Wanderlist/
   Slash.lua            /wanderlist
   Launcher.lua         Minimap button and addon-menu entry
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
-                       MapPin.tga: map marker; Circle.tga: switch parts;
+                       MapPin.tga: map marker; Circle/Pill.tga: switch parts;
                        both from tools/make-map-pin.py)
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
@@ -267,7 +267,7 @@ docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = th
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tools/test.py          Runs the tests without a Lua install (via lupa)
-tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png) and Circle.tga (needs Pillow)
+tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle and Pill.tga (needs Pillow)
 tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
 tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)
 tools/link-addon.ps1   Links the addon into the game for development

@@ -540,59 +540,57 @@ end
 
 -- An on/off switch with a label, for a setting that sits among checkboxes
 -- for other things (Keep location, among the task checkboxes). WoW has no
--- switch art, so it's drawn from a disc (Media/Circle) and a bar in the
--- skin's colors: off, a dim track with the knob on the left; on, a gold
--- track with the knob on the right. It works like a checkbox: SetChecked,
--- GetChecked, a click flips it, FitLabel after fonts change.
+-- switch art, so it's drawn from a pill (Media/Pill) and a disc
+-- (Media/Circle) in the skin's colors, like the inputs: off, a dark track
+-- with a border and a dim knob on the left; on, a gold track with a dark knob
+-- on the right. Every part is opaque so overlaps don't show. It works like a
+-- checkbox: SetChecked, GetChecked, a click flips it, FitLabel after fonts
+-- change.
+local PILL = 'Interface\\AddOns\\Wanderlist\\Media\\Pill'
 local CIRCLE = 'Interface\\AddOns\\Wanderlist\\Media\\Circle'
-local SWITCH_W, SWITCH_H, KNOB_INSET = 28, 16, 2
-local TRACK_ALPHA = { on = 0.55, off = 0.45 }
+local SWITCH_W, SWITCH_H, KNOB_INSET = 32, 16, 2
 
 local function paintSwitch(switch)
     local on = switch:GetChecked() and true or false
-    for state, parts in pairs(switch.tracks) do
-        for _, part in ipairs(parts) do part:SetShown((state == 'on') == on) end
-    end
-    switch.knobOn:SetShown(on)
-    switch.knobOff:SetShown(not on)
+    for _, part in ipairs(switch.onParts) do part:SetShown(on) end
+    for _, part in ipairs(switch.offParts) do part:SetShown(not on) end
 end
 
 function Kit.Switch(parent, label, onClick)
     local switch = CreateFrame('CheckButton', nil, parent)
     switch.isCheckbox = true
     switch:SetSize(SWITCH_W, SWITCH_H)
-    -- The track: a disc at each end and a bar between, per state.
-    local function track(role, alpha)
-        local left = switch:CreateTexture(nil, 'BACKGROUND')
-        left:SetTexture(CIRCLE)
-        left:SetSize(SWITCH_H, SWITCH_H)
-        left:SetPoint('LEFT')
-        local right = switch:CreateTexture(nil, 'BACKGROUND')
-        right:SetTexture(CIRCLE)
-        right:SetSize(SWITCH_H, SWITCH_H)
-        right:SetPoint('RIGHT')
-        local middle = switch:CreateTexture(nil, 'BACKGROUND')
-        middle:SetColorTexture(1, 1, 1, 1)
-        middle:SetPoint('TOPLEFT', SWITCH_H / 2, 0)
-        middle:SetPoint('BOTTOMRIGHT', -SWITCH_H / 2, 0)
-        local parts = { left, right, middle }
-        for _, part in ipairs(parts) do
-            Kit.Check(app.ui:Color(part, role))
-            Kit.SetTint(part, alpha)
-        end
-        return parts
+    local function part(file, layer, sublevel, role, inset)
+        local texture = switch:CreateTexture(nil, layer, nil, sublevel)
+        texture:SetTexture(file)
+        texture:SetPoint('TOPLEFT', inset, -inset)
+        texture:SetPoint('BOTTOMRIGHT', -inset, inset)
+        Kit.Check(app.ui:Color(texture, role))
+        Kit.SetTint(texture, 1)
+        return texture
     end
-    switch.tracks = { on = track('accent', TRACK_ALPHA.on), off = track('border', TRACK_ALPHA.off) }
     local function knob(role, point, x)
         local texture = switch:CreateTexture(nil, 'ARTWORK')
         texture:SetTexture(CIRCLE)
         texture:SetSize(SWITCH_H - KNOB_INSET * 2, SWITCH_H - KNOB_INSET * 2)
         texture:SetPoint(point, x, 0)
         Kit.Check(app.ui:Color(texture, role))
+        Kit.SetTint(texture, 1)
         return texture
     end
-    switch.knobOn = knob('accent', 'RIGHT', -KNOB_INSET)
+    switch.knobOn = knob('surface', 'RIGHT', -KNOB_INSET)
     switch.knobOff = knob('muted', 'LEFT', KNOB_INSET)
+    switch.onParts = { part(PILL, 'BACKGROUND', 1, 'accent', 0), switch.knobOn }
+    switch.offParts = {
+        part(PILL, 'BACKGROUND', 1, 'border', 0),
+        part(PILL, 'BACKGROUND', 2, 'surface', 1),
+        switch.knobOff,
+    }
+    -- A soft light on hover, like the game's buttons.
+    local glow = switch:CreateTexture(nil, 'HIGHLIGHT')
+    glow:SetTexture(PILL)
+    glow:SetAllPoints()
+    glow:SetVertexColor(1, 1, 1, 0.12)
 
     local setChecked = switch.SetChecked
     function switch:SetChecked(value)
