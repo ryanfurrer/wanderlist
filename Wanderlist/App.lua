@@ -39,7 +39,7 @@ app:Settings({
         popupEnabled = { type = 'boolean', default = true, label = 'Show tasks when I arrive' },
         popupSound = { type = 'boolean', default = true, label = 'Play a sound' },
         popupWaitForCombat = { type = 'boolean', default = true, label = 'Stay out of the way in combat' },
-        popupNearby = { type = 'boolean', default = true, label = 'Also show the rest of the zone' },
+        popupNearby = { type = 'boolean', default = true, label = 'Include tasks from the rest of the zone' },
 
         -- Window centers, in UIParent units from the screen center. Until a
         -- window is dragged (listMoved/popupMoved), it opens at its default

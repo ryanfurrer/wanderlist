@@ -13,7 +13,7 @@
 --   * In combat (setting: "Stay out of the way in combat"), new arrivals
 --     wait, and an open popup hides itself. When combat ends it comes back
 --     with the same tasks (if any are still open), plus whatever waited.
---   * With "Also show the rest of the zone" on, the popup also lists open
+--   * With "Include tasks from the rest of the zone" on, the popup also lists open
 --     tasks elsewhere in the zone you're in: other subzones, spots you're not
 --     at, and cities inside the zone (Stormwind City in Elwynn Forest; see
 --     Match.CITY_IN_ZONE). Entering a zone that has such tasks opens it too.
@@ -178,7 +178,7 @@ warn(scope:Event('PLAYER_REGEN_ENABLED', function()
 end))
 
 -- Task edits change what's here, but never announce by themselves. Nor does
--- turning "Also show the rest of the zone" on.
+-- turning "Include tasks from the rest of the zone" on.
 scope:Watch(ns.tasksState:Select(function(state) return state.revision end), function()
     request(false)
 end)

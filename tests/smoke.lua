@@ -392,6 +392,13 @@ step('skins, scale and options panel', function()
     assert(ns.List.frame.scale == 1.2)
     local ok, err = ns.options:Open()
     assert(ok, err and err.message)
+    ok, err = ns.options:Open('popup')
+    assert(ok, err and err.message)
+    local hint
+    for id, text in pairs(ns.options._texts or {}) do
+        if tostring(id):find(':hint$') and tostring(text.text):find('Stormwind City') then hint = text end
+    end
+    assert(hint and hint:IsShown(), 'the nearby setting explains itself')
     ns.options:Close()
     ns.Popup:Preview()
     assert(popup():IsShown() and ns.Popup.rows[1].text.text:find('innkeeper'))

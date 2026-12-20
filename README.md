@@ -123,7 +123,7 @@ Current behavior, open to change after in-game testing:
   Undercity in Tirisfal Glades). Entering a zone with such tasks pops it up.
   Walking into one of its subzones pops that task up again, moved to the top;
   walking back out doesn't. It only works one way: Elwynn's tasks don't show in
-  Stormwind. Settings > Popup > "Also show the rest of the zone" (on by default)
+  Stormwind. Settings > Popup > "Include tasks from the rest of the zone" (on by default)
   turns this off.
 - In combat, the popup stays out of the way (can be turned off): a new one waits
   until combat ends, and an open one hides and comes back afterwards with the
