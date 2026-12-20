@@ -446,6 +446,8 @@ test('map pins: zones on a continent, subzones and spots on their zone', functio
         { id = 7, text = 'City task', place = { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' } },
         { id = 8, text = 'Unexplored', place = { kind = 'subzone', mapID = ELWYNN, zone = 'Elwynn Forest', subzone = 'Nowhere', label = 'Nowhere, Elwynn Forest' } },
         { id = 9, text = 'No place' },
+        { id = 10, text = 'Find Agmond', quest = 62, questTurnIn = true,
+          place = { kind = 'spot', mapID = ELWYNN, zone = 'Elwynn Forest', x = 0.6, y = 0.3, radius = 40, label = 'Turn in, Elwynn Forest (60.0, 30.0)' } },
     }
     local centers = { [ELWYNN] = { 0.5, 0.7 }, [STORMWIND] = { 0.4, 0.6 } }
     local continent = Pins.ForMap(tasks, 'A-R', CONTINENT, {
@@ -453,7 +455,7 @@ test('map pins: zones on a continent, subzones and spots on their zone', functio
         spotOn = function() return 0.5, 0.7 end,
     })
     assert(#continent == 2, 'one icon per zone: ' .. #continent)
-    assert(continent[1].key == 'zone:' .. ELWYNN and #continent[1].ids == 5 and continent[1].label == 'Elwynn Forest')
+    assert(continent[1].key == 'zone:' .. ELWYNN and #continent[1].ids == 6 and continent[1].label == 'Elwynn Forest')
     assert(continent[2].label == 'Stormwind City' and continent[2].ids[1] == 7)
 
     local zone = Pins.ForMap(tasks, 'A-R', ELWYNN, {
@@ -463,7 +465,9 @@ test('map pins: zones on a continent, subzones and spots on their zone', functio
     })
     local kinds = {}
     for _, pin in ipairs(zone) do kinds[pin.kind] = pin end
-    assert(#zone == 3, 'Goldshire, the spot and Stormwind: ' .. #zone)
+    assert(#zone == 4, 'Goldshire, the spot, Stormwind and the turn-in: ' .. #zone)
+    assert(kinds.quest and kinds.quest.key == 'quest:0.6000:0.3000' and kinds.quest.ids[1] == 10,
+        "a quest's turn-in gets a badge, not a marker")
     assert(#kinds.subzone.ids == 2 and kinds.subzone.x == 0.42)
     assert(kinds.spot.ids[1] == 4 and #kinds.spot.ids == 1, 'done and other characters\' tasks have no icon')
     assert(kinds.zone.ids[1] == 7, 'a city inside the zone')

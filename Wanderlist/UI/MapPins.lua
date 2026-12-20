@@ -1,16 +1,20 @@
 -- Wanderlist on the world map and the minimap:
---   * A marker (Media/MapPin) shows places with open tasks. On a continent there's one per
---     zone; on a zone's map, one per subzone you've explored and one per spot
---     (Core/Pins.lua decides which). Point at one for its tasks; click it to
---     open the list. The minimap shows the zone you're in the same way.
+--   * A marker (Media/MapPin) shows places with open tasks. On a continent
+--     there's one per zone; on a zone's map, one per subzone you've explored
+--     and one per spot (Core/Pins.lua decides which). Point at one for its
+--     tasks; click it to open the list at that zone's section. The minimap
+--     shows the zone you're in the same way.
+--   * Where a quest's task sits on the game's own quest icon (its turn-in),
+--     it gets a small badge on that icon's corner instead, which lets the
+--     mouse through to the game's icon.
 --   * Alt-click the world map or the minimap to add a task there: the quick-add
 --     box opens with the place filled in (Locator.PlaceAt picks it).
 -- The world map gets a data provider of its own, with a click handler ahead of
 -- the game's (so Alt-click doesn't also open the zone you clicked). The
 -- minimap gets a click layer that only takes the mouse while Alt is held, so
--- plain clicks still ping.
+-- plain clicks still ping. With OpenMap's stitched map, see OpenMap.lua.
 local _, ns = ...
-local app, Kit, Pins, Locator = ns.app, ns.Kit, ns.Pins, ns.Locator
+local app, Kit, Pins, Locator, OpenMap = ns.app, ns.Kit, ns.Pins, ns.Locator, ns.OpenMap
 
 local MapPins = {}
 ns.MapPins = MapPins
@@ -19,13 +23,21 @@ ns.MapPins = MapPins
 -- hover it brightens and gets the quest markers' glow; pressed, it dips.
 local PIN = 'Interface\\AddOns\\Wanderlist\\Media\\MapPin'
 local GLOW = 'UI-QuestPoi-OuterGlow'
-local WORLD_SIZE, MINIMAP_SIZE = 28, 18
+-- Marker and badge sizes, and how far a badge sits up and right of the
+-- quest icon's middle (about the icon's corner).
+local SIZES = {
+    world = { marker = 28, badge = 12, offset = 9 },
+    minimap = { marker = 18, badge = 9, offset = 6 },
+}
 local CLICK_PRIORITY = 100 -- the game's map pin (Ctrl-click) is 90
 local MAX_TOOLTIP = 8
+-- With OpenMap, neighbouring zones whose middle is within this many map
+-- widths of the map underneath get their icons too.
+local NEAR = 1
 
 local scope = app:Scope('map-pins')
-local world = { pins = {}, count = 0 }
-local mini = { pins = {}, count = 0 }
+local world = { pins = {}, count = 0, sizes = SIZES.world }
+local mini = { pins = {}, count = 0, sizes = SIZES.minimap }
 -- For the offline tests.
 MapPins._world, MapPins._minimap = world, mini
 
@@ -51,7 +63,7 @@ local function showTooltip(pin)
         local task = ns.tasks and ns.tasks:Get(id)
         if task then GameTooltip:AddLine(Kit.Escape(task.text), 1, 1, 1, true) end
     end
-    GameTooltip:AddLine('Click to open Wanderlist', 0.7, 0.7, 0.7)
+    GameTooltip:AddLine('Click to show them in Wanderlist', 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
 
@@ -69,10 +81,8 @@ local function setPressed(pin, down)
     pin.pressed = down
 end
 
-local function newPin(parent, size)
+local function newPin(parent)
     local pin = CreateFrame('Button', nil, parent)
-    pin:SetSize(size, size)
-    pin:EnableMouse(true)
     pin:RegisterForClicks('LeftButtonUp')
     pin.icon = pin:CreateTexture(nil, 'ARTWORK')
     pin.icon:SetTexture(PIN)
@@ -84,7 +94,6 @@ local function newPin(parent, size)
         local glow = pin:CreateTexture(nil, 'BACKGROUND')
         if pcall(glow.SetAtlas, glow, GLOW) then
             glow:SetBlendMode('ADD')
-            glow:SetSize(size * 2, size * 2)
             glow:SetPoint('CENTER')
             glow:Hide()
             pin.glow = glow
@@ -101,21 +110,38 @@ local function newPin(parent, size)
     end)
     pin:SetScript('OnMouseDown', function(self) setPressed(self, true) end)
     pin:SetScript('OnMouseUp', function(self) setPressed(self, false) end)
-    pin:SetScript('OnClick', function() ns.List:Open() end)
+    pin:SetScript('OnClick', function(self)
+        if self.data then ns.List:Reveal(self.data.ids) end
+    end)
     pin:Hide()
     return pin
 end
 
+-- A marker, or a badge on a quest's icon: smaller, and the mouse goes
+-- through it to the game's icon.
+local function shape(pin, kind, sizes)
+    local badge = kind == 'quest'
+    local size = badge and sizes.badge or sizes.marker
+    pin:SetSize(size, size)
+    pin:EnableMouse(not badge)
+    pin.offset = badge and sizes.offset or 0
+    if pin.glow then
+        pin.glow:SetSize(size * 2, size * 2)
+        pin.glow:Hide()
+    end
+end
+
 -- Fills `set` with a pin per item in `data` (making more pins as needed) and
 -- hides the rest.
-local function fill(set, parent, size, data)
+local function fill(set, parent, data)
     for index, item in ipairs(data) do
         local pin = set.pins[index]
         if not pin then
-            pin = newPin(parent, size)
+            pin = newPin(parent)
             set.pins[index] = pin
         end
         pin.data = item
+        shape(pin, item.kind, set.sizes)
     end
     for index = #data + 1, #set.pins do
         set.pins[index]:Hide()
@@ -170,14 +196,73 @@ function MapPins.PlaceWorldPins()
         if ok and type(value) == 'number' then level = value end
     end
     level = level or (canvas:GetFrameLevel() + 10)
+    -- Over OpenMap's art, which takes a range of levels on the canvas.
+    local artTop = OpenMap.Stitched() and OpenMap.ArtTop()
+    if artTop and artTop >= level then level = artTop + 1 end
     for index = 1, world.count do
         local pin = world.pins[index]
         pin:SetScale(scale)
         pin:SetFrameLevel(level)
         pin:ClearAllPoints()
-        pin:SetPoint('CENTER', canvas, 'TOPLEFT', pin.data.x * width / scale, -pin.data.y * height / scale)
+        pin:SetPoint('CENTER', canvas, 'TOPLEFT',
+            pin.data.x * width / scale + pin.offset, -pin.data.y * height / scale + pin.offset)
         pin:Show()
     end
+end
+
+-- On OpenMap's stitched map, a zone's own icons are placed on the map
+-- underneath (host) through OpenMap's positions. Each task shows on the map
+-- it's pinned to; `handled` maps are left to their own icons.
+local function stitchedLookup(mapID, handled)
+    local lookup = lookupFor(mapID, true)
+    lookup.childCenter = function(child)
+        if handled[child] then return nil end
+        return Locator.CenterOn(child, mapID)
+    end
+    lookup.spotOn = function(place)
+        if place.mapID == mapID then return place.x, place.y end
+    end
+    return lookup
+end
+
+function MapPins.StitchedPins(host)
+    local tasks, character = openTasks(), ns.CharacterKey()
+    if not Locator.IsZoneMap(host) then
+        -- Zoomed out: one icon per zone, at its middle on OpenMap's art.
+        return Pins.ForMap(tasks, character, host, {
+            childCenter = function(child) return OpenMap.Convert(child, 0.5, 0.5, host) end,
+        })
+    end
+    -- Zoomed in: the zone underneath, then each neighbour in view with tasks.
+    local data, seen = {}, {}
+    local function add(pin)
+        if not seen[pin.key] then
+            seen[pin.key] = true
+            data[#data + 1] = pin
+        end
+    end
+    local handled, others = { [host] = true }, {}
+    for _, task in ipairs(tasks) do
+        local mapID = task.place and task.place.mapID
+        if mapID and not task.done and not handled[mapID] and Locator.CenterOn(mapID, host) == nil then
+            handled[mapID] = true
+            others[#others + 1] = mapID
+        end
+    end
+    for _, pin in ipairs(Pins.ForMap(tasks, character, host, stitchedLookup(host, handled))) do add(pin) end
+    for _, mapID in ipairs(others) do
+        local cx, cy = OpenMap.Convert(mapID, 0.5, 0.5, host)
+        if cx and cx > -NEAR and cx < 1 + NEAR and cy > -NEAR and cy < 1 + NEAR then
+            for _, pin in ipairs(Pins.ForMap(tasks, character, mapID, stitchedLookup(mapID, handled))) do
+                local x, y = OpenMap.Convert(mapID, pin.x, pin.y, host)
+                if x then
+                    pin.x, pin.y, pin.key = x, y, mapID .. ':' .. pin.key
+                    add(pin)
+                end
+            end
+        end
+    end
+    return data
 end
 
 function MapPins.RefreshWorldMap()
@@ -186,15 +271,35 @@ function MapPins.RefreshWorldMap()
     if not map or not app:Get('mapIcons') then return end
     local mapID = map:GetMapID()
     if not mapID then return end
-    local data = Pins.ForMap(openTasks(), ns.CharacterKey(), mapID, lookupFor(mapID, true))
-    fill(world, map:GetCanvas(), WORLD_SIZE, data)
+    local data
+    if OpenMap.Stitched() then
+        data = MapPins.StitchedPins(mapID)
+    else
+        data = Pins.ForMap(openTasks(), ns.CharacterKey(), mapID, lookupFor(mapID, true))
+    end
+    fill(world, map:GetCanvas(), data)
     MapPins.PlaceWorldPins()
 end
 
 -- Alt-click on the world map: add a task for the place clicked.
 function MapPins.WorldMapClick(map, button, x, y)
     if button ~= 'LeftButton' or not altDown() or not app:Get('mapClickAdd') then return false end
-    local place, err = Locator.PlaceAt(map:GetMapID(), x, y, app:Get('spotRadius'))
+    local mapID = map:GetMapID()
+    local place, err
+    if OpenMap.Stitched() then
+        -- The map underneath may not be the zone clicked: ask OpenMap.
+        local clicked, cx, cy = OpenMap.CursorPoint()
+        if not clicked then
+            err = 'Alt-click inside a zone to add a task there.'
+        elseif Locator.IsZoneMap(mapID) then
+            place, err = Locator.PlaceAt(clicked, cx, cy, app:Get('spotRadius'))
+        else
+            place = Locator.ZonePlaceOf(clicked)
+            if not place then err = 'Alt-click inside a zone to add a task there.' end
+        end
+    else
+        place, err = Locator.PlaceAt(mapID, x, y, app:Get('spotRadius'))
+    end
     if place then ns.QuickAdd:Open(place) else ns.Notify(err) end
     return true
 end
@@ -247,7 +352,7 @@ function MapPins.PlaceMinimapPins()
         local right, up = Pins.MinimapOffset(view, pin.data.x, pin.data.y)
         if Pins.OnMinimap(view, right, up) then
             pin:ClearAllPoints()
-            pin:SetPoint('CENTER', Minimap, 'CENTER', right * perYard, up * perYard)
+            pin:SetPoint('CENTER', Minimap, 'CENTER', right * perYard + pin.offset, up * perYard + pin.offset)
             pin:Show()
         else
             pin:Hide()
@@ -264,7 +369,7 @@ function MapPins.RefreshMinimap()
     if here then
         mini.mapID = here.zoneMapID
         data = Pins.ForMap(openTasks(), ns.CharacterKey(), here.zoneMapID, lookupFor(here.zoneMapID, false))
-        fill(mini, Minimap, MINIMAP_SIZE, data)
+        fill(mini, Minimap, data)
         for index = 1, mini.count do mini.pins[index]:SetFrameLevel(Minimap:GetFrameLevel() + 5) end
     end
     if #data > 0 and not mini.ticker then
@@ -329,6 +434,9 @@ app:OnReady(function()
             if name == 'Blizzard_WorldMap' then MapPins.AttachWorldMap() end
         end))
     end
+    -- OpenMap: redo the icons when its map comes or goes, and keep them in
+    -- place as its view moves.
+    OpenMap.Watch(refreshWorldMapIfShown, function() MapPins.PlaceWorldPins() end)
     warn(scope:Event('MODIFIER_STATE_CHANGED', MapPins.UpdateMinimapClicks))
     warn(scope:Event('MAP_EXPLORATION_UPDATED', function()
         Locator.ForgetExplored()

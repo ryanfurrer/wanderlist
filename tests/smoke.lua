@@ -229,6 +229,41 @@ function WorldMapFrame:AddDataProvider(provider)
     table.insert(self.providers, provider)
     provider:OnAdded(self)
 end
+-- OpenMap's API (its docs/api.md). Its stitched world here is the Eastern
+-- Kingdoms' map, with zones laid out its own way: the Wetlands right beside
+-- Elwynn Forest.
+local OM_RECTS = {
+    [1429] = { 0.40, 0.50, 0.70, 0.80 },
+    [1453] = { 0.42, 0.46, 0.62, 0.66 },
+    [1437] = { 0.50, 0.60, 0.70, 0.80 },
+}
+local om = { stitched = false, callbacks = {} }
+OpenMapAPI = {
+    major = 1, version = 7,
+    IsStitched = function() return om.stitched end,
+    WorldFromMap = function(mapID, x, y)
+        if mapID == 13 then return x, y end
+        local r = OM_RECTS[mapID]
+        if r then return r[1] + x * (r[2] - r[1]), r[3] + y * (r[4] - r[3]) end
+    end,
+    MapFromWorld = function(mapID, u, v)
+        if mapID == 13 then return u, v end
+        local r = OM_RECTS[mapID]
+        if r then return (u - r[1]) / (r[2] - r[1]), (v - r[3]) / (r[4] - r[3]) end
+    end,
+    ArtTopLevel = function() return 3000 end,
+    CursorPosition = function() if om.cursor then return om.cursor[1], om.cursor[2] end end,
+    MapAt = function(u, v)
+        for _, mapID in ipairs({ 1453, 1429, 1437 }) do
+            local r = OM_RECTS[mapID]
+            if u >= r[1] and u <= r[2] and v >= r[3] and v <= r[4] then return mapID end
+        end
+    end,
+    RegisterCallback = function(owner, event, fn) om.callbacks[event] = fn end,
+}
+local ctrlDown = false
+function IsControlKeyDown() return ctrlDown end
+
 local function showMap(mapID)
     WorldMapFrame.mapID = mapID
     WorldMapFrame:Show()
@@ -1749,6 +1784,175 @@ step('quests: added as you accept them, when that is on', function()
     questFlagged[500] = true
     Quests.Reconcile()
     assert(Quests.TaskFor(500).done and Quests.TaskFor(501) == nil)
+end)
+
+step('quest turn-ins get a badge beside the game\'s icon, not a marker', function()
+    -- The Princess's turn-in, at (50, 50) in Elwynn (from the quests step).
+    showMap(1429)
+    local pins = shownPins(ns.MapPins._world)
+    local badge = pins['quest:0.5000:0.5000']
+    assert(badge and badge.data.kind == 'quest', 'a badge')
+    assert(badge.width == 12 and badge.mouseEnabled == false and badge.offset == 9, 'small, and lets the mouse through')
+    assert(math.abs(badge.points[4] - (0.5 * 1000 / 0.5 + 9)) < 1e-6, 'up and right of the icon')
+    local marker = pins['subzone:Goldshire']
+    assert(marker.width == 28 and marker.mouseEnabled == true and marker.offset == 0)
+    WorldMapFrame:Hide()
+end)
+
+step('clicking a map marker opens the list at its zone', function()
+    local list = ns.List
+    list:Build():Hide()
+    assert(app:Set('collapsedZones', 'Elwynn Forest'))
+    settle()
+    showMap(1429)
+    local marker = shownPins(ns.MapPins._world)['subzone:Goldshire']
+    marker.scripts.OnClick(marker, 'LeftButton')
+    assert(list.frame:IsShown(), 'the list opens')
+    assert(not ns.Groups.ParseCollapsed(app:Get('collapsedZones'))['Elwynn Forest'], 'its section opens')
+    local header = list.headerByKey['Elwynn Forest']
+    assert(header and header.band.alpha == 0.40, 'and lights up')
+    settle(1.5)
+    assert(header.band.alpha == 0.10, 'for a moment')
+    list.frame:Hide()
+    WorldMapFrame:Hide()
+end)
+
+step("OpenMap's stitched map: every zone in view, over its art", function()
+    local MapPins = ns.MapPins
+    assert(ns.AddTask('Map: Wetlands spot', { kind = 'spot', mapID = 1437, zone = 'Wetlands', x = 0.5, y = 0.5, radius = 40, label = 'Wetlands (50.0, 50.0)' }))
+    settle()
+    om.stitched = true
+    showMap(1429)
+    local pins = shownPins(MapPins._world)
+    assert(pins['subzone:Goldshire'] and pins['zone:1453'], 'the zone underneath, as usual')
+    local wet = pins['1437:spot:0.5000:0.5000']
+    assert(wet and math.abs(wet.data.x - 1.5) < 1e-9 and math.abs(wet.data.y - 0.5) < 1e-9,
+        'the Wetlands next door, placed by OpenMap')
+    assert(wet.level == 3001, 'over the art')
+    -- Zoomed out: zones at their middles on OpenMap's art.
+    showMap(13)
+    pins = shownPins(MapPins._world)
+    assert(pins['zone:1437'] and math.abs(pins['zone:1437'].data.x - 0.55) < 1e-9 and math.abs(pins['zone:1437'].data.y - 0.75) < 1e-9)
+
+    -- Alt-click asks OpenMap what's under the cursor.
+    local quick = ns.QuickAdd
+    showMap(1429)
+    om.cursor = { 0.55, 0.75 }
+    altDown = true
+    assert(clickMap(0.5, 0.5))
+    assert(quick:IsOpen() and quick.place.mapID == 1437 and quick.place.kind == 'spot', 'a spot in the Wetlands')
+    quick.frame:Hide()
+    showMap(13)
+    assert(clickMap(0.5, 0.5))
+    assert(quick:IsOpen() and quick.place.kind == 'zone' and quick.place.mapID == 1437, 'zoomed out: the zone')
+    quick.frame:Hide()
+    om.cursor = nil
+    local said = #chat
+    assert(clickMap(0.5, 0.5) and not quick:IsOpen() and #chat == said + 1, 'off the map: says so')
+    altDown = false
+
+    -- Back to the game's own map.
+    om.stitched = false
+    om.callbacks.OpenMap_StitchedChanged(true)
+    showMap(1429)
+    assert(not shownPins(MapPins._world)['1437:spot:0.5000:0.5000'])
+    WorldMapFrame:Hide()
+end)
+
+step('task rows line the box up with the first line of text', function()
+    ns.List:Open()
+    settle()
+    local row = ns.List.rows[1]
+    -- The fixture's font is 13: the letters' middle is 4.8 down, the box's 10.
+    assert(row.text.anchors.TOPLEFT[3] == -5 and row.check.anchors.TOPLEFT[3] == -1,
+        row.text.anchors.TOPLEFT[3] .. ' ' .. row.check.anchors.TOPLEFT[3])
+    ns.List.frame:Hide()
+end)
+
+step('select several tasks and change them together', function()
+    local list = ns.List
+    assert(app:Set('collapsedZones', ''))
+    list:Open()
+    settle()
+    local f = list.frame
+    assert(f.showDone:IsShown() and not f.selDone:IsShown())
+    local function rowFor(id)
+        for _, row in ipairs(list.rows) do
+            if row:IsShown() and row.taskID == id then return row end
+        end
+    end
+    local elwynn = list.sectionByKey['Elwynn Forest']
+    local first, second = elwynn.tasks[1], elwynn.tasks[2]
+    -- Ctrl-click starts with that task.
+    ctrlDown = true
+    local row = rowFor(first.id)
+    row.scripts.OnClick(row, 'LeftButton')
+    ctrlDown = false
+    assert(list.selecting and list.selected[first.id], 'started with the task clicked')
+    assert(f.selDone:IsShown() and not f.showDone:IsShown() and f.selCount:GetText() == '1 selected')
+    assert(row.picked.alpha > 0 and row.check:GetChecked() and not row.more:IsShown())
+    -- Shift-click: everything between.
+    local third = elwynn.tasks[3]
+    local shiftKey = IsShiftKeyDown
+    IsShiftKeyDown = function() return true end
+    row = rowFor(third.id)
+    row.scripts.OnClick(row, 'LeftButton')
+    IsShiftKeyDown = shiftKey
+    assert(list.selected[second.id] and list.selected[third.id], 'a range')
+    -- A plain click flips one.
+    row = rowFor(second.id)
+    row.scripts.OnClick(row, 'LeftButton')
+    assert(not list.selected[second.id])
+    -- The section's box: all of it.
+    local header = list.headerByKey['Elwynn Forest']
+    assert(header.pick:IsShown() and not header.add:IsShown())
+    header.pick:SetChecked(true)
+    header.pick.scripts.OnClick(header.pick)
+    for _, task in ipairs(elwynn.tasks) do assert(list.selected[task.id]) end
+    local count = #elwynn.tasks
+    assert(f.selCount:GetText() == count .. ' selected')
+
+    -- Share, move, mark done.
+    list:BulkShare(true)
+    for _, task in ipairs(elwynn.tasks) do assert(ns.tasks:Get(task.id).owner == nil, 'shared') end
+    list:BulkShare(false)
+    assert(ns.tasks:Get(first.id).owner == 'Tester-Realm')
+    local wetlands = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    list:BulkSetPlace(wetlands)
+    settle()
+    assert(ns.tasks:Get(first.id).place.zone == 'Wetlands' and list.selected[first.id], 'moved, still selected')
+    -- Done tasks drop out of the selection when completed tasks are hidden;
+    -- shown, they stay.
+    assert(app:Set('showCompleted', true))
+    settle()
+    list:BulkDone()
+    settle()
+    assert(ns.tasks:Get(first.id).done, 'done')
+    assert(f.selDone.label:GetText() == 'Not done', 'all done: the button undoes it')
+    local ids = list:SelectedIDs()
+    assert(#ids == count, 'done tasks on show stay selected')
+
+    -- Delete asks first.
+    list:BulkDelete()
+    local confirm = ns.Confirm
+    assert(confirm:IsOpen() and confirm.frame.title:GetText() == 'Delete ' .. count .. ' tasks?')
+    assert(ns.tasks:Get(first.id), 'not until you say so')
+    confirm.frame.cancel.scripts.OnClick(confirm.frame.cancel, 'LeftButton')
+    assert(not confirm:IsOpen() and ns.tasks:Get(first.id))
+    list:BulkDelete()
+    confirm:Choose()
+    settle()
+    assert(not ns.tasks:Get(first.id) and not list.selecting, 'deleted, and done selecting')
+    assert(f.showDone:IsShown())
+
+    -- The menu's Select, and closing the list, end it too.
+    local other = ns.tasks:All()[1]
+    list:SetSelecting(true, other.id)
+    assert(list.selecting)
+    f:Hide()
+    assert(not list.selecting, 'closing the list ends it')
+    assert(app:Set('showCompleted', false))
+    settle()
 end)
 
 step('no errors reported', function()

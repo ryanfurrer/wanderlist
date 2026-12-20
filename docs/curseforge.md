@@ -20,12 +20,14 @@ Made for **WoW Forever**.
   the way in combat and comes back after (optional). Closed it? Shift-click the
   minimap button, type `/wl here`, or bind a key to bring it back.
 - **On the map.** Wanderlist markers show zones, subzones and spots with tasks
-  on the world map and minimap. Alt-click either map to add a task right there.
+  on the world map and minimap; click one to jump to those tasks. Alt-click
+  either map to add a task right there. Works with OpenMap's stitched map too.
 - **Quests too.** Add quests from your quest log (or automatically as you accept
   them). The task moves to the turn-in when the objectives are done, ticks off
   when you turn it in, and goes away if you abandon the quest. Click a quest's
   task to open it in the quest log.
 - **Sections per zone** that expand and collapse; the zone you're in comes first.
+- **Select several** tasks to mark done, move, share or delete them together.
 - **Per character or shared.** Tasks belong to the character who made them, or
   to all your characters.
 - **Two looks:** a WoW-style skin with the game's own borders and buttons, or a

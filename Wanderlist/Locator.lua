@@ -334,6 +334,20 @@ local function areaName(areaID)
     return readableString(call(C_Map.GetAreaInfo, areaID))
 end
 
+-- Whether mapID is a zone or something inside one (a city, an inn's map),
+-- rather than a continent or the world.
+function Locator.IsZoneMap(mapID)
+    local info = mapInfo(mapID)
+    return info ~= nil and V.Number(info.mapType) and info.mapType >= ZONE or false
+end
+
+-- The zone place for the zone mapID belongs to, or nil.
+function Locator.ZonePlaceOf(mapID)
+    local zoneID, zoneName = zoneOf(mapID)
+    if not zoneID or not zoneName or zoneName == '' then return nil end
+    return { kind = 'zone', mapID = zoneID, zone = zoneName, label = zoneName }
+end
+
 -- A spot place at x, y (0..1) on mapID. note (optional) starts its label,
 -- as in "Turn in, Elwynn Forest (42.0, 65.0)".
 function Locator.Spot(mapID, x, y, radius, note)

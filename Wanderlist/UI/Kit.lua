@@ -53,6 +53,19 @@ function Kit.Text(parent, role, color)
     return text
 end
 
+-- A checkbox (or icon) beside wrapping text, lined up with the text's first
+-- line: returns how far down from the row's top the text and the box go.
+-- The middle of a line's letters sits about LETTER_MIDDLE of the font size
+-- below the line's top (estimated from the game's fonts in a screenshot).
+Kit.LETTER_MIDDLE = 0.37
+function Kit.FirstLineOffsets(text, boxHeight)
+    local _, size = text:GetFont()
+    size = tonumber(size) or 12
+    local letters = size * Kit.LETTER_MIDDLE
+    local middle = math.max(letters, boxHeight / 2 + 1)
+    return math.floor(middle - letters + 0.5), math.floor(middle - boxHeight / 2 + 0.5)
+end
+
 local function control(parent, id, kind)
     local ok, frame = app.ui:Control(parent, id, kind)
     if not ok then error('Wanderlist: could not create ' .. kind .. ': ' .. tostring(frame.message), 2) end
@@ -67,6 +80,7 @@ end
 Kit.ICONS = {
     settings = { 'uitools-icon-settings', 'questlog-icon-setting', 'gm-icon-settings' },
     quests = { 'questnormal' },
+    select = { 'uitools-icon-checkbox' },
     close = { 'uitools-icon-close' },
     plus = { 'uitools-icon-plus' },
     expanded = { 'uitools-icon-chevron-down' },
@@ -640,6 +654,10 @@ function Kit.ShiftDown()
     return IsShiftKeyDown ~= nil and IsShiftKeyDown() == true
 end
 
+function Kit.CtrlDown()
+    return IsControlKeyDown ~= nil and IsControlKeyDown() == true
+end
+
 -- Converts between a frame's center and an offset (in UIParent units) from the
 -- screen center, so saved positions survive scale changes.
 function Kit.Place(frame, x, y)
@@ -879,6 +897,13 @@ function Kit.Scroller(parent)
         bar:SetMinMaxValues(0, maximum)
         bar:SetShown(maximum > 0)
         if bar:GetValue() > maximum then bar:SetValue(maximum) end
+        scroll:SetVerticalScroll(bar:GetValue())
+        self:Fade()
+    end
+    -- Scrolls so that y (from the content's top) is at the top, as far as it goes.
+    function scroller:ScrollTo(y)
+        local low, high = bar:GetMinMaxValues()
+        bar:SetValue(math.max(low, math.min(high, y)))
         scroll:SetVerticalScroll(bar:GetValue())
         self:Fade()
     end

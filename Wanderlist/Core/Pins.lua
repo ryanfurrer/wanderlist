@@ -15,6 +15,9 @@ end
 --     zone with a city in it) share one icon at its middle.
 --   * On a zone's own map: one icon per subzone, at its middle, and one per
 --     spot. Tasks for the whole zone have no point of their own, so none.
+--   * A quest's task at a spot (where you turn it in) is where the game
+--     shows the quest's own icon, so it's kind 'quest': the map draws a small
+--     badge beside the game's icon instead of covering it.
 -- lookup (from Locator):
 --   childCenter(zoneMapID) -> x, y | nil   the middle of that zone on this map
 --   subzoneCenter(subzone) -> x, y | nil   the middle of a subzone of this map
@@ -32,6 +35,10 @@ function Pins.ForMap(tasks, character, mapID, lookup)
         end
         pin.ids[#pin.ids + 1] = id
     end
+    local function addSpot(task, x, y)
+        local kind = task.quest and 'quest' or 'spot'
+        add(string.format('%s:%.4f:%.4f', kind, x, y), kind, x, y, task.place.label, task.id)
+    end
     for _, task in ipairs(tasks) do
         local place = task.place
         if place and not task.done and visible(task, character) then
@@ -41,9 +48,7 @@ function Pins.ForMap(tasks, character, mapID, lookup)
                     if x then add('subzone:' .. place.subzone, 'subzone', x, y, place.label, task.id) end
                 elseif place.kind == 'spot' and lookup.spotOn then
                     local x, y = lookup.spotOn(place)
-                    if x then
-                        add(string.format('spot:%.4f:%.4f', x, y), 'spot', x, y, place.label, task.id)
-                    end
+                    if x then addSpot(task, x, y) end
                 end
             else
                 local x, y
@@ -54,9 +59,7 @@ function Pins.ForMap(tasks, character, mapID, lookup)
                     -- A spot pinned on another map (a parent's, say) that
                     -- still falls on this one.
                     x, y = lookup.spotOn(place)
-                    if x then
-                        add(string.format('spot:%.4f:%.4f', x, y), 'spot', x, y, place.label, task.id)
-                    end
+                    if x then addSpot(task, x, y) end
                 end
             end
         end

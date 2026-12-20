@@ -103,9 +103,7 @@ function Popup:Row(index)
             ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
         end
     end)
-    row.check:SetPoint('TOPLEFT', INDENT, -1)
     row.text = Kit.Text(row, 'body', 'text')
-    row.text:SetPoint('TOPLEFT', TEXT_X, 0)
     row.text:SetWordWrap(true)
     self.rows[index] = row
     return row
@@ -207,7 +205,11 @@ function Popup:Render()
         row.text:SetWidth(textWidth)
         row.text:SetText(Kit.Escape(task.text))
         row:SetAlpha(task.done and 0.55 or 1)
-        local height = math.max(CHECK + 2, row.text:GetStringHeight()) + 6
+        -- The box lines up with the first line of text.
+        local textY, checkY = Kit.FirstLineOffsets(row.text, CHECK)
+        row.text:SetPoint('TOPLEFT', TEXT_X, -textY)
+        row.check:SetPoint('TOPLEFT', INDENT, -checkY)
+        local height = math.max(checkY + CHECK + 2, textY + row.text:GetStringHeight()) + 6
         row:SetHeight(height)
         row:Show()
         y = y + height

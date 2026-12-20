@@ -3,7 +3,7 @@
 local _, ns = ...
 local app, Kit, Match, Groups = ns.app, ns.Kit, ns.Match, ns.Groups
 
-local List = { rows = {}, headers = {} }
+local List = { rows = {}, headers = {}, selected = {} }
 ns.List = List
 
 -- The default size; it can be dragged between MIN and MAX (the same as the
@@ -27,6 +27,8 @@ local INDENT, CHECK, GAP = 8, 18, 8
 local TEXT_X = INDENT + CHECK + GAP
 local ACTION, ACTION_INSET = 24, 4
 local BAR = 14
+-- The footer's height, and the selection bar above it while selecting.
+local FOOTER, SELECT_BAR, SELECT_GAP = 24, 22, 8
 
 local function shorten(text, limit)
     if #text <= limit then return text end
@@ -71,6 +73,13 @@ function List:Build()
         onClick = function() ns.QuestPicker:Toggle() end,
     })
     f.quests:SetPoint('RIGHT', f.settings, 'LEFT', -2, 0)
+
+    f.select = Kit.Button(f, {
+        label = 'Select', icon = Kit.ICONS.select, variant = 'ghost', size = 'icon',
+        tooltip = { 'Select tasks', 'Pick several tasks to mark done, move, share or delete together. Ctrl-click a task to start with it.' },
+        onClick = function() self:SetSelecting(not self.selecting) end,
+    })
+    f.select:SetPoint('RIGHT', f.quests, 'LEFT', -2, 0)
 
     f.here = Kit.Text(f, 'muted', 'muted')
     f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
@@ -155,6 +164,29 @@ function List:Build()
     })
     f.clear:SetPoint('BOTTOMRIGHT', -PAD, PAD)
 
+    -- While selecting, the footer becomes the selection's bar:
+    --   [Mark done] [Location...] [Share...]
+    --   3 selected ................ [Delete]  Cancel
+    f.selDone = Kit.Button(f, { label = 'Mark done', variant = 'outline', size = 'sm', onClick = function() self:BulkDone() end })
+    f.selDone:SetPoint('BOTTOMLEFT', PAD, PAD + FOOTER + SELECT_GAP)
+    f.selPlace = Kit.Button(f, {
+        label = 'Location...', variant = 'outline', size = 'sm',
+        onClick = function(button) self:BulkPlace(button) end,
+    })
+    f.selPlace:SetPoint('LEFT', f.selDone, 'RIGHT', 6, 0)
+    f.selShare = Kit.Button(f, {
+        label = 'Share...', variant = 'outline', size = 'sm',
+        onClick = function(button) self:BulkShareMenu(button) end,
+    })
+    f.selShare:SetPoint('LEFT', f.selPlace, 'RIGHT', 6, 0)
+    f.selCount = Kit.Text(f, 'body', 'accent')
+    f.selCount:SetPoint('BOTTOMLEFT', PAD, PAD + 6)
+    f.selCancel = Kit.Button(f, { label = 'Cancel', variant = 'link', onClick = function() self:SetSelecting(false) end })
+    f.selCancel:SetPoint('BOTTOMRIGHT', -PAD, PAD)
+    f.selDelete = Kit.Button(f, { label = 'Delete', variant = 'destructive', onClick = function() self:BulkDelete() end })
+    f.selDelete:SetPoint('RIGHT', f.selCancel, 'LEFT', -10, 0)
+    self:UpdateSelectionBar()
+
     self.scroller = Kit.Scroller(f)
     self:FitScroller(false)
 
@@ -175,18 +207,20 @@ function List:FitScroller(withBar)
     local f, scroll = self.frame, self.scroller.scroll
     scroll:ClearAllPoints()
     scroll:SetPoint('TOPLEFT', f.location, 'BOTTOMLEFT', 0, -8 - CHECK - 12)
-    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - (withBar and BAR or 0), PAD + 24 + 12)
+    local bottom = PAD + FOOTER + 12 + (self.selecting and (SELECT_BAR + SELECT_GAP) or 0)
+    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - (withBar and BAR or 0), bottom)
     return (f:GetWidth() or WIDTH) - PAD * 2 - (withBar and BAR or 0)
 end
 
--- Quest tasks open the quest log on click, so they light up on hover.
-local ROW_HOVER_ALPHA = 0.06
+-- Quest tasks open the quest log on click, so they light up on hover; so
+-- does every task while selecting. Selected tasks are tinted gold.
+local ROW_HOVER_ALPHA, ROW_PICKED_ALPHA = 0.06, 0.14
 
 local function hoverRow(row)
-    if not row.quest then return end
+    if not (row.quest or List.selecting) then return end
     Kit.SetTint(row.band, ROW_HOVER_ALPHA)
     local task = ns.tasks and ns.tasks:Get(row.taskID)
-    if GameTooltip and task then
+    if GameTooltip and task and not List.selecting then
         GameTooltip:SetOwner(row, 'ANCHOR_TOP')
         GameTooltip:SetText(Kit.Escape(task.text))
         GameTooltip:AddLine('Click to show it in your quest log.', 1, 1, 1, true)
@@ -198,7 +232,7 @@ local function leaveRow(row)
     -- Onto the checkbox or the ... button: still on the row.
     if row:IsMouseOver() then return end
     Kit.SetTint(row.band, 0)
-    if row.quest and GameTooltip then GameTooltip:Hide() end
+    if row.quest and GameTooltip and not List.selecting then GameTooltip:Hide() end
 end
 
 function List:Row(index)
@@ -208,7 +242,11 @@ function List:Row(index)
     row:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     row:SetScript('OnClick', function(button, mouse)
         if mouse == 'RightButton' then
-            self:OpenMenu(button, button.taskID)
+            if self.selecting then self:OpenBulkMenu(button) else self:OpenMenu(button, button.taskID) end
+        elseif self.selecting then
+            self:ClickSelect(button.taskID)
+        elseif Kit.CtrlDown() or Kit.ShiftDown() then
+            self:SetSelecting(true, button.taskID)
         elseif button.quest then
             ns.Quests.Show(button.quest)
         end
@@ -217,23 +255,28 @@ function List:Row(index)
     row.band = row:CreateTexture(nil, 'BACKGROUND')
     Kit.Tint(row.band, 'text', 0)
     row.band:SetAllPoints(row)
+    row.picked = row:CreateTexture(nil, 'BACKGROUND', nil, 1)
+    Kit.Tint(row.picked, 'accent', 0)
+    row.picked:SetAllPoints(row)
     row:SetScript('OnEnter', hoverRow)
     row:SetScript('OnLeave', leaveRow)
 
+    -- The done box, or while selecting, the selection box.
     row.check = Kit.Checkbox(row, 'done', function(box)
-        ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
+        if self.selecting then
+            self:ClickSelect(row.taskID)
+        else
+            ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
+        end
     end)
-    row.check:SetPoint('TOPLEFT', INDENT, -1)
 
     row.more = Kit.Button(row, {
         label = '...', variant = 'ghost', size = 'sm', width = ACTION,
         tooltip = { 'More', 'Edit, set the location, share with all characters, or delete. Right-click the task works too.' },
         onClick = function(button) self:OpenMenu(button, row.taskID) end,
     })
-    row.more:SetPoint('TOPRIGHT', -ACTION_INSET, 0)
 
     row.text = Kit.Text(row, 'body', 'text')
-    row.text:SetPoint('TOPLEFT', TEXT_X, 0)
     row.text:SetWordWrap(true)
 
     row.meta = Kit.Text(row, 'muted', 'muted')
@@ -254,7 +297,8 @@ end
 -- button on the right. The zone you're in says "You are here". Click to expand
 -- or collapse; the + starts a new task in that zone.
 --   v Stormwind City                    You are here   3   +
-local BAND_ALPHA, BAND_HOVER_ALPHA = 0.10, 0.18
+local BAND_ALPHA, BAND_HOVER_ALPHA, BAND_FLASH_ALPHA = 0.10, 0.18, 0.40
+local FLASH_SECONDS = 1.2
 
 function List:Header(index)
     local header = self.headers[index]
@@ -289,6 +333,12 @@ function List:Header(index)
     -- The arrow is centered over the task checkboxes below it.
     header.toggle = Kit.Icon(header, 14, 'accent')
     header.toggle:SetPoint('CENTER', header, 'LEFT', INDENT + CHECK / 2, 0)
+    -- While selecting, a box in its place selects the whole section.
+    header.pick = Kit.Checkbox(header, 'pickSection', function(box)
+        self:SelectSection(header.key, box:GetChecked() and true or false)
+    end)
+    header.pick:SetPoint('LEFT', header, 'LEFT', INDENT, 0)
+    header.pick:Hide()
 
     header.count = Kit.Text(header, 'muted', 'muted')
     header.count:SetPoint('RIGHT', header.add, 'LEFT', -(8 - ACTION_INSET), 0)
@@ -355,6 +405,15 @@ function List:Render()
     sortTasks(tasks, here)
     f.clear:SetEnabled(anyDone)
 
+    -- Only tasks on show stay selected.
+    if self.selecting then
+        local shown = {}
+        for _, task in ipairs(tasks) do shown[task.id] = true end
+        for id in pairs(self.selected) do
+            if not shown[id] then self.selected[id] = nil end
+        end
+    end
+
     local sections = Groups.Build(tasks, hereState.zone or '')
     local collapsed = Groups.ParseCollapsed(app:Get('collapsedZones'))
     -- Lay out at full width; if that overflows, again with room for the scrollbar.
@@ -369,6 +428,7 @@ function List:Render()
     f.empty:SetShown(#tasks == 0)
     if #tasks == 0 then y = f.empty:GetStringHeight() + 8 end
     self.scroller:SetContentHeight(y, width)
+    self:UpdateSelectionBar()
 end
 
 -- Places the section headers and rows; returns the content height.
@@ -376,10 +436,13 @@ function List:LayoutSections(sections, collapsed, here, width)
     local textWidth = math.max(40, width - TEXT_X - (ACTION + ACTION_INSET + GAP))
     local y, rowCount = 0, 0
     local items = {}
+    self.headerByKey, self.order = {}, {}
     for index, section in ipairs(sections) do
         local header = self:Header(index)
         local open = not collapsed[section.key]
         header.key = section.key
+        header.y = y
+        self.headerByKey[section.key] = header
         self.sectionByKey[section.key] = section
         header:SetWidth(width)
         header:ClearAllPoints()
@@ -388,6 +451,10 @@ function List:LayoutSections(sections, collapsed, here, width)
         header.toggle:Set(open and Kit.ICONS.expanded or Kit.ICONS.collapsed, open and '-' or '+')
         header.name:SetText(Kit.Escape(section.name))
         header.count:SetText(section.open > 0 and tostring(section.open) or 'done')
+        header.toggle:SetShown(not self.selecting)
+        header.add:SetShown(not self.selecting)
+        header.pick:SetShown(self.selecting == true)
+        if self.selecting then header.pick:SetChecked(self:SectionPicked(section)) end
         layoutHeader(header, section)
         header:Show()
         items[#items + 1] = { frame = header, y = y, height = HEADER }
@@ -398,6 +465,7 @@ function List:LayoutSections(sections, collapsed, here, width)
                 rowCount = rowCount + 1
                 local row = self:Row(rowCount)
                 local height = self:LayoutRow(row, task, y, width, textWidth, here)
+                self.order[#self.order + 1] = task.id
                 items[#items + 1] = { frame = row, y = y, height = height - ROW_GAP, alpha = row:GetAlpha() }
                 y = y + height
             end
@@ -421,7 +489,10 @@ function List:LayoutRow(row, task, y, width, textWidth, here)
     row:ClearAllPoints()
     row:SetPoint('TOPLEFT', 0, -y)
 
-    row.check:SetChecked(task.done)
+    local picked = self.selecting and self.selected[task.id] == true
+    if self.selecting then row.check:SetChecked(picked) else row.check:SetChecked(task.done) end
+    Kit.SetTint(row.picked, picked and ROW_PICKED_ALPHA or 0)
+    row.more:SetShown(not self.selecting)
     row.text:SetWidth(textWidth)
     local mark = ''
     if task.quest then
@@ -439,9 +510,15 @@ function List:LayoutRow(row, task, y, width, textWidth, here)
 
     row:SetAlpha(task.done and 0.55 or 1)
 
-    local height = row.text:GetStringHeight()
+    -- The box and the ... line up with the first line of text.
+    local textY, checkY = Kit.FirstLineOffsets(row.text, CHECK)
+    row.text:SetPoint('TOPLEFT', TEXT_X, -textY)
+    row.check:SetPoint('TOPLEFT', INDENT, -checkY)
+    row.more:SetPoint('TOPRIGHT', -ACTION_INSET, -textY)
+
+    local height = textY + row.text:GetStringHeight()
     if #meta > 0 then height = height + 3 + row.meta:GetStringHeight() end
-    height = math.max(CHECK + 2, height) + ROW_GAP
+    height = math.max(checkY + CHECK + 2, height) + ROW_GAP
     row:SetHeight(height)
     row:Show()
     return height
@@ -480,6 +557,7 @@ end
 
 function List:Deactivate()
     self:CancelEdit()
+    if self.selecting then self:SetSelecting(false) end
     ns.PlaceDropdown:Close()
     if app:Get('keepLocation') then self:ShowDraftPlace() else self:SetDraftPlace(nil) end
     ns.PlacePicker:Close()
@@ -625,6 +703,7 @@ function List:BeginEdit(id)
     local task = ns.tasks and ns.tasks:Get(id)
     if not task then return end
     local f = self.frame
+    if self.selecting then self:SetSelecting(false) end
     self.editing = id
     f.input:SetText(task.text)
     f.input:SetFocus()
@@ -678,8 +757,191 @@ function List:OpenMenu(owner, id)
             end
         end)
         root:CreateButton('Edit text', function() self:BeginEdit(id) end)
+        root:CreateButton('Select', function() self:SetSelecting(true, id) end)
         root:CreateButton('Delete', function() ns.Command('Remove', id) end)
     end)
+end
+
+---------------------------------------------------------------- selecting
+-- Select mode: the title bar's Select button, Ctrl- or Shift-clicking a task,
+-- or Select in a task's menu. Click tasks (or their boxes) to pick them,
+-- Shift-click for everything between, a section's box for all of it. The
+-- footer turns into the selection's bar; Cancel (or closing the list) ends it.
+
+-- on: true/false. firstID: a task to start with.
+function List:SetSelecting(on, firstID)
+    on = on == true
+    if on then self:CancelEdit() end
+    self.selecting = on
+    self.selected, self.anchor = {}, nil
+    if on and firstID then
+        self.selected[firstID] = true
+        self.anchor = firstID
+    end
+    if self.frame then
+        self:FitScroller(false)
+        self:Render()
+        self:UpdateSelectionBar()
+    end
+end
+
+function List:SelectedIDs()
+    local ids = {}
+    for id in pairs(self.selected or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return ids
+end
+
+-- A click on a task while selecting: flip it, or with Shift, pick everything
+-- from the last task clicked to this one.
+function List:ClickSelect(id)
+    if not id then return end
+    local from = self.anchor and Kit.ShiftDown() and self.anchor
+    if from then
+        local a, b
+        for index, each in ipairs(self.order or {}) do
+            if each == from then a = index end
+            if each == id then b = index end
+        end
+        if a and b then
+            if a > b then a, b = b, a end
+            for index = a, b do self.selected[self.order[index]] = true end
+        else
+            self.selected[id] = true
+        end
+    else
+        self.selected[id] = not self.selected[id] or nil
+    end
+    self.anchor = id
+    self:Render()
+end
+
+function List:SectionPicked(section)
+    if #section.tasks == 0 then return false end
+    for _, task in ipairs(section.tasks) do
+        if not self.selected[task.id] then return false end
+    end
+    return true
+end
+
+function List:SelectSection(key, on)
+    local section = self.sectionByKey and self.sectionByKey[key]
+    if not section then return end
+    for _, task in ipairs(section.tasks) do self.selected[task.id] = on or nil end
+    self:Render()
+end
+
+local function allDone(ids)
+    for _, id in ipairs(ids) do
+        local task = ns.tasks:Get(id)
+        if task and not task.done then return false end
+    end
+    return #ids > 0
+end
+
+function List:UpdateSelectionBar()
+    local f = self.frame
+    if not (f and f.selDone) then return end
+    local on = self.selecting == true
+    f.showDone:SetShown(not on)
+    f.clear:SetShown(not on)
+    for _, item in ipairs({ f.selDone, f.selPlace, f.selShare, f.selCount, f.selDelete, f.selCancel }) do
+        item:SetShown(on)
+    end
+    if not on then return end
+    local ids = self:SelectedIDs()
+    local any = #ids > 0
+    f.selCount:SetText(any and string.format('%d selected', #ids) or 'Pick tasks to select')
+    f.selDone.label:SetText(allDone(ids) and 'Not done' or 'Mark done')
+    for _, button in ipairs({ f.selDone, f.selPlace, f.selShare, f.selDelete }) do button:SetEnabled(any) end
+end
+
+-- Mark done, or not done when all of them are.
+function List:BulkDone()
+    local ids = self:SelectedIDs()
+    local done = not allDone(ids)
+    for _, id in ipairs(ids) do ns.Command('SetDone', id, done) end
+end
+
+function List:BulkSetPlace(place)
+    for _, id in ipairs(self:SelectedIDs()) do ns.Command('SetPlace', id, place) end
+end
+
+function List:BulkPlace(owner)
+    local ids = self:SelectedIDs()
+    if #ids == 0 then return end
+    ns.PlacePicker:Open(owner, { allowNone = true, onChoose = function(place) self:BulkSetPlace(place) end })
+end
+
+-- shared: true for all characters, false for this one.
+function List:BulkShare(shared)
+    local owner = nil
+    if not shared then
+        owner = ns.CharacterKey()
+        if not owner then return ns.Notify("Your character isn't known yet.") end
+    end
+    for _, id in ipairs(self:SelectedIDs()) do ns.Command('SetOwner', id, owner) end
+end
+
+function List:BulkShareMenu(owner)
+    Kit.Menu(owner, function(root)
+        root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
+        root:CreateButton('This character only', function() self:BulkShare(false) end)
+    end)
+end
+
+function List:BulkDelete()
+    local ids = self:SelectedIDs()
+    if #ids == 0 then return end
+    ns.Confirm:Open({
+        title = #ids == 1 and 'Delete 1 task?' or string.format('Delete %d tasks?', #ids),
+        body = "This can't be undone.",
+        confirm = 'Delete',
+        onConfirm = function()
+            for _, id in ipairs(ids) do ns.Command('Remove', id) end
+            self:SetSelecting(false)
+        end,
+    })
+end
+
+-- Right-click while selecting: the same actions, for all the selected tasks.
+function List:OpenBulkMenu(owner)
+    local ids = self:SelectedIDs()
+    if #ids == 0 then return end
+    Kit.Menu(owner, function(root)
+        root:CreateTitle(#ids == 1 and '1 task' or string.format('%d tasks', #ids))
+        root:CreateButton(allDone(ids) and 'Mark not done' or 'Mark done', function() self:BulkDone() end)
+        root:CreateButton('Set location...', function() self:BulkPlace(owner) end)
+        root:CreateButton('Remove location', function() self:BulkSetPlace(nil) end)
+        root:CreateDivider()
+        root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
+        root:CreateButton('This character only', function() self:BulkShare(false) end)
+        root:CreateDivider()
+        root:CreateButton(#ids == 1 and 'Delete 1 task...' or string.format('Delete %d tasks...', #ids),
+            function() self:BulkDelete() end)
+    end)
+end
+
+---------------------------------------------------------------- from the map
+-- Opens the list at the section of these tasks (the first one's): opened if
+-- it was collapsed, scrolled to the top, its band lit for a moment.
+function List:Reveal(ids)
+    local f = self:Build()
+    f:Show()
+    local task = type(ids) == 'table' and ids[1] and ns.tasks and ns.tasks:Get(ids[1])
+    if not task then return end
+    local key = Groups.KeyOf(task)
+    self:SetSectionCollapsed(key, false)
+    self:Render()
+    local header = self.headerByKey and self.headerByKey[key]
+    if not header then return end
+    self.scroller:ScrollTo(header.y)
+    Kit.SetTint(header.band, BAND_FLASH_ALPHA)
+    if self.view then
+        Kit.Check(self.view:After(FLASH_SECONDS, 'flash', function()
+            Kit.SetTint(header.band, header:IsMouseOver() and BAND_HOVER_ALPHA or BAND_ALPHA)
+        end))
+    end
 end
 
 function List:ResetSize()

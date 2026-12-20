@@ -7,6 +7,7 @@
 ## X-Curse-Project-ID: 1884499
 ## IconTexture: Interface\AddOns\Wanderlist\Media\Icon
 ## SavedVariables: WanderlistDB, WanderlistSettings
+## OptionalDeps: OpenMap
 ## AddonCompartmentFunc: Wanderlist_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Wanderlist_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Wanderlist_OnAddonCompartmentLeave
@@ -27,12 +28,14 @@ Data\Areas.lua
 # Game integration
 App.lua
 Locator.lua
+OpenMap.lua
 Tracker.lua
 Quests.lua
 
 # Interface
 UI\Kit.lua
 UI\PlacePicker.lua
+UI\Confirm.lua
 UI\ListWindow.lua
 UI\Popup.lua
 UI\QuickAdd.lua
