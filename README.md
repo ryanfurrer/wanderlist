@@ -116,10 +116,21 @@ Current behavior, open to change after in-game testing:
 - A task pops up when you arrive at its place. Leaving and coming back pops it up again.
 - Logging in and zoning through a loading screen pop up whatever is here; `/reload` doesn't.
 - Adding, pinning or reopening a task where you're standing doesn't pop it up.
+- Below the tasks here, the popup lists open tasks elsewhere in the zone you're
+  in, in sections: other subzones, spots you're not at, and capital cities that
+  sit inside the zone (Stormwind City in Elwynn Forest, Ironforge in Dun Morogh,
+  Darnassus in Teldrassil, Orgrimmar in Durotar, Thunder Bluff in Mulgore,
+  Undercity in Tirisfal Glades). Entering a zone with such tasks pops it up.
+  Walking into one of its subzones pops that task up again, moved to the top;
+  walking back out doesn't. It only works one way: Elwynn's tasks don't show in
+  Stormwind. Settings > Popup > "Also show the rest of the zone" (on by default)
+  turns this off.
 - In combat, the popup stays out of the way (can be turned off): a new one waits
   until combat ends, and an open one hides and comes back afterwards with the
   same tasks, as long as any are still open.
-- Ticking off everything in the popup closes it, unless you're typing a new task in it.
+- Ticking off everything here closes the popup (or, if nothing was here,
+  everything elsewhere in the zone), unless you're typing a new task in it.
+  Tasks you tick stay listed, greyed out, until it closes.
 - You can open it yourself (Shift-click the minimap button, `/wl here`, or a key
   binding). Then it shows what's here even if that's nothing yet, so you can add
   the first task, and it stays open until you dismiss it. It doesn't take the

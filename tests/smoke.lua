@@ -276,6 +276,7 @@ step('row menu pins a task to a spot', function()
     assert(not picker.frame:IsShown(), 'picker closes after choosing')
     local place = ns.tasks:Get(2).place
     assert(place.kind == 'spot' and place.mapID == 1453 and place.radius == 40, 'spot captured on zone map')
+    settle() -- the tracker sees you're at the spot
 end)
 
 step('spot tasks are polled and announced on approach', function()
@@ -855,6 +856,123 @@ step('the popup adds tasks for where you are, and opens by hand', function()
     assert(ns.Command('Remove', wood.id))
     assert(ns.Command('Remove', fish.id))
     MAPS[1440] = nil
+end)
+
+step('the popup lists the rest of the zone, and cities inside it', function()
+    -- Open tasks by now: 5 "Drink at the inn" (Goldshire, Elwynn Forest) and
+    -- 2 "Call mom back" (a spot in Stormwind City's Trade District).
+    local f = popup()
+    local function headers()
+        local names = {}
+        for _, header in ipairs(ns.Popup.headers) do
+            if header:IsShown() then names[#names + 1] = header.name.text end
+        end
+        return table.concat(names, ',')
+    end
+    local function rowIDs()
+        local ids = {}
+        for _, row in ipairs(ns.Popup.rows) do
+            if row:IsShown() then ids[#ids + 1] = row.taskID end
+        end
+        return table.concat(ids, ',')
+    end
+    local function tick(id, done)
+        for _, row in ipairs(ns.Popup.rows) do
+            if row:IsShown() and row.taskID == id then
+                row.check:SetChecked(done)
+                row.check.scripts.OnClick(row.check)
+                return
+            end
+        end
+        error('no row for task ' .. id)
+    end
+    local function arriveInElwynn()
+        moveTo(1437, '', 0.5, 0.5)
+        zone()
+        if f:IsShown() then f:Hide() end
+        moveTo(1429, '', 0.4, 0.6)
+        zone()
+    end
+    assert(app:Get('popupNearby'), 'on by default')
+
+    -- Nothing in Elwynn Forest itself, but Goldshire has a task, and so does
+    -- Stormwind City, which sits inside Elwynn: entering the zone shows them.
+    local before = sounds
+    arriveInElwynn()
+    assert(f:IsShown() and sounds == before + 2, 'entering the zone shows the rest of it')
+    assert(popupIDs() == '', 'nothing is here itself')
+    assert(f.title.text == 'To do nearby', f.title.text)
+    assert(headers() == 'Goldshire,Stormwind City', headers())
+    assert(rowIDs() == '5,2', rowIDs())
+    assert(not f.empty:IsShown())
+
+    -- Walking into Goldshire announces its task, which moves up out of its section.
+    moveTo(1429, 'Goldshire', 0.42, 0.65)
+    zone('ZONE_CHANGED')
+    assert(popupIDs() == '5' and sounds == before + 3, 'Goldshire announced, got ' .. popupIDs())
+    settle()
+    assert(f.title.text == 'To do here')
+    assert(headers() == 'Stormwind City' and rowIDs() == '5,2', headers() .. ' / ' .. rowIDs())
+    -- Walking back out doesn't announce it again.
+    moveTo(1429, '', 0.4, 0.6)
+    zone('ZONE_CHANGED')
+    assert(sounds == before + 3 and f:IsShown() and rowIDs() == '5,2')
+    -- Ticking what you came for closes it, even with Stormwind still open.
+    tick(5, true)
+    settle(1.5)
+    assert(not f:IsShown(), 'closes once the tasks here are done')
+    assert(ns.Command('SetDone', 5, false))
+    settle()
+
+    -- Opened by hand: tasks ticked in a section stay (greyed) until it closes.
+    ns.Tracker.ShowHere()
+    assert(f:IsShown() and headers() == 'Goldshire,Stormwind City')
+    tick(2, true)
+    settle()
+    assert(ns.tasks:Get(2).done and rowIDs() == '5,2', 'still listed, got ' .. rowIDs())
+    tick(2, false)
+    settle()
+    f:Hide()
+
+    -- Combat hides it and brings it back, like any arrival popup.
+    arriveInElwynn()
+    assert(f:IsShown() and not ns.Popup.manual)
+    combat = true
+    W.event('PLAYER_REGEN_DISABLED')
+    assert(not f:IsShown())
+    combat = false
+    W.event('PLAYER_REGEN_ENABLED')
+    settle()
+    assert(f:IsShown() and headers() == 'Goldshire,Stormwind City', 'back after combat')
+    f:Hide()
+
+    -- Only one way round: Elwynn's tasks don't show in Stormwind.
+    moveTo(1453, 'Cathedral Square', 0.9, 0.9)
+    zone()
+    ns.Tracker.ShowHere()
+    assert(headers() == 'Trade District' and rowIDs() == '2', headers() .. ' / ' .. rowIDs())
+    f:Hide()
+
+    -- The preview shows a sample section.
+    ns.Popup:Preview()
+    assert(headers() == 'Goldshire')
+    f:Hide()
+
+    -- Setting off: back to just the tasks here.
+    assert(app:Set('popupNearby', false))
+    settle()
+    assert(#ns.hereState:Read().nearby == 0)
+    arriveInElwynn()
+    assert(not f:IsShown(), 'nothing here, so no popup')
+    ns.Tracker.ShowHere()
+    assert(headers() == '' and f.empty:IsShown())
+    f:Hide()
+    ns.Popup:Preview()
+    assert(headers() == '', 'no sample section either')
+    f:Hide()
+    assert(app:Set('popupNearby', true))
+    settle()
+    assert(#ns.hereState:Read().nearby == 2)
 end)
 
 step('no errors reported', function()

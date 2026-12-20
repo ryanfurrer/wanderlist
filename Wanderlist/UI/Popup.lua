@@ -1,16 +1,27 @@
 -- The "you've arrived" popup listing tasks for the current place, with a box
 -- to add another task for where you are. It also opens by hand (see
 -- Tracker.ShowHere), and then stays open, even with nothing to show yet.
+-- Below the tasks here, sections list what's open elsewhere in the zone
+-- (setting popupNearby; Tracker.lua decides what counts):
+--   To do here
+--   Elwynn Forest
+--   [ ] Kill wolves
+--   | Goldshire           |   <- tinted band, like the list's sections
+--   [ ] Buy a drink
+--   | Stormwind City      |
+--   [ ] Visit the bank
 local _, ns = ...
-local app, Kit = ns.app, ns.Kit
+local app, Kit, Groups = ns.app, ns.Kit, ns.Groups
 
-local Popup = { ids = {}, rows = {} }
+local Popup = { ids = {}, rows = {}, headers = {}, nearbyIDs = {} }
 ns.Popup = Popup
 
 local WIDTH = 320
 local PAD = Kit.PAD
-local MAX_ROWS = 6
+local MAX_HERE, MAX_ROWS = 6, 10 -- rows for tasks here; rows in all
 local CHECK = 18
+local HEADER, HEADER_GAP = 20, 6
+local BAND_ALPHA = 0.10
 local INPUT, BUTTON, GAP = 24, 24, 8
 -- Where the popup opens until it's dragged: center at 66% of the screen's
 -- width and 70% of its height (measured from the bottom).
@@ -19,6 +30,9 @@ local DEFAULT_CENTER = { 0.66, 0.7 }
 local SAMPLE = {
     { id = -1, text = 'Pick up the package from the innkeeper' },
     { id = -2, text = 'Sell gray items and repair' },
+}
+local SAMPLE_NEARBY = {
+    { key = 'Goldshire', name = 'Goldshire', tasks = { { id = -3, text = 'Buy a drink at the inn' } } },
 }
 
 function Popup:Build()
@@ -90,6 +104,26 @@ function Popup:Row(index)
     return row
 end
 
+-- A section name for tasks elsewhere in the zone: a tinted band, no button.
+function Popup:Header(index)
+    local header = self.headers[index]
+    if header then return header end
+    header = CreateFrame('Frame', nil, self.frame.body)
+    header:SetHeight(HEADER)
+    header.band = header:CreateTexture(nil, 'BACKGROUND')
+    header.band:SetColorTexture(1, 1, 1, 1)
+    Kit.Check(app.ui:Color(header.band, 'accent'))
+    header.band:SetAllPoints(header)
+    header.band:SetAlpha(BAND_ALPHA)
+    header.name = Kit.Text(header, 'emphasis', 'accent')
+    header.name:SetPoint('LEFT', 6, 0)
+    header.name:SetPoint('RIGHT', -6, 0)
+    header.name:SetJustifyV('MIDDLE')
+    header.name:SetWordWrap(false)
+    self.headers[index] = header
+    return header
+end
+
 function Popup:Tasks()
     if self.preview then return SAMPLE end
     local tasks = {}
@@ -100,17 +134,52 @@ function Popup:Tasks()
     return tasks
 end
 
+-- Tasks elsewhere in the zone, from the tracker. Ones ticked off while the
+-- popup is open stay (greyed out) until it closes, like the tasks here; the
+-- list starts over in a new zone.
+function Popup:NearbyTasks()
+    if self.preview then return {} end
+    local state = ns.hereState:Read()
+    if self.nearbyZone ~= state.zoneMapID then
+        self.nearbyZone = state.zoneMapID
+        self.nearbyIDs = {}
+    end
+    local skip, live = {}, {}
+    for _, id in ipairs(self.ids) do skip[id] = true end
+    for _, id in ipairs(state.nearby or {}) do live[id] = true end
+    local ids, tasks = {}, {}
+    local function keep(id, task)
+        skip[id] = true
+        ids[#ids + 1] = id
+        tasks[#tasks + 1] = task
+    end
+    for _, id in ipairs(self.nearbyIDs) do
+        local task = not skip[id] and ns.tasks and ns.tasks:Get(id)
+        if task and (live[id] or task.done) then keep(id, task) end
+    end
+    for _, id in ipairs(state.nearby or {}) do
+        local task = not skip[id] and ns.tasks and ns.tasks:Get(id)
+        if task then keep(id, task) end
+    end
+    self.nearbyIDs = ids
+    return tasks
+end
+
 function Popup:Render()
     local f = self.frame
     if not f or not f:IsShown() then return end
     local tasks = self:Tasks()
-    if #tasks == 0 and not self.manual then
+    local nearby = self:NearbyTasks()
+    local sections = self.preview and app:Get('popupNearby') and SAMPLE_NEARBY
+        or Groups.Nearby(nearby, ns.hereState:Read().zoneMapID)
+    if #tasks == 0 and #nearby == 0 and not self.manual then
         f:Hide()
         return
     end
 
     local label = self.preview and 'Preview' or ns.hereState:Read().label
     f.where:SetText(label ~= '' and label or ' ')
+    f.title:SetText((#tasks == 0 and #sections > 0) and 'To do nearby' or 'To do here')
 
     -- The hint names where a new task would be pinned.
     local place = not self.preview and ns.CaptureHere() or nil
@@ -120,11 +189,10 @@ function Popup:Render()
 
     local width = WIDTH - PAD * 2
     local textWidth = width - CHECK - 8
-    local y, open = 0, 0
-    local shown = math.min(#tasks, MAX_ROWS)
-    for index = 1, shown do
-        local task = tasks[index]
-        local row = self:Row(index)
+    local y, openHere, openNearby, rowCount, hidden = 0, 0, 0, 0, 0
+    local function addRow(task)
+        rowCount = rowCount + 1
+        local row = self:Row(rowCount)
         row.taskID = task.id
         row:ClearAllPoints()
         row:SetPoint('TOPLEFT', 0, -y)
@@ -139,12 +207,34 @@ function Popup:Render()
         row:Show()
         y = y + height
     end
-    for index = shown + 1, #self.rows do self.rows[index]:Hide() end
-    for _, task in ipairs(tasks) do
-        if not task.done then open = open + 1 end
+
+    for index, task in ipairs(tasks) do
+        if index <= MAX_HERE then addRow(task) else hidden = hidden + 1 end
+        if not task.done then openHere = openHere + 1 end
     end
 
-    local hidden = #tasks - shown
+    local headerCount = 0
+    for _, section in ipairs(sections) do
+        local room = MAX_ROWS - rowCount
+        if room > 0 then
+            headerCount = headerCount + 1
+            local header = self:Header(headerCount)
+            if y > 0 then y = y + HEADER_GAP end
+            header:ClearAllPoints()
+            header:SetPoint('TOPLEFT', 0, -y)
+            header:SetWidth(width)
+            header.name:SetText(Kit.Escape(section.name))
+            header:Show()
+            y = y + HEADER + 4
+        end
+        for index, task in ipairs(section.tasks) do
+            if index <= room then addRow(task) else hidden = hidden + 1 end
+            if not task.done then openNearby = openNearby + 1 end
+        end
+    end
+    for index = rowCount + 1, #self.rows do self.rows[index]:Hide() end
+    for index = headerCount + 1, #self.headers do self.headers[index]:Hide() end
+
     f.more:SetShown(hidden > 0)
     if hidden > 0 then
         f.more:ClearAllPoints()
@@ -152,18 +242,22 @@ function Popup:Render()
         f.more:SetText(string.format('+%d more in your list', hidden))
         y = y + f.more:GetStringHeight() + 6
     end
-    f.empty:SetShown(#tasks == 0)
-    if #tasks == 0 then y = f.empty:GetStringHeight() + 6 end
+    local empty = #tasks == 0 and #sections == 0
+    f.empty:SetShown(empty)
+    if empty then y = f.empty:GetStringHeight() + 6 end
     f.body:SetHeight(math.max(1, y))
 
     local top = PAD + f.title:GetStringHeight() + 6 + f.where:GetStringHeight() + 12
     f:SetHeight(top + y + 12 + INPUT + GAP + BUTTON + PAD)
 
-    -- Everything checked off: close shortly after the last tick. Not when you
+    -- Everything here checked off (or, when nothing's here, everything
+    -- elsewhere in the zone): close shortly after the last tick. Not when you
     -- opened it yourself, or while you're typing a new task.
     local typing = f.input:HasFocus() or f.input:GetText() ~= ''
+    local finished = (#tasks > 0 and openHere == 0) or (#tasks == 0 and openNearby == 0)
     if self.view then
-        if open == 0 and not self.manual and not typing then
+        if finished and not self.manual and not typing then
+            if self.autoclose then return end -- already counting down
             local ok, handle = self.view:After(1.2, 'autoclose', function() f:Hide() end)
             if Kit.Check(ok, handle) then self.autoclose = handle end
         elseif self.autoclose then
@@ -184,6 +278,7 @@ function Popup:Activate()
     local f = self.frame
     view:Watch(Kit.SelectPlacement(f), function(values) Kit.ApplyPlacement(f, values) end)
     view:Watch(ns.tasksState:Select(function(state) return state.revision end), function() self:RequestRender() end)
+    view:Watch(ns.hereState:Select(function(state) return state end), function() self:RequestRender() end)
     view:Watch(app:SelectAppearance(function(value) return value end), function() self:RequestRender() end)
     self:Render()
 end
@@ -195,6 +290,8 @@ function Popup:Deactivate()
     end
     self.autoclose = nil
     self.ids = {}
+    self.nearbyIDs = {}
+    self.nearbyZone = nil
     self.preview = nil
     self.manual = nil
     if self.frame then self.frame.input:SetText('') end
@@ -220,8 +317,10 @@ local function playSound()
     if sound then PlaySound(sound) end
 end
 
--- Show tasks by ID, merging with any already on screen.
-function Popup:Add(ids)
+-- Show tasks by ID, merging with any already on screen. nearbyIDs: tasks
+-- elsewhere in the zone that just came up; they show in the sections (which
+-- read the tracker's list), so they only open the popup and play the sound.
+function Popup:Add(ids, nearbyIDs)
     local f = self:Build()
     if self.preview then
         self.preview = nil
@@ -229,7 +328,7 @@ function Popup:Add(ids)
     end
     local seen = {}
     for _, id in ipairs(self.ids) do seen[id] = true end
-    local added = false
+    local added = nearbyIDs ~= nil and #nearbyIDs > 0
     for _, id in ipairs(ids) do
         if not seen[id] then
             self.ids[#self.ids + 1] = id
@@ -257,10 +356,11 @@ function Popup:Snapshot()
 end
 
 -- Put a snapshot back, quietly: tasks deleted meanwhile are left out, and a
--- popup that opened on arrival only comes back if something is still open.
--- Merges into the popup if it's already showing. Returns whether it showed.
+-- popup that opened on arrival only comes back if something is still open
+-- (here, or elsewhere in the zone). Merges into the popup if it's already
+-- showing. Returns whether it showed.
 function Popup:Restore(saved)
-    local ids, open = {}, false
+    local ids, open = {}, #(ns.hereState:Read().nearby or {}) > 0
     for _, id in ipairs(saved.ids) do
         local task = ns.tasks and ns.tasks:Get(id)
         if task then

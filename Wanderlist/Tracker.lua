@@ -13,6 +13,13 @@
 --   * In combat (setting: "Stay out of the way in combat"), new arrivals
 --     wait, and an open popup hides itself. When combat ends it comes back
 --     with the same tasks (if any are still open), plus whatever waited.
+--   * With "Also show the rest of the zone" on, the popup also lists open
+--     tasks elsewhere in the zone you're in: other subzones, spots you're not
+--     at, and cities inside the zone (Stormwind City in Elwynn Forest; see
+--     Match.CITY_IN_ZONE). Entering a zone that has such tasks opens it too.
+--     A task that moves from "here" to "elsewhere in the zone" (you walked
+--     out of its subzone) doesn't announce again; walking into its subzone
+--     does, as before.
 --   * The popup also opens by hand (Tracker.ShowHere: Shift-click the minimap
 --     button, /wanderlist here, a key binding). Then it shows what's here even
 --     if that's nothing, so you can add the first task, and it stays open
@@ -27,6 +34,7 @@ ns.Tracker = Tracker
 local scope = app:Scope('tracker')
 local started = false        -- true after the first PLAYER_ENTERING_WORLD
 local present = {}           -- task id -> true for tasks matched last check
+local nearby = {}            -- task id -> true for open tasks elsewhere in the zone
 local waitingForCombat = {}  -- task id -> true, announced after combat
 local hiddenForCombat        -- the popup's state when combat hid it
 local announceNext = false
@@ -41,13 +49,17 @@ local function inCombat()
     return InCombatLockdown and InCombatLockdown()
 end
 
-function Tracker.Announce(ids)
-    if #ids == 0 or not app:Get('popupEnabled') then return end
+-- ids: tasks that arrived here. nearbyIDs: tasks that just came into the
+-- rest of the zone (they show in the popup's sections, not its main list).
+function Tracker.Announce(ids, nearbyIDs)
+    nearbyIDs = nearbyIDs or {}
+    if (#ids == 0 and #nearbyIDs == 0) or not app:Get('popupEnabled') then return end
     if app:Get('popupWaitForCombat') and inCombat() then
         for _, id in ipairs(ids) do waitingForCombat[id] = true end
+        for _, id in ipairs(nearbyIDs) do waitingForCombat[id] = true end
         return
     end
-    ns.Popup:Add(ids)
+    ns.Popup:Add(ids, nearbyIDs)
 end
 
 local function setPolling(wanted)
@@ -67,11 +79,24 @@ function Tracker.Check(announce)
     local character = ns.CharacterKey()
     local tasks = ns.tasks:All()
     local matched = Match.TasksHere(tasks, here, character, present)
+    local wasPresent, wasNearby = present, nearby
     local arrived
     present, arrived = Match.Arrivals(present, matched)
 
+    local nearbyIDs, nearbyArrived = {}, {}
+    nearby = {}
+    if app:Get('popupNearby') then
+        for _, task in ipairs(Match.TasksNearby(tasks, here, character, present)) do
+            nearbyIDs[#nearbyIDs + 1] = task.id
+            nearby[task.id] = true
+            if not wasNearby[task.id] and not wasPresent[task.id] then
+                nearbyArrived[#nearbyArrived + 1] = task.id
+            end
+        end
+    end
+
     for id in pairs(waitingForCombat) do
-        if not present[id] then waitingForCombat[id] = nil end
+        if not present[id] and not nearby[id] then waitingForCombat[id] = nil end
     end
     setPolling(Match.NeedsPolling(tasks, here, character))
 
@@ -81,10 +106,12 @@ function Tracker.Check(announce)
     warn(ns.hereState:Update(function(draft)
         draft.label = label
         draft.zone = here and here.zone or ''
+        draft.zoneMapID = here and here.zoneMapID or 0
         draft.ids = ids
+        draft.nearby = nearbyIDs
     end))
 
-    if announce then Tracker.Announce(arrived) end
+    if announce then Tracker.Announce(arrived, nearbyArrived) end
 end
 
 -- Coalesce bursts of zone events into one check. Map data can lag the event
@@ -136,16 +163,25 @@ warn(scope:Event('PLAYER_REGEN_ENABLED', function()
     local saved = hiddenForCombat
     hiddenForCombat = nil
     if saved then ns.Popup:Restore(saved) end
-    local ids = {}
+    local ids, nearbyIDs = {}, {}
     for id in pairs(waitingForCombat) do
-        if present[id] then ids[#ids + 1] = id end
+        if present[id] then
+            ids[#ids + 1] = id
+        elseif nearby[id] then
+            nearbyIDs[#nearbyIDs + 1] = id
+        end
     end
     waitingForCombat = {}
     table.sort(ids)
-    if #ids > 0 and app:Get('popupEnabled') then ns.Popup:Add(ids) end
+    table.sort(nearbyIDs)
+    if (#ids > 0 or #nearbyIDs > 0) and app:Get('popupEnabled') then ns.Popup:Add(ids, nearbyIDs) end
 end))
 
--- Task edits change what's here, but never announce by themselves.
+-- Task edits change what's here, but never announce by themselves. Nor does
+-- turning "Also show the rest of the zone" on.
 scope:Watch(ns.tasksState:Select(function(state) return state.revision end), function()
+    request(false)
+end)
+scope:Watch(app:SelectSettings(function(values) return values.popupNearby end), function()
     request(false)
 end)

@@ -47,6 +47,7 @@ ns.options = app:Options({
                         { type = 'checkbox', key = 'popupEnabled', label = 'Show tasks when I arrive somewhere' },
                         { type = 'checkbox', key = 'popupSound', label = 'Play a sound' },
                         { type = 'checkbox', key = 'popupWaitForCombat', label = 'Stay out of the way in combat' },
+                        { type = 'checkbox', key = 'popupNearby', label = 'Also show the rest of the zone' },
                         { type = 'button', label = 'Preview popup', action = function() ns.Popup:Preview() end },
                     },
                 },

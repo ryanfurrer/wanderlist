@@ -73,6 +73,35 @@ function Groups.SectionPlace(section)
     return copy
 end
 
+-- The popup's sections for tasks elsewhere in the zone you're in (see
+-- Match.TasksNearby). A city inside the zone gets one section under its own
+-- name; the zone's own tasks go by subzone (a spot without one, or a whole-zone
+-- task, under the zone's name). A to Z, tasks kept in the order given:
+--   { { key, name, tasks = { ... } }, ... }
+function Groups.Nearby(tasks, zoneMapID)
+    local byKey, list = {}, {}
+    for _, task in ipairs(tasks) do
+        local place = type(task.place) == 'table' and task.place or {}
+        local name = Groups.KeyOf(task)
+        if place.mapID == zoneMapID and type(place.subzone) == 'string' and place.subzone ~= '' then
+            name = place.subzone
+        end
+        local group = byKey[name]
+        if not group then
+            group = { key = name, name = name == Groups.NONE and 'No location' or name, tasks = {} }
+            byKey[name] = group
+            list[#list + 1] = group
+        end
+        group.tasks[#group.tasks + 1] = task
+    end
+    table.sort(list, function(a, b)
+        local aName, bName = a.name:lower(), b.name:lower()
+        if aName ~= bName then return aName < bName end
+        return a.key < b.key
+    end)
+    return list
+end
+
 -- Collapsed sections are saved as one string setting: keys, one per line.
 function Groups.ParseCollapsed(text)
     local set = {}

@@ -187,6 +187,59 @@ test('polling is only needed on a map with an open spot task', function()
     assert(not Match.NeedsPolling(store:All(), here(), 'Me-Realm'))
 end)
 
+test('nearby: the rest of the zone, and cities inside it', function()
+    local store = newStore()
+    local stormwind = { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' }
+    local wetlands = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    local _, zone = store:Add('zone', { place = zonePlace })
+    local _, sub = store:Add('goldshire', { place = subzonePlace })
+    local _, spot = store:Add('spot', { place = spotPlace })
+    local _, city = store:Add('bank', { place = stormwind })
+    store:Add('wetlands', { place = wetlands })
+    store:Add('unpinned')
+    local _, done = store:Add('done', { place = subzonePlace })
+    store:SetDone(done.id, true)
+    store:Add('alt', { place = subzonePlace, owner = 'Alt-Realm' })
+
+    -- In Elwynn, away from Goldshire and the spot. The zone task is here, so
+    -- it's left out; everything else in Elwynn (and Stormwind) is nearby.
+    local at = here()
+    local present = Match.Arrivals(nil, Match.TasksHere(store:All(), at, 'Me-Realm'))
+    assert(present[zone.id])
+    local ids = {}
+    for _, task in ipairs(Match.TasksNearby(store:All(), at, 'Me-Realm', present)) do ids[#ids + 1] = task.id end
+    assert(table.concat(ids, ',') == table.concat({ sub.id, spot.id, city.id }, ','), table.concat(ids, ','))
+
+    -- In Goldshire, its task is here instead.
+    at = here({ subzone = 'Goldshire' })
+    present = Match.Arrivals(nil, Match.TasksHere(store:All(), at, 'Me-Realm'))
+    for _, task in ipairs(Match.TasksNearby(store:All(), at, 'Me-Realm', present)) do
+        assert(task.id ~= sub.id, 'a task here is not also nearby')
+    end
+
+    -- Not the other way round: Elwynn isn't inside Stormwind.
+    local inCity = here({ chain = { STORMWIND } })
+    inCity.zoneMapID = STORMWIND
+    local result = Match.TasksNearby(store:All(), inCity, 'Me-Realm', {})
+    assert(#result == 1 and result[1].id == city.id)
+    assert(#Match.TasksNearby(store:All(), nil, 'Me-Realm') == 0)
+end)
+
+test('nearby: every city is inside a real zone', function()
+    local names = {}
+    for _, zone in ipairs(ns.AreaData.zones) do names[zone.mapID] = zone.name end
+    local expected = {
+        ['Stormwind City'] = 'Elwynn Forest', Ironforge = 'Dun Morogh', Darnassus = 'Teldrassil',
+        Orgrimmar = 'Durotar', ['Thunder Bluff'] = 'Mulgore', Undercity = 'Tirisfal Glades',
+    }
+    local count = 0
+    for city, zone in pairs(Match.CITY_IN_ZONE) do
+        count = count + 1
+        assert(names[city] and expected[names[city]] == names[zone], tostring(names[city]) .. ' in ' .. tostring(names[zone]))
+    end
+    assert(count == 6)
+end)
+
 test('describe', function()
     assert(Match.Describe(here({ subzone = 'Goldshire' })) == 'Goldshire, Elwynn Forest')
     assert(Match.Describe(here({ subzone = 'Elwynn Forest' })) == 'Elwynn Forest')
@@ -307,6 +360,27 @@ test('sections: the add button gets the section zone as a place', function()
     -- No location has none.
     assert(Groups.SectionPlace(byKey[Groups.NONE]) == nil)
     assert(Groups.SectionPlace(nil) == nil)
+end)
+
+test('sections: the popup groups the rest of the zone by subzone and city', function()
+    local stormwind = { kind = 'subzone', mapID = STORMWIND, zone = 'Stormwind City', subzone = 'Trade District', label = 'Trade District, Stormwind City' }
+    local northshire = { kind = 'subzone', mapID = ELWYNN, zone = 'Elwynn Forest', subzone = 'Northshire Valley', label = 'Northshire Valley, Elwynn Forest' }
+    local bareSpot = { kind = 'spot', mapID = ELWYNN, zone = 'Elwynn Forest', x = 0.1, y = 0.1, radius = 40, label = 'Elwynn Forest (10.0, 10.0)' }
+    local sections = Groups.Nearby({
+        { id = 1, text = 'a', place = subzonePlace },
+        { id = 2, text = 'b', place = stormwind },
+        { id = 3, text = 'c', place = spotPlace },
+        { id = 4, text = 'd', place = northshire },
+        { id = 5, text = 'e', place = bareSpot },
+        { id = 6, text = 'f', place = subzonePlace },
+    }, ELWYNN)
+    local names = {}
+    for i, s in ipairs(sections) do names[i] = s.name .. ':' .. #s.tasks end
+    -- The city keeps its own name, not its district; a spot without a
+    -- subzone goes under the zone.
+    assert(table.concat(names, ',') == 'Elwynn Forest:2,Goldshire:2,Northshire Valley:1,Stormwind City:1', table.concat(names, ','))
+    assert(sections[1].tasks[1].id == 3 and sections[1].tasks[2].id == 5)
+    assert(sections[2].tasks[1].id == 1 and sections[2].tasks[2].id == 6, 'order kept within a section')
 end)
 
 test('sections: collapsed state round-trips through one string', function()

@@ -55,6 +55,40 @@ function Match.TasksHere(tasks, here, character, present)
     return result
 end
 
+-- Capital cities are their own zones in the game's map data, but on the map
+-- they sit inside another zone. City map -> the zone around it.
+Match.CITY_IN_ZONE = {
+    [1453] = 1429, -- Stormwind City, in Elwynn Forest
+    [1455] = 1426, -- Ironforge, in Dun Morogh
+    [1457] = 1438, -- Darnassus, in Teldrassil
+    [1454] = 1411, -- Orgrimmar, in Durotar
+    [1456] = 1412, -- Thunder Bluff, in Mulgore
+    [1458] = 1420, -- Undercity, in Tirisfal Glades
+}
+
+-- Whether a place is somewhere in a zone: the zone itself, one of its
+-- subzones or spots, or a city inside it. (Zone, subzone and most spot places
+-- keep the zone's map as their mapID.)
+function Match.InZone(place, zoneMapID)
+    if type(place) ~= 'table' or zoneMapID == nil then return false end
+    return place.mapID == zoneMapID or Match.CITY_IN_ZONE[place.mapID] == zoneMapID
+end
+
+-- Open tasks, visible to `character`, elsewhere in the zone the player is in:
+-- in another subzone, at a spot they're not at, or in a city inside the zone.
+-- presentNow: set of task IDs that match `here` (those are left out).
+function Match.TasksNearby(tasks, here, character, presentNow)
+    local result = {}
+    if not here or here.zoneMapID == nil then return result end
+    for _, task in ipairs(tasks) do
+        if not task.done and task.place and not (presentNow and presentNow[task.id])
+            and Match.Visible(task, character) and Match.InZone(task.place, here.zoneMapID) then
+            result[#result + 1] = task
+        end
+    end
+    return result
+end
+
 -- Whether any open spot task is on a map the player is currently inside, in
 -- which case distance has to be polled (zone events don't fire for spots).
 function Match.NeedsPolling(tasks, here, character)

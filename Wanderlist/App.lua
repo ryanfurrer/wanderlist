@@ -39,6 +39,7 @@ app:Settings({
         popupEnabled = { type = 'boolean', default = true, label = 'Show tasks when I arrive' },
         popupSound = { type = 'boolean', default = true, label = 'Play a sound' },
         popupWaitForCombat = { type = 'boolean', default = true, label = 'Stay out of the way in combat' },
+        popupNearby = { type = 'boolean', default = true, label = 'Also show the rest of the zone' },
 
         -- Window centers, in UIParent units from the screen center. Until a
         -- window is dragged (listMoved/popupMoved), it opens at its default
@@ -65,7 +66,8 @@ app:Appearance({
 
 -- Small read-only projections for views. TaskStore stays the source of truth.
 ns.tasksState = app:State({ revision = 0 })
-ns.hereState = app:State({ label = '', zone = '', ids = {} })
+-- ids: tasks here. nearby: open tasks elsewhere in the zone (setting popupNearby).
+ns.hereState = app:State({ label = '', zone = '', zoneMapID = 0, ids = {}, nearby = {} })
 
 function ns.Notify(message)
     if DEFAULT_CHAT_FRAME then
