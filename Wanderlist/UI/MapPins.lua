@@ -31,9 +31,10 @@ local SIZES = {
 }
 local CLICK_PRIORITY = 100 -- the game's map pin (Ctrl-click) is 90
 local MAX_TOOLTIP = 8
--- With OpenMap, neighbouring zones whose middle is within this many map
--- widths of the map underneath get their icons too.
-local NEAR = 1
+-- With OpenMap: zones within this many half-views of the view get icons
+-- (so they're there before you pan to them), and a zone at least this wide
+-- a part of the view shows its subzones and spots; narrower, one icon.
+local VIEW_NEAR, DETAIL = 1.5, 0.35
 
 local scope = app:Scope('map-pins')
 local world = { pins = {}, count = 0, sizes = SIZES.world }
@@ -210,57 +211,85 @@ function MapPins.PlaceWorldPins()
     end
 end
 
--- On OpenMap's stitched map, a zone's own icons are placed on the map
--- underneath (host) through OpenMap's positions. Each task shows on the map
--- it's pinned to; `handled` maps are left to their own icons.
-local function stitchedLookup(mapID, handled)
-    local lookup = lookupFor(mapID, true)
-    lookup.childCenter = function(child)
-        if handled[child] then return nil end
-        return Locator.CenterOn(child, mapID)
-    end
+-- On OpenMap's stitched map the map underneath (host) trails the view, so
+-- icons are picked from the view itself: every zone with tasks near it, in
+-- detail (subzones and spots) when it's big in the view, else one icon at
+-- its middle. All placed on host through OpenMap's positions.
+
+-- The view on host: { left, right, top, bottom } in host's 0..1 units, or
+-- nil before OpenMap has a view.
+local function stitchedView(map, host)
+    local cx, cy = OpenMap.ViewCenter(host)
+    local container = map.GetCanvasContainer and map:GetCanvasContainer() or map.ScrollContainer
+    local canvas, scale = map:GetCanvas(), map:GetCanvasScale() or 1
+    if not (cx and container and scale > 0) then return nil end
+    local width, height = canvas:GetWidth() or 0, canvas:GetHeight() or 0
+    if width <= 0 or height <= 0 then return nil end
+    local halfX = (container:GetWidth() or 0) / scale / width / 2
+    local halfY = (container:GetHeight() or 0) / scale / height / 2
+    if halfX <= 0 or halfY <= 0 then return nil end
+    return { left = cx - halfX, right = cx + halfX, top = cy - halfY, bottom = cy + halfY }
+end
+
+-- A zone's own icons: its subzones and spots, on its own map.
+local function zoneLookup(mapID)
+    local lookup = lookupFor(mapID, false)
     lookup.spotOn = function(place)
         if place.mapID == mapID then return place.x, place.y end
     end
     return lookup
 end
 
-function MapPins.StitchedPins(host)
+function MapPins.StitchedPins(host, map)
     local tasks, character = openTasks(), ns.CharacterKey()
-    if not Locator.IsZoneMap(host) then
-        -- Zoomed out: one icon per zone, at its middle on OpenMap's art.
-        return Pins.ForMap(tasks, character, host, {
-            childCenter = function(child) return OpenMap.Convert(child, 0.5, 0.5, host) end,
-        })
-    end
-    -- Zoomed in: the zone underneath, then each neighbour in view with tasks.
-    local data, seen = {}, {}
-    local function add(pin)
-        if not seen[pin.key] then
-            seen[pin.key] = true
-            data[#data + 1] = pin
-        end
-    end
-    local handled, others = { [host] = true }, {}
+    local view = map and stitchedView(map, host)
+    local nearX = view and (view.right - view.left) / 2 * VIEW_NEAR
+    local nearY = view and (view.bottom - view.top) / 2 * VIEW_NEAR
+    local data, zones, seen, overview = {}, {}, {}, {}
     for _, task in ipairs(tasks) do
         local mapID = task.place and task.place.mapID
-        if mapID and not task.done and not handled[mapID] and Locator.CenterOn(mapID, host) == nil then
-            handled[mapID] = true
-            others[#others + 1] = mapID
+        if mapID and not task.done and not seen[mapID] then
+            seen[mapID] = true
+            zones[#zones + 1] = mapID
         end
     end
-    for _, pin in ipairs(Pins.ForMap(tasks, character, host, stitchedLookup(host, handled))) do add(pin) end
-    for _, mapID in ipairs(others) do
-        local cx, cy = OpenMap.Convert(mapID, 0.5, 0.5, host)
-        if cx and cx > -NEAR and cx < 1 + NEAR and cy > -NEAR and cy < 1 + NEAR then
-            for _, pin in ipairs(Pins.ForMap(tasks, character, mapID, stitchedLookup(mapID, handled))) do
-                local x, y = OpenMap.Convert(mapID, pin.x, pin.y, host)
-                if x then
-                    pin.x, pin.y, pin.key = x, y, mapID .. ':' .. pin.key
-                    add(pin)
+    for _, mapID in ipairs(zones) do
+        local left, top = OpenMap.Convert(mapID, 0, 0, host)
+        local right, bottom = OpenMap.Convert(mapID, 1, 1, host)
+        local near = left and right and (not view or (
+            right >= view.left - nearX and left <= view.right + nearX
+            and bottom >= view.top - nearY and top <= view.bottom + nearY))
+        if near then
+            local detail
+            if view then
+                detail = (right - left) >= DETAIL * (view.right - view.left)
+            else
+                -- No view yet: as the map underneath would show it (a city
+                -- inside it gets one icon).
+                detail = mapID == host or (Locator.IsZoneMap(host) and Locator.CenterOn(mapID, host) == nil)
+            end
+            if detail then
+                for _, pin in ipairs(Pins.ForMap(tasks, character, mapID, zoneLookup(mapID))) do
+                    local x, y = OpenMap.Convert(mapID, pin.x, pin.y, host)
+                    if x then
+                        pin.x, pin.y, pin.key = x, y, mapID .. ':' .. pin.key
+                        data[#data + 1] = pin
+                    end
                 end
+            else
+                overview[mapID] = true
             end
         end
+    end
+    -- The rest: one icon per zone, at its middle.
+    local zoneTasks = {}
+    for _, task in ipairs(tasks) do
+        if task.place and overview[task.place.mapID] then zoneTasks[#zoneTasks + 1] = task end
+    end
+    for _, pin in ipairs(Pins.ForMap(zoneTasks, character, false, {
+        childCenter = function(child) return OpenMap.Convert(child, 0.5, 0.5, host) end,
+    })) do
+        data[#data + 1] = pin
     end
     return data
 end
@@ -273,7 +302,7 @@ function MapPins.RefreshWorldMap()
     if not mapID then return end
     local data
     if OpenMap.Stitched() then
-        data = MapPins.StitchedPins(mapID)
+        data = MapPins.StitchedPins(mapID, map)
     else
         data = Pins.ForMap(openTasks(), ns.CharacterKey(), mapID, lookupFor(mapID, true))
     end
@@ -434,9 +463,10 @@ app:OnReady(function()
             if name == 'Blizzard_WorldMap' then MapPins.AttachWorldMap() end
         end))
     end
-    -- OpenMap: redo the icons when its map comes or goes, and keep them in
-    -- place as its view moves.
-    OpenMap.Watch(refreshWorldMapIfShown, function() MapPins.PlaceWorldPins() end)
+    -- OpenMap: redo the icons when its map comes or goes, and as its view
+    -- moves (a few times a second), so zones coming into view get theirs
+    -- without waiting for the map underneath to change.
+    OpenMap.Watch(refreshWorldMapIfShown, refreshWorldMapIfShown)
     warn(scope:Event('MODIFIER_STATE_CHANGED', MapPins.UpdateMinimapClicks))
     warn(scope:Event('MAP_EXPLORATION_UPDATED', function()
         Locator.ForgetExplored()

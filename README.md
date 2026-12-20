@@ -71,9 +71,12 @@ Point at one to see its tasks (it glows like a quest marker); click it to open
 the list at that zone's section (opened if it was collapsed, and lit up for a
 moment).
 
-With **OpenMap**'s stitched world map, markers show for every zone in view
-(not only the one OpenMap's map sits on), above OpenMap's art, and Alt-click
-adds a task for the zone under the cursor. This uses OpenMap's own API
+With **OpenMap**'s stitched world map, markers show for every zone in and
+near the view (not only the one OpenMap's map sits on), above OpenMap's art,
+and they're picked again as you pan and zoom rather than once the view stops.
+A zone that fills a good part of the view shows its subzones and spots;
+smaller, one marker at its middle. Alt-click adds a task for the zone under
+the cursor. This uses OpenMap's own API
 (`OpenMap.lua`).
 
 **Alt-click** the world map or the minimap to add a task there. A small box

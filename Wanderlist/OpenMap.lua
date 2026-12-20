@@ -6,7 +6,9 @@
 -- changes once the view stops moving. Icons placed for that map alone show
 -- late and only for one zone, so UI/MapPins.lua places them through
 -- OpenMap's positions instead (its docs/api.md, "Frames of your own on the
--- world map's canvas"): every zone in view gets its icons, over OpenMap's art.
+-- world map's canvas"): every zone in view gets its icons, over OpenMap's art,
+-- picked again each time the view moves rather than when the map underneath
+-- catches up.
 local _, ns = ...
 local V = ns.SomethingNeedDoing.Values
 
@@ -46,6 +48,16 @@ function OpenMap.Convert(fromMap, x, y, toMap)
     local u, v = numbers(call(OM, 'WorldFromMap', fromMap, x, y))
     if not u then return nil end
     return numbers(call(OM, 'MapFromWorld', toMap, u, v))
+end
+
+-- The middle of OpenMap's view on mapID (x, y, outside 0..1 when the view is
+-- past that map's edge), or nil.
+function OpenMap.ViewCenter(mapID)
+    local OM = api()
+    if not OM then return nil end
+    local u, v = numbers(call(OM, 'GetView'))
+    if not u then return nil end
+    return numbers(call(OM, 'MapFromWorld', mapID, u, v))
 end
 
 -- The highest frame level OpenMap's art takes on the canvas; icons go above it.

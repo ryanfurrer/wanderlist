@@ -219,7 +219,10 @@ WorldMapFrame:Hide()
 WorldMapFrame.canvas = CreateFrame('Frame', nil, WorldMapFrame)
 WorldMapFrame.canvas:SetSize(1000, 700)
 WorldMapFrame.mapID, WorldMapFrame.clickHandlers, WorldMapFrame.providers = 1429, {}, {}
+WorldMapFrame.ScrollContainer = CreateFrame('Frame', nil, WorldMapFrame)
+WorldMapFrame.ScrollContainer:SetSize(500, 350)
 function WorldMapFrame:GetCanvas() return self.canvas end
+function WorldMapFrame:GetCanvasContainer() return self.ScrollContainer end
 function WorldMapFrame:GetMapID() return self.mapID end
 function WorldMapFrame:GetCanvasScale() return 2 end
 function WorldMapFrame:GetGlobalPinScale() return 1 end
@@ -259,6 +262,7 @@ OpenMapAPI = {
             if u >= r[1] and u <= r[2] and v >= r[3] and v <= r[4] then return mapID end
         end
     end,
+    GetView = function() if om.view then return om.view[1], om.view[2], 4 end end,
     RegisterCallback = function(owner, event, fn) om.callbacks[event] = fn end,
 }
 local ctrlDown = false
@@ -1830,7 +1834,7 @@ step("OpenMap's stitched map: every zone in view, over its art", function()
     om.stitched = true
     showMap(1429)
     local pins = shownPins(MapPins._world)
-    assert(pins['subzone:Goldshire'] and pins['zone:1453'], 'the zone underneath, as usual')
+    assert(pins['1429:subzone:Goldshire'] and pins['zone:1453'], 'the zone underneath, as usual')
     local wet = pins['1437:spot:0.5000:0.5000']
     assert(wet and math.abs(wet.data.x - 1.5) < 1e-9 and math.abs(wet.data.y - 0.5) < 1e-9,
         'the Wetlands next door, placed by OpenMap')
@@ -1839,6 +1843,32 @@ step("OpenMap's stitched map: every zone in view, over its art", function()
     showMap(13)
     pins = shownPins(MapPins._world)
     assert(pins['zone:1437'] and math.abs(pins['zone:1437'].data.x - 0.55) < 1e-9 and math.abs(pins['zone:1437'].data.y - 0.75) < 1e-9)
+
+    -- Icons follow OpenMap's view, not the map underneath (which trails it).
+    -- The view is a quarter of Elwynn's width (container 500 / scale 2 on a
+    -- 1000 wide canvas), on the Wetlands: theirs, in detail; Elwynn's, not.
+    om.view = { 0.55, 0.75 }
+    showMap(1429)
+    pins = shownPins(MapPins._world)
+    assert(pins['1437:spot:0.5000:0.5000'] and not pins['1429:subzone:Goldshire'], 'the zone in view, before the map catches up')
+    -- Panning back to Elwynn: picked again as the view moves.
+    om.view = { 0.45, 0.75 }
+    om.callbacks.OpenMap_ViewChanged(0.45, 0.75, 4)
+    pins = shownPins(MapPins._world)
+    assert(pins['1429:subzone:Goldshire'] and not pins['1437:spot:0.5000:0.5000'], 'redone when the view moves')
+    -- Zoomed far out over the continent: one icon per zone.
+    WorldMapFrame.ScrollContainer:SetSize(2000, 1400)
+    om.view = { 0.5, 0.75 }
+    showMap(13)
+    pins = shownPins(MapPins._world)
+    assert(pins['zone:1437'] and pins['zone:1429'] and not pins['1437:spot:0.5000:0.5000'], 'small in the view: one icon')
+    -- Zoomed in over the continent, before the map underneath is a zone: detail.
+    WorldMapFrame.ScrollContainer:SetSize(100, 70)
+    om.callbacks.OpenMap_ViewChanged(0.5, 0.75, 20)
+    pins = shownPins(MapPins._world)
+    assert(pins['1437:spot:0.5000:0.5000'] and not pins['zone:1437'], 'big in the view: its spots')
+    WorldMapFrame.ScrollContainer:SetSize(500, 350)
+    om.view = nil
 
     -- Alt-click asks OpenMap what's under the cursor.
     local quick = ns.QuickAdd
