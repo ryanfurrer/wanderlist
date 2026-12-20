@@ -29,7 +29,7 @@ function Picker:Build()
     f:SetFrameStrata('FULLSCREEN_DIALOG')
     f:SetToplevel(true)
     f:EnableMouse(true)
-    Kit.Dialog(f)
+    Kit.Check(app.ui:Style(f, 'dialog'))
     local pad = self.dialog and Kit.PAD or 8
 
     f.hint = Kit.Text(f, 'muted', 'muted')

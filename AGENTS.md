@@ -24,7 +24,7 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - All `C_Map` and zone-text calls live in `Locator.lua`. Guard native values
   with `SND.Values.Number`/`Readable` and `pcall`.
 - Register every frame, font string and accent texture with SND
-  (`ui:Style`, `fonts:Apply`, `ui:Color`) so every skin applies.
+  (`ui:Style`, `fonts:Apply`, `ui:Color`) so both skins apply.
 - Use `HookScript` (not `SetScript`) for OnShow/OnHide on frames SND manages;
   SetScript would drop SND's hooks.
 - Never write to state or settings from inside an SND watcher or change
@@ -40,16 +40,7 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
   and tinted to a theme color, with text as the fallback. The minimap button
   (`Launcher.lua`) is the only other game artwork, so it matches other addons'
-  minimap buttons in every skin.
-- There are four skins (themes in `App.lua`): Minimal, Minimal Light, WoW
-  Forever and WoW Forever Parchment. `Kit.Skin()` gives the current one's ID,
-  look ('minimal' or 'forever') and whether it's light; don't compare
-  `app:Get('theme')` yourself. Make windows with `Kit.Window`, or style a frame
-  as one with `Kit.Dialog` (not `ui:Style(frame, 'dialog')`): on Parchment it
-  draws the quest frame's paper (`questbg-parchment`) inside the game's dialog
-  border. Make text with `Kit.Text` and inputs with `Kit.Input`: light skins
-  drop the game fonts' black shadow. Semi-transparent theme textures go
-  through `Kit.Tint`, or a skin change makes them solid.
+  minimap buttons in both skins.
 - Lay out on the grid in `ListWindow.lua` (controls at the content edge,
   checkboxes and arrows 8 in, text 34 in); keep the popup on the same one.
 - Keyboard focus only exists on edit boxes. To put a button or checkbox in the

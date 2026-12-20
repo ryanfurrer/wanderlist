@@ -4,7 +4,7 @@
 -- Left-click toggles the task list, Shift-click the tasks for where you are,
 -- right-click opens settings. Bindings.xml offers keys for the first two.
 --
--- The minimap button uses the game's own minimap-button artwork in every skin,
+-- The minimap button uses the game's own minimap-button artwork in both skins,
 -- like every other addon's, so it sits in with its neighbors.
 local _, ns = ...
 local app, Kit, Match = ns.app, ns.Kit, ns.Match

@@ -1,5 +1,5 @@
 -- /wanderlist buttons: every button variant in every size, for checking the
--- look in every skin. Point at, press and click them to see their states; the
+-- look in both skins. Point at, press and click them to see their states; the
 -- last column is disabled. Not part of the normal UI.
 --
 --   Buttons                                                        [x]
@@ -39,7 +39,7 @@ function Gallery:Build()
     f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
     f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
-    Kit.Dialog(f)
+    Kit.Check(app.ui:Style(f, 'dialog'))
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistButtonGallery') end
     f:SetPoint('CENTER')
     f.close = Kit.CloseButton(f)
