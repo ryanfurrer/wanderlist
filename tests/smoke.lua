@@ -1259,33 +1259,26 @@ step('scrolling content fades out toward an edge with more past it', function()
     end
     items[3].alpha = 0.55
     s:SetItems(items)
-    -- Scroll fade 25%: rows fade over the last 40 pixels.
-    assert(app:Get('scrollFade') == 0.5)
-    assert(app:Set('scrollFade', 0.25))
-    settle()
+    -- Rows fade over the last 80 pixels, on by default.
+    assert(app:Get('listScrollFade') == true)
     s:SetContentHeight(240, 200)
     -- At the top: nothing above, so only the bottom edge fades.
-    assert(items[1].frame:GetAlpha() == 1 and items[3].frame:GetAlpha() == 0.55, "a finished task keeps its own dimming")
-    assert(items[4].frame:GetAlpha() == 0.25, 'the last row in view fades')
+    assert(items[1].frame:GetAlpha() == 1 and items[2].frame:GetAlpha() == 70 / 80, 'fades toward the bottom')
+    assert(items[3].frame:GetAlpha() == 0.55 * 40 / 80 and items[4].frame:GetAlpha() == 0.15, 'the last rows in view fade')
     assert(items[6].frame:GetAlpha() == 0.15, 'rows out of view are faintest')
     -- Scrolled to the bottom: the top edge fades instead.
     s.bar:SetValue(140)
     s.bar.scripts.OnValueChanged(s.bar, 140)
-    assert(math.abs(items[6].frame:GetAlpha() - 34 / 40) < 1e-9, 'the first row in view fades')
+    assert(math.abs(items[6].frame:GetAlpha() - 34 / 80) < 1e-9, 'the first row in view fades')
     assert(items[8].frame:GetAlpha() == 1, 'nothing below')
-    -- A stronger setting reaches further from the edge; 0% turns it off.
+    -- The setting turns it off.
     s.bar:SetValue(0)
     s.bar.scripts.OnValueChanged(s.bar, 0)
-    assert(items[2].frame:GetAlpha() == 1)
-    assert(app:Set('scrollFade', 1))
+    assert(app:Set('listScrollFade', false))
     settle()
     s:Fade()
-    assert(math.abs(items[2].frame:GetAlpha() - 70 / 160) < 1e-9, 'fades further up')
-    assert(app:Set('scrollFade', 0))
-    settle()
-    s:Fade()
-    assert(items[4].frame:GetAlpha() == 1, 'off')
-    assert(app:Set('scrollFade', 0.5))
+    assert(items[4].frame:GetAlpha() == 1 and items[3].frame:GetAlpha() == 0.55, 'off; a finished task keeps its own dimming')
+    assert(app:Set('listScrollFade', true))
     -- Everything fits: no fade.
     s:SetContentHeight(90, 200)
     assert(items[1].frame:GetAlpha() == 1 and items[2].frame:GetAlpha() == 1)

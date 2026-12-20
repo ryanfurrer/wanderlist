@@ -91,9 +91,9 @@ it. Tasks for where you are now sort first in their section.
 
 Drag the list's bottom-right corner to **resize** it; it keeps that size.
 Double-click the corner, or use Settings > General > Reset list size, to put
-it back to the default size. When the list scrolls, rows fade out toward an
-edge with more past it; Settings > General > Scroll fade sets how far (0% is
-off).
+it back to the default size. When the list is too long to fit, the rows
+nearest its top or bottom edge fade out, so you can tell there's more to
+scroll to; Settings > General > List scroll fade turns that off.
 
 New tasks belong to the current character unless "New tasks are shared by all
 characters" is on. If the game hasn't reported which character you're on,

@@ -780,10 +780,10 @@ function Kit.SelectPlacement(frame)
 end
 
 -- Vertical scroll area with an SND-styled scrollbar.
--- The edge fade: an item's top within the fade distance of the bottom edge
--- (or its bottom within it of the top edge) fades, down to FADE_MIN. The
--- distance is the scrollFade setting (0 to 1) times FADE_MAX.
-local FADE_MAX, FADE_MIN = 160, 0.15
+-- The edge fade: an item's top within FADE of the bottom edge (or its bottom
+-- within FADE of the top edge) fades, down to FADE_MIN. The listScrollFade
+-- setting turns it off.
+local FADE, FADE_MIN = 80, 0.15
 function Kit.Scroller(parent)
     local scroll = CreateFrame('ScrollFrame', nil, parent)
     local content = CreateFrame('Frame', nil, scroll)
@@ -840,7 +840,7 @@ function Kit.Scroller(parent)
     function scroller:Fade()
         local offset = scroll:GetVerticalScroll() or 0
         local view = scroll:GetHeight() or 0
-        local fade = (tonumber(app:Get('scrollFade')) or 0) * FADE_MAX
+        local fade = app:Get('listScrollFade') and FADE or 0
         local moreAbove = fade > 0 and offset > 0.5
         local moreBelow = fade > 0 and offset + view < self.contentHeight - 0.5
         for _, item in ipairs(self.items) do

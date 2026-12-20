@@ -420,7 +420,7 @@ function List:Activate()
     view:Watch(app:SelectSettings(function(values)
         return { showCompleted = values.showCompleted, keepLocation = values.keepLocation, collapsedZones = values.collapsedZones }
     end), function() self:RequestRender() end)
-    view:Watch(app:SelectSettings(function(values) return values.scrollFade end), function() self.scroller:Fade() end)
+    view:Watch(app:SelectSettings(function(values) return values.listScrollFade end), function() self.scroller:Fade() end)
     self:Render()
 end
 

@@ -19,8 +19,9 @@ ns.options = app:Options({
                         { type = 'slider', key = 'fontSize', label = 'Text size', step = 1, editable = true },
                         { type = 'slider', key = 'scale', label = 'Window scale', format = 'percent', step = 0.05 },
                         {
-                            type = 'slider', key = 'scrollFade', label = 'Scroll fade', format = 'percent', step = 0.05,
-                            hint = 'How far the list fades out toward an edge with more to scroll to. 0% turns it off.',
+                            type = 'checkbox', key = 'listScrollFade', label = 'List scroll fade',
+                            hint = 'When the list is too long to fit, the rows nearest its top or bottom edge '
+                                .. 'fade out, so you can tell there is more to scroll to.',
                         },
                         {
                             type = 'button', label = 'Reset list size', action = function() ns.List:ResetSize() end,
