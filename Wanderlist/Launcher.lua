@@ -4,15 +4,16 @@
 -- Left-click toggles the task list, Shift-click the tasks for where you are,
 -- right-click opens settings. Bindings.xml offers keys for the first two.
 --
--- The minimap button uses the game's own minimap-button artwork in both skins,
--- like every other addon's, so it sits in with its neighbors.
+-- The minimap button uses the game's own minimap-button frame in both skins,
+-- like every other addon's, so it sits in with its neighbors. The icon inside
+-- is Wanderlist's logo, cut to a circle (Media\Minimap.tga).
 local _, ns = ...
 local app, Kit, Match = ns.app, ns.Kit, ns.Match
 
 local Launcher = {}
 ns.Launcher = Launcher
 
-local ICON = 'Interface\\Icons\\INV_Misc_Note_01'
+local ICON = 'Interface\\AddOns\\Wanderlist\\Media\\Minimap'
 
 local function click(mouse)
     if mouse == 'RightButton' then
