@@ -79,8 +79,9 @@ function Popup:Build()
     f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
     Kit.Tooltip(f.dismiss, 'Dismiss',
         'Bring it back with Shift-click on the minimap button, /wl here, or a key you set in Key Bindings > AddOns > Wanderlist.')
+    -- A link, so Dismiss is the one button that stands out.
     f.open = Kit.Button(f, {
-        id = 'open', label = 'Open list', width = 96,
+        label = 'Open list', variant = 'link',
         onClick = function()
             ns.List:Open()
             f:Hide()

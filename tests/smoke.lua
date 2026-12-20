@@ -23,7 +23,10 @@ function methods:GetAlpha() return self.alpha or 1 end
 -- The client's icon art: the "uitools" set exists, older fallbacks don't.
 C_Texture = {
     GetAtlasInfo = function(name)
-        if name:find('^uitools%-icon%-') then return { width = 20, height = 20 } end
+        if name:find('^uitools%-icon%-') or name:find('^common%-button%-tertiary%-') or name:find('^ui%-dialogbox%-button%-')
+            or name == 'options_list_hover' then
+            return { width = 20, height = 20 }
+        end
     end,
 }
 -- The minimap: 140 wide, centered at (1000, 500); the cursor is at (1000, 600).
@@ -1049,21 +1052,80 @@ step('buttons come in variants, and the list keeps to its grid', function()
             button:Hide()
         end
     end
+    -- Minimal: flat fills and lines.
+    assert(app:Get('theme') == 'minimal')
+    local function point(button) button.scripts.OnEnter(button) end
+    local function leave(button) button.scripts.OnLeave(button) end
     local outline = Kit.Button(f, { label = 'Go', variant = 'outline' })
-    assert(outline.fill:GetAlpha() == 0, 'outline: no fill at rest')
+    local secondary = Kit.Button(f, { label = 'Go', variant = 'secondary' })
+    local ghost2 = Kit.Button(f, { label = 'Go', variant = 'ghost' })
     local destructive = Kit.Button(f, { label = 'Delete', variant = 'destructive' })
+    local link = Kit.Button(f, { label = 'Open', variant = 'link' })
+    assert(outline.theme == 'minimal' and outline.fill:GetAlpha() == 0 and outline.edges[1]:IsShown())
+    assert(secondary.fill:GetAlpha() > 0 and secondary.art == nil)
     assert(destructive.label.textColor[1] == Kit.DANGER[1] and (destructive.fill.tint or destructive.fill.textColor)[1] == Kit.DANGER[1], 'destructive is red')
     assert(destructive.fill:GetAlpha() > 0)
     destructive:SetEnabled(false)
     destructive.scripts.OnDisable(destructive)
     assert(destructive.content:GetAlpha() < 0.5, 'disabled fades')
-    local link = Kit.Button(f, { label = 'Open', variant = 'link' })
+    destructive:SetEnabled(true)
+    destructive.scripts.OnEnable(destructive)
     assert(link.fill == nil and not link.underline:IsShown())
-    link.scripts.OnEnter(link)
+    point(link)
     assert(link.underline:IsShown(), 'link underlines on hover')
-    link.scripts.OnLeave(link)
+    leave(link)
     assert(not link.underline:IsShown())
-    for _, b in ipairs({ outline, destructive, link }) do b:Hide() end
+
+    -- WoW Forever: the same buttons restyle with the game's own pieces.
+    assert(app:Set('theme', 'forever'))
+    settle()
+    local themes = ns.SomethingNeedDoing.Themes
+    assert(outline.theme == 'forever' and outline.backdrop and outline.backdrop.edgeFile:find('UI%-Tooltip%-Border'))
+    assert(not outline.edges[1]:IsShown(), 'no flat outline under the tooltip border')
+    assert(outline.border[1] == themes.forever.colors.border[1])
+    point(outline)
+    assert(outline.border[1] == themes.forever.colors.accent[1], 'the border lights up gold')
+    leave(outline)
+    assert(not secondary.fill:IsShown() and secondary.art:IsShown() and secondary.art.atlasName == 'common-button-tertiary-normal')
+    point(secondary)
+    assert(secondary.art.atlasName == 'common-button-tertiary-hover')
+    secondary.scripts.OnMouseDown(secondary)
+    assert(secondary.art.atlasName == 'common-button-tertiary-pressed')
+    assert(secondary.content.anchors.TOPLEFT[2] == 1 and secondary.content.anchors.TOPLEFT[3] == -1, 'pressed nudges the text')
+    secondary.scripts.OnMouseUp(secondary)
+    leave(secondary)
+    assert(secondary.content.anchors.TOPLEFT[2] == 0)
+    assert(destructive.art.atlasName == 'ui-dialogbox-button-up' and destructive.label.textColor[1] == Kit.GOLD[1]
+        and destructive.label.textColor[2] == Kit.GOLD[2], 'a red game button with gold text')
+    point(destructive)
+    assert(destructive.glow:IsShown() and destructive.label.textColor[2] == 1, 'hover: highlight and white text')
+    leave(destructive)
+    destructive:SetEnabled(false)
+    destructive.scripts.OnDisable(destructive)
+    assert(destructive.art.atlasName == 'ui-dialogbox-button-disabled')
+    assert(ghost2.glow and not ghost2.glow:IsShown())
+    point(ghost2)
+    assert(ghost2.glow:IsShown() and ghost2.glow.atlasName == 'options_list_hover', 'the settings row highlight')
+    leave(ghost2)
+    point(link)
+    assert(not link.underline:IsShown() and link.label.textColor[1] == themes.forever.colors.text[1], 'gold text lights up, no underline')
+    leave(link)
+
+    -- Art the client lacks: that variant stays flat in Forever too.
+    local getAtlas = C_Texture.GetAtlasInfo
+    C_Texture.GetAtlasInfo = function(name) if not name:find('tertiary') then return getAtlas(name) end end
+    local flat = Kit.Button(f, { label = 'Go', variant = 'secondary' })
+    assert(flat.theme == 'minimal' and flat.fill:IsShown())
+    C_Texture.GetAtlasInfo = getAtlas
+    flat:Hide()
+
+    -- And back to Minimal.
+    assert(app:Set('theme', 'minimal'))
+    settle()
+    assert(outline.theme == 'minimal' and outline.backdrop == nil and outline.edges[1]:IsShown())
+    assert(not secondary.art:IsShown() and secondary.fill:IsShown())
+    for _, b in ipairs({ outline, secondary, ghost2, destructive, link }) do b:Hide() end
+    assert(ns.Popup:Build().open.variant == 'link', 'Open list is a link, so Dismiss stands out')
 
     local handler
     for key, fn in pairs(SlashCmdList) do
