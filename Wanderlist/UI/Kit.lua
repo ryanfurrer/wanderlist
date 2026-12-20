@@ -81,6 +81,16 @@ local function firstAtlas(names)
     end
     return nil
 end
+Kit.FirstAtlas = firstAtlas
+
+-- Inline markup for the first atlas in `names` the client has, size x size
+-- and in its own colors, followed by a space; '' when it has none.
+function Kit.AtlasMarkup(names, size)
+    local name = firstAtlas(names)
+    if not name then return '' end
+    size = math.floor(size or 14)
+    return string.format('|A:%s:%d:%d|a ', name, size, size)
+end
 
 -- A size x size icon, or `fallback` text where the client lacks the art.
 -- icon:Set(names, fallback) switches it; icon.atlas is the atlas shown (nil

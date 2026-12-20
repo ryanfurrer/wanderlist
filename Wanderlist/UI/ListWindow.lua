@@ -179,14 +179,46 @@ function List:FitScroller(withBar)
     return (f:GetWidth() or WIDTH) - PAD * 2 - (withBar and BAR or 0)
 end
 
+-- Quest tasks open the quest log on click, so they light up on hover.
+local ROW_HOVER_ALPHA = 0.06
+
+local function hoverRow(row)
+    if not row.quest then return end
+    Kit.SetTint(row.band, ROW_HOVER_ALPHA)
+    local task = ns.tasks and ns.tasks:Get(row.taskID)
+    if GameTooltip and task then
+        GameTooltip:SetOwner(row, 'ANCHOR_TOP')
+        GameTooltip:SetText(Kit.Escape(task.text))
+        GameTooltip:AddLine('Click to show it in your quest log.', 1, 1, 1, true)
+        GameTooltip:Show()
+    end
+end
+
+local function leaveRow(row)
+    -- Onto the checkbox or the ... button: still on the row.
+    if row:IsMouseOver() then return end
+    Kit.SetTint(row.band, 0)
+    if row.quest and GameTooltip then GameTooltip:Hide() end
+end
+
 function List:Row(index)
     local row = self.rows[index]
     if row then return row end
     row = CreateFrame('Button', nil, self.scroller.content)
-    row:RegisterForClicks('RightButtonUp')
+    row:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
     row:SetScript('OnClick', function(button, mouse)
-        if mouse == 'RightButton' then self:OpenMenu(button, button.taskID) end
+        if mouse == 'RightButton' then
+            self:OpenMenu(button, button.taskID)
+        elseif button.quest then
+            ns.Quests.Show(button.quest)
+        end
     end)
+
+    row.band = row:CreateTexture(nil, 'BACKGROUND')
+    Kit.Tint(row.band, 'text', 0)
+    row.band:SetAllPoints(row)
+    row:SetScript('OnEnter', hoverRow)
+    row:SetScript('OnLeave', leaveRow)
 
     row.check = Kit.Checkbox(row, 'done', function(box)
         ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
@@ -207,6 +239,11 @@ function List:Row(index)
     row.meta = Kit.Text(row, 'muted', 'muted')
     row.meta:SetPoint('TOPLEFT', row.text, 'BOTTOMLEFT', 0, -3)
     row.meta:SetWordWrap(true)
+
+    -- Leaving the checkbox or the ... button may also leave the row.
+    local function leaveChild() leaveRow(row) end
+    row.check:HookScript('OnLeave', leaveChild)
+    row.more:HookScript('OnLeave', leaveChild)
 
     self.rows[index] = row
     return row
@@ -376,13 +413,22 @@ end
 -- Places one task row at y and returns its height.
 function List:LayoutRow(row, task, y, width, textWidth, here)
     row.taskID = task.id
+    if row.quest ~= task.quest then
+        row.quest = task.quest
+        if not row.quest then Kit.SetTint(row.band, 0) end
+    end
     row:SetWidth(width)
     row:ClearAllPoints()
     row:SetPoint('TOPLEFT', 0, -y)
 
     row.check:SetChecked(task.done)
     row.text:SetWidth(textWidth)
-    row.text:SetText(Kit.Escape(task.text))
+    local mark = ''
+    if task.quest then
+        local _, size = row.text:GetFont()
+        mark = Kit.AtlasMarkup(Kit.ICONS.quests, (tonumber(size) or 12) + 2)
+    end
+    row.text:SetText(mark .. Kit.Escape(task.text))
 
     local meta = {}
     meta[#meta + 1] = placeDetail(task.place)
@@ -605,6 +651,9 @@ function List:OpenMenu(owner, id)
     if not task then return end
     Kit.Menu(owner, function(root)
         root:CreateTitle(Kit.Escape(shorten(task.text, 40)))
+        if task.quest then
+            root:CreateButton('Show in quest log', function() ns.Quests.Show(task.quest) end)
+        end
         root:CreateButton(task.place and 'Change location...' or 'Set location...', function()
             ns.PlacePicker:Open(owner, {
                 onChoose = function(place) ns.Command('SetPlace', id, place) end,

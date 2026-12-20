@@ -1,0 +1,55 @@
+# Draws Wanderlist/Media/MapPin.tga, the map marker: the green disc with a
+# gold rim like the game's quest markers, and the mark (docs/logo-mark.png) in
+# the middle. 64x64, drawn at 8x and scaled down. Needs Pillow.
+# Run from the repository root: python tools/make-map-pin.py
+import os
+from PIL import Image, ImageDraw, ImageFilter
+repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+out = os.path.join(repo, 'Wanderlist', 'Media')
+K, N = 8, 64
+W = N * K
+mark = Image.open(os.path.join(repo, 'docs', 'logo-mark.png')).convert('RGBA')
+c = W / 2
+def circle(draw, r, fill):
+    draw.ellipse((c - r, c - r, c + r, c + r), fill=fill)
+img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+# Soft shadow under the disc, a little low.
+shadow = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+d = ImageDraw.Draw(shadow)
+d.ellipse((c - 29 * K, c - 28 * K, c + 29 * K, c + 30 * K), fill=(0, 0, 0, 150))
+shadow = shadow.filter(ImageFilter.GaussianBlur(2 * K))
+img.alpha_composite(shadow)
+# Rim: dark edge, gold band (lighter on top), thin bright inner line.
+rim = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+d = ImageDraw.Draw(rim)
+circle(d, 28.5 * K, (60, 38, 10, 255))
+gold = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+gd = ImageDraw.Draw(gold)
+for y in range(W):
+    t = y / W
+    r = int(236 * (1 - t) + 150 * t); g = int(190 * (1 - t) + 105 * t); b = int(80 * (1 - t) + 30 * t)
+    gd.line((0, y, W, y), fill=(r, g, b, 255))
+mask = Image.new('L', (W, W), 0)
+circle(ImageDraw.Draw(mask), 27.5 * K, 255)
+rim.paste(gold, (0, 0), mask)
+d = ImageDraw.Draw(rim)
+circle(d, 25 * K, (70, 48, 14, 255))
+img.alpha_composite(rim)
+# Disc: the brand green, a touch lighter up top.
+disc = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+dd = ImageDraw.Draw(disc)
+for y in range(W):
+    t = y / W
+    r = int(30 * (1 - t) + 14 * t); g = int(82 * (1 - t) + 50 * t); b = int(76 * (1 - t) + 46 * t)
+    dd.line((0, y, W, y), fill=(r, g, b, 255))
+mask = Image.new('L', (W, W), 0)
+circle(ImageDraw.Draw(mask), 24.25 * K, 255)
+img.paste(disc, (0, 0), mask)
+# The mark.
+mw = int(30 * K)
+mh = round(mw * mark.size[1] / mark.size[0])
+m = mark.resize((mw, mh), Image.LANCZOS)
+img.alpha_composite(m, (int(c - mw / 2 - 0.5 * K), int(c - mh / 2 + 0.5 * K)))
+small = img.resize((N, N), Image.LANCZOS)
+small.save(os.path.join(out, 'MapPin.tga'))
+print('ok')

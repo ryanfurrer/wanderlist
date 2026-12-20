@@ -1,5 +1,5 @@
 -- Wanderlist on the world map and the minimap:
---   * The logo marks places with open tasks. On a continent there's one per
+--   * A marker (Media/MapPin) shows places with open tasks. On a continent there's one per
 --     zone; on a zone's map, one per subzone you've explored and one per spot
 --     (Core/Pins.lua decides which). Point at one for its tasks; click it to
 --     open the list. The minimap shows the zone you're in the same way.
@@ -15,8 +15,11 @@ local app, Kit, Pins, Locator = ns.app, ns.Kit, ns.Pins, ns.Locator
 local MapPins = {}
 ns.MapPins = MapPins
 
-local ICON = 'Interface\\AddOns\\Wanderlist\\Media\\Minimap'
-local WORLD_SIZE, MINIMAP_SIZE = 20, 14
+-- The marker: our disc with a gold rim like the game's quest markers. On
+-- hover it brightens and gets the quest markers' glow; pressed, it dips.
+local PIN = 'Interface\\AddOns\\Wanderlist\\Media\\MapPin'
+local GLOW = 'UI-QuestPoi-OuterGlow'
+local WORLD_SIZE, MINIMAP_SIZE = 28, 18
 local CLICK_PRIORITY = 100 -- the game's map pin (Ctrl-click) is 90
 local MAX_TOOLTIP = 8
 
@@ -52,17 +55,52 @@ local function showTooltip(pin)
     GameTooltip:Show()
 end
 
+local function setPressed(pin, down)
+    local icon = pin.icon
+    icon:ClearAllPoints()
+    if down then
+        icon:SetPoint('TOPLEFT', pin, 'TOPLEFT', 1, -1)
+        icon:SetPoint('BOTTOMRIGHT', pin, 'BOTTOMRIGHT', 1, -1)
+        icon:SetVertexColor(0.8, 0.8, 0.8)
+    else
+        icon:SetAllPoints()
+        icon:SetVertexColor(1, 1, 1)
+    end
+    pin.pressed = down
+end
+
 local function newPin(parent, size)
     local pin = CreateFrame('Button', nil, parent)
     pin:SetSize(size, size)
     pin:EnableMouse(true)
     pin:RegisterForClicks('LeftButtonUp')
-    pin:SetHighlightTexture(ICON, 'ADD')
     pin.icon = pin:CreateTexture(nil, 'ARTWORK')
-    pin.icon:SetAllPoints()
-    pin.icon:SetTexture(ICON)
-    pin:SetScript('OnEnter', showTooltip)
-    pin:SetScript('OnLeave', function() if GameTooltip then GameTooltip:Hide() end end)
+    pin.icon:SetTexture(PIN)
+    setPressed(pin, false)
+    pin:SetHighlightTexture(PIN, 'ADD')
+    local highlight = pin.GetHighlightTexture and pin:GetHighlightTexture()
+    if highlight then highlight:SetAlpha(0.3) end
+    if Kit.FirstAtlas({ GLOW }) then
+        local glow = pin:CreateTexture(nil, 'BACKGROUND')
+        if pcall(glow.SetAtlas, glow, GLOW) then
+            glow:SetBlendMode('ADD')
+            glow:SetSize(size * 2, size * 2)
+            glow:SetPoint('CENTER')
+            glow:Hide()
+            pin.glow = glow
+        end
+    end
+    pin:SetScript('OnEnter', function(self)
+        if self.glow then self.glow:Show() end
+        showTooltip(self)
+    end)
+    pin:SetScript('OnLeave', function(self)
+        if self.glow then self.glow:Hide() end
+        setPressed(self, false)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    pin:SetScript('OnMouseDown', function(self) setPressed(self, true) end)
+    pin:SetScript('OnMouseUp', function(self) setPressed(self, false) end)
     pin:SetScript('OnClick', function() ns.List:Open() end)
     pin:Hide()
     return pin

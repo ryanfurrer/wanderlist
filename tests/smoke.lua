@@ -33,6 +33,7 @@ function methods:SetSize(width, height)
     if changed and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self, width, height) end
 end
 function methods:SetDesaturated(value) self.desaturated = value end
+function methods:SetBlendMode(value) self.blendMode = value end
 function methods:GetAlpha() return self.alpha or 1 end
 -- Like the client: a texture's alpha is its vertex color's alpha. Textures
 -- have no SetTextColor there, so coloring one goes through SetVertexColor.
@@ -46,7 +47,7 @@ end
 C_Texture = {
     GetAtlasInfo = function(name)
         if name:find('^uitools%-icon%-') or name:find('^common%-button%-tertiary%-') or name:find('^ui%-dialogbox%-button%-')
-            or name == 'options_list_hover' then
+            or name == 'options_list_hover' or name == 'UI-QuestPoi-OuterGlow' or name == 'questnormal' then
             return { width = 20, height = 20 }
         end
     end,
@@ -279,6 +280,11 @@ QuestMapFrame.DetailsFrame.BackFrame = CreateFrame('Frame', nil, QuestMapFrame.D
 function QuestMapFrame_ShowQuestDetails(questID)
     QuestMapFrame.DetailsFrame.questID = questID
     QuestMapFrame.DetailsFrame:Show()
+end
+local questLogOpened
+function QuestMapFrame_OpenToQuestDetails(questID)
+    questLogOpened = questID
+    QuestMapFrame_ShowQuestDetails(questID)
 end
 
 ---------------------------------------------------------------- load addon
@@ -1483,7 +1489,7 @@ local function shownPins(set)
     return result
 end
 
-step('the world map shows the logo where tasks are', function()
+step('the world map marks where tasks are', function()
     moveTo(1437, '', 0.5, 0.5) -- the Wetlands, out of the way
     zone()
     local goldshire = { kind = 'subzone', mapID = 1429, zone = 'Elwynn Forest', subzone = 'Goldshire', label = 'Goldshire, Elwynn Forest' }
@@ -1499,7 +1505,17 @@ step('the world map shows the logo where tasks are', function()
     assert(sub and sub.data.x >= 0.38 and sub.data.x <= 0.46 and sub.data.y >= 0.60 and sub.data.y <= 0.70,
         'Goldshire marked inside Goldshire')
     assert(spot, 'the spot is marked')
-    assert(sub.icon.texture:find('Media\\Minimap', 1, true), 'the logo')
+    assert(sub.icon.texture:find('Media\\MapPin', 1, true), 'the marker')
+    -- Hover: the quest markers' glow. Pressed: it dips, and comes back.
+    assert(sub.glow and sub.glow.atlas == 'UI-QuestPoi-OuterGlow' and not sub.glow:IsShown())
+    sub.scripts.OnEnter(sub)
+    assert(sub.glow:IsShown())
+    sub.scripts.OnMouseDown(sub, 'LeftButton')
+    assert(sub.pressed and sub.icon.tint[1] < 1)
+    sub.scripts.OnMouseUp(sub, 'LeftButton')
+    assert(not sub.pressed and sub.icon.tint[1] == 1)
+    sub.scripts.OnLeave(sub)
+    assert(not sub.glow:IsShown())
     -- The canvas is zoomed 2x: the pin is scaled back to its size, and placed
     -- in its own units.
     assert(spot.scale == 0.5 and spot.points[1] == 'CENTER' and spot.points[2] == WorldMapFrame.canvas)
@@ -1649,6 +1665,40 @@ step('quests: pick them from the log, and they follow the quest', function()
     local button = _G.WanderlistQuestDetailsButton
     QuestMapFrame_ShowQuestDetails(62)
     assert(button:GetText() == 'On Wanderlist' and not button:IsEnabled())
+
+    -- On the list, a quest's task has the quest icon; clicking it opens the
+    -- quest log at that quest.
+    ns.List:Open()
+    settle()
+    local function rowFor(id)
+        for _, row in ipairs(ns.List.rows) do
+            if row:IsShown() and row.taskID == id then return row end
+        end
+    end
+    local row = rowFor(mine.id)
+    assert(row and row.quest == 62 and row.text:GetText():find('|A:questnormal:', 1, true), 'quest icon')
+    row.scripts.OnEnter(row)
+    assert(row.band.alpha > 0, 'lit on hover')
+    row.scripts.OnLeave(row)
+    assert(row.band.alpha == 0)
+    QuestMapFrame.DetailsFrame.questID = nil
+    row.scripts.OnClick(row, 'LeftButton')
+    assert(questLogOpened == 62 and QuestMapFrame.DetailsFrame.questID == 62, 'opened at the quest')
+    local added, plain = ns.AddTask('Not a quest', false)
+    assert(added and plain and plain.id, tostring(plain))
+    settle()
+    local plainRow = rowFor(plain.id)
+    plainRow.scripts.OnEnter(plainRow)
+    assert(plainRow.band.alpha == 0 and not plainRow.text:GetText():find('|A:', 1, true), 'plain tasks stay plain')
+    -- In combat it waits; a quest no longer in the log says so.
+    questLogOpened = nil
+    combat = true
+    local said = #chat
+    assert(not ns.Quests.Show(62) and questLogOpened == nil and chat[#chat]:find('after combat', 1, true))
+    combat = false
+    assert(not ns.Quests.Show(9999) and chat[#chat]:find("isn't in your quest log", 1, true) and #chat == said + 2)
+    ns.Command('Remove', plain.id)
+    ns.List.frame:Hide()
 
     -- Objectives done: the task moves to the turn-in, if the map shows it.
     questComplete[62], questPOIs[62] = true, { mapID = 1429, x = 0.41, y = 0.66 }

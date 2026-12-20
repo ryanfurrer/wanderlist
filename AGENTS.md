@@ -45,7 +45,10 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   (`Kit.ResizeGrip`, the chat windows' size grabber) are the only other game
   artwork, so they read as the game's own in both skins. So is the **Add to
   Wanderlist** button on the game's quest log page (`Quests.lua`): it sits in
-  the game's window, among the game's buttons. Map icons are our logo.
+  the game's window, among the game's buttons. Map markers are ours
+  (`Media/MapPin.tga`, drawn by `tools/make-map-pin.py`) with the quest
+  markers' hover glow, and quest tasks on the list show the quest log's **!**
+  in full color, so they read like the game's map and quest art.
 - Lay out on the grid in `ListWindow.lua` (controls at the content edge,
   checkboxes and arrows 8 in, text 34 in); keep the popup on the same one.
 - Keyboard focus only exists on edit boxes. To put a button or checkbox in the

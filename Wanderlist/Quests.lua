@@ -7,6 +7,7 @@
 --   * When a quest's objectives are done, its task moves to where you turn it
 --     in, if the game marks that on the map (else it stays in its zone).
 --   * Turning the quest in ticks its task; abandoning it deletes the task.
+--   * Clicking a quest's task on the list opens it in the quest log (Show).
 local _, ns = ...
 local app = ns.app
 local V = ns.SomethingNeedDoing.Values
@@ -75,6 +76,39 @@ function Quests.Entry(questID)
     for _, entry in ipairs(Quests.Log()) do
         if entry.questID == questID then return entry end
     end
+end
+
+-- Whether the quest is in your log now.
+function Quests.InLog(questID)
+    local api = log()
+    local index = api and call(api.GetLogIndexForQuestID, questID)
+    if V.Number(index) then return index > 0 end
+    return Quests.Entry(questID) ~= nil
+end
+
+-- Opens the quest log at a quest's details. Returns true if it did.
+function Quests.Show(questID)
+    if not V.Number(questID) then return false end
+    if not (Quests.Available() and Quests.InLog(questID)) then
+        ns.Notify("That quest isn't in your quest log any more.")
+        return false
+    end
+    -- Opening game panels from an addon in combat can block your actions.
+    if InCombatLockdown and InCombatLockdown() then
+        ns.Notify('You can open the quest log from here after combat.')
+        return false
+    end
+    local ok = false
+    if type(QuestMapFrame_OpenToQuestDetails) == 'function' then
+        ok = pcall(QuestMapFrame_OpenToQuestDetails, questID)
+    elseif type(OpenQuestLog) == 'function' and type(QuestMapFrame_ShowQuestDetails) == 'function' then
+        ok = pcall(function()
+            OpenQuestLog()
+            QuestMapFrame_ShowQuestDetails(questID)
+        end)
+    end
+    if not ok then ns.Notify("Wanderlist couldn't open the quest log.") end
+    return ok
 end
 
 -- Where the quest is turned in, if the game marks it on the map: a spot.
