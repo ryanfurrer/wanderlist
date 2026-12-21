@@ -236,7 +236,10 @@ switching skins, font or text size repaints both windows live. To add a skin,
 add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
 setting's values; every skin but Forever and Trail draws like Minimal, in
 its own colors (`Kit.Look()`), and can change a button variant's look, or the
-look of buttons made with `primary = true` (Add), in Kit's `SKIN_STYLES`. Windows go through `Kit.Dialog` (not
+look of buttons made with `primary = true` (Add), in Kit's `SKIN_STYLES`.
+Disabled buttons stay readable (Kit's `DISABLED_STYLES`): quieter text at
+nearly full strength while the box, border or fill fades, not the whole
+button faded out. Windows go through `Kit.Dialog` (not
 `ui:Style(frame, 'dialog')`) so Trail can take their panel away. Note that only SND's untouched Forever preset gets the game
 artwork; recoloring or relabeling it makes it a flat theme. Its label (SND's
 "WoW Forever") is changed only in the Skin list (`Options.lua`).

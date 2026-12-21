@@ -316,15 +316,29 @@ local function filled(text)
         disabled = { fill = 0.16, color = 'accent', content = 1 },
     }
 end
--- Primary buttons (Add) are disabled until there's something to add, which
--- is most of the time, so they stay readable then: full-strength text in a
--- quieter color, not the whole button faded; in Minimal's look the box
--- around it fades instead. Per look; the filled ones (SKIN_STYLES) bring
--- their own.
-local PRIMARY_DISABLED = {
-    forever = { color = { 0.75, 0.75, 0.75, 1 }, content = 1 },
-    minimal = { color = 'muted', content = 0.85, alpha = 1, frame = 0.45 },
-    trail = { color = 'muted', content = 0.8 },
+-- Disabled buttons stay readable (Add and Clear completed are disabled
+-- much of the time): the text in a quieter color at (nearly) full strength,
+-- while the box, border or fill around it fades. Per look and variant; a
+-- style with its own `disabled` (the filled Add) keeps that.
+local GREY_TEXT = { 0.75, 0.75, 0.75, 1 }      -- on the game's grey disabled button
+local quiet = { color = 'muted', content = 0.85, alpha = 1, frame = 0.45 }
+local DISABLED_STYLES = {
+    forever = {
+        default = { color = GREY_TEXT, content = 1, alpha = 1, frame = 0.45 },
+        destructive = { color = GREY_TEXT, content = 1, alpha = 1, frame = 0.45 },
+        secondary = quiet, outline = quiet, ghost = quiet, link = quiet,
+    },
+    minimal = {
+        default = quiet, outline = quiet, ghost = quiet, link = quiet,
+        secondary = { color = 'muted', content = 0.95, fill = 0.04 },
+        destructive = { color = DANGER_TEXT, content = 0.85, fill = 0.04 },
+    },
+    trail = {
+        default = { color = 'muted', content = 0.8 }, outline = { color = 'muted', content = 0.8 },
+        secondary = { color = 'muted', content = 0.8 }, link = { color = 'muted', content = 0.8 },
+        ghost = { color = 'muted', content = 0.8 },
+        destructive = { color = Kit.DANGER, content = 0.85 },
+    },
 }
 local SKIN_STYLES = {
     wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
@@ -436,6 +450,12 @@ local function paint(button)
         end
     end
     if button.underline then button.underline:SetShown(style.underline == true and lit) end
+    if button.edges and style.border then
+        local edge, frame = themeColor(style.border), off and off.frame or 1
+        for _, texture in ipairs(button.edges) do
+            texture:SetVertexColor(edge[1], edge[2], edge[3], (edge[4] or 1) * frame)
+        end
+    end
 
     local color = (off and off.color) or (lit and style.hoverColor) or style.color
     Kit.Paint(button.label, color)
@@ -492,8 +512,9 @@ local function skin(button)
     elseif own and own[button.variant] then
         style = own[button.variant]
     end
-    if button.primary and not style.disabled and PRIMARY_DISABLED[theme] then
-        style = setmetatable({ disabled = PRIMARY_DISABLED[theme] }, { __index = style })
+    local quieter = DISABLED_STYLES[theme] and DISABLED_STYLES[theme][button.variant]
+    if quieter and not style.disabled then
+        style = setmetatable({ disabled = quieter }, { __index = style })
     end
     button.theme, button.style = theme, style
 
