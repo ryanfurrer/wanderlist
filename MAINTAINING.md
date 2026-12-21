@@ -56,17 +56,21 @@ it; replace it with a tagged release:
 Releases are built by GitHub Actions from a version tag; there's no version
 number to edit (the TOC says `@project-version@` and the packager fills it in).
 
-1. Make sure `main` is pushed and the **Tests** workflow is green.
-2. Tag and push:
+1. Write this release's notes in `CHANGELOG.md` (replace the last release's):
+   a first line `# Wanderlist v0.2.0` (the tag), then short **New**, **Improved**
+   and **Fixed** lists for players. They're published as they are on GitHub and
+   CurseForge; the release fails if the first line doesn't name the tag.
+2. Make sure `main` is pushed and the **Tests** workflow is green.
+3. Tag and push:
    ```sh
    git tag -a v0.2.0 -m "v0.2.0"
    git push origin v0.2.0
    ```
-3. The **Release** workflow ([.github/workflows/release.yml](.github/workflows/release.yml))
+4. The **Release** workflow ([.github/workflows/release.yml](.github/workflows/release.yml))
    runs the tests, builds `Wanderlist-v0.2.0.zip` with
    [BigWigsMods/packager](https://github.com/BigWigsMods/packager) (game version
-   from `## Interface: 16001`, i.e. WoW Forever 1.60.1), writes a changelog from
-   the commits since the last tag, and uploads it to GitHub Releases and, once
+   from `## Interface: 16001`, i.e. WoW Forever 1.60.1) and uploads it with
+   `CHANGELOG.md` as its notes to GitHub Releases and, once
    set up, CurseForge (and Wago).
 
 Tags containing `alpha` or `beta` (e.g. `v0.2.0-beta1`) upload as alpha/beta

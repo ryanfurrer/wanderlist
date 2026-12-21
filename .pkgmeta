@@ -6,6 +6,12 @@ package-as: Wanderlist
 move-folders:
   Wanderlist/Wanderlist: Wanderlist
 
+# Release notes (GitHub and CurseForge) come from CHANGELOG.md, written by
+# hand for each release, not from commit messages.
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
 ignore:
   - AGENTS.md
   - MAINTAINING.md

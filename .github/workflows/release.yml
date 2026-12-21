@@ -1,6 +1,7 @@
 # Publishes a release when you push a version tag:
 #   git tag v0.1.0 && git push origin v0.1.0
-# Runs the tests, builds Wanderlist-v0.1.0.zip with BigWigsMods/packager (which
+# Checks that CHANGELOG.md is this release's notes (they're published as is),
+# runs the tests, builds Wanderlist-v0.1.0.zip with BigWigsMods/packager (which
 # writes the tag into the TOC's @project-version@ and reads the game version
 # from "## Interface: 16001", i.e. WoW Forever), then uploads it to:
 #   - GitHub Releases (always)
@@ -26,7 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0 # the packager builds the changelog from commits since the last tag
+          fetch-depth: 0 # the packager reads the tags for the version
+      - name: Changelog is for this release
+        run: |
+          head -n 1 CHANGELOG.md | grep -qF "${GITHUB_REF_NAME}" || {
+            echo "CHANGELOG.md's first line must name ${GITHUB_REF_NAME}: write this release's notes first."
+            exit 1
+          }
       - name: Install Lua 5.1
         run: sudo apt-get update && sudo apt-get install -y lua5.1
       - name: Tests
