@@ -1037,3 +1037,10 @@ function List:Toggle()
     local f = self:Build()
     f:SetShown(not f:IsShown())
 end
+
+-- Open at login (a setting, on by default). A frame later, so the tasks and
+-- where you are are ready first.
+app:OnReady(function()
+    if not app:Get('openAtLogin') then return end
+    Kit.Check(app:Scope('list-login'):After(0, 'open', function() List:Open() end))
+end)

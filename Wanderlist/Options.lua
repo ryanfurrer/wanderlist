@@ -28,6 +28,10 @@ ns.options = app:Options({
                             hint = 'Drag the corner of the list to resize it; this puts it back to its default size.',
                         },
                         {
+                            type = 'checkbox', key = 'openAtLogin', label = 'Open the list at login',
+                            hint = 'The task list opens when you log in or reload the UI.',
+                        },
+                        {
                             type = 'checkbox', key = 'listEscapeCloses', label = 'Escape closes the list',
                             hint = 'Off, the list stays open when you press Escape. Close it with its X, '
                                 .. 'the minimap button or your key binding.',

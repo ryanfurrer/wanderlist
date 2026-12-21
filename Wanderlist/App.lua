@@ -37,6 +37,8 @@ app:Settings({
         -- Off: Escape leaves the list open (close it with its X, the minimap
         -- button or a key binding).
         listEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the list' },
+        -- The list opens when you log in (or reload).
+        openAtLogin = { type = 'boolean', default = true, label = 'Open the list at login' },
 
         minimapButton = { type = 'boolean', default = true, label = 'Show minimap button' },
         -- Position around the minimap, in degrees (0 = right, 90 = top).

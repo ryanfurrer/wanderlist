@@ -380,6 +380,10 @@ step('enter the world', function()
     W.event('PLAYER_ENTERING_WORLD', true, false)
     settle()
     assert(ns.hereState:Read().label == 'Trade District, Stormwind City')
+    -- "Open the list at login" is on by default: the list is up.
+    assert(app:Get('openAtLogin') == true, 'on by default')
+    assert(ns.List.frame and ns.List.frame:IsShown(), 'the list opened at login')
+    ns.List.frame:Hide()
 end)
 
 step('add here pins to the subzone without announcing', function()

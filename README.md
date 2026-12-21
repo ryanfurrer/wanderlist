@@ -49,7 +49,9 @@ and the popup.
 The popup has a box at the bottom: type a task and press Enter to add it for
 where you are (pinned at your Settings' pin precision, the zone by default).
 
-Escape doesn't close the list unless you turn on **Escape closes the list**
+The list opens when you log in (or reload); turn off **Open the list at
+login** (Settings > General) to keep it closed until you open it. Escape
+doesn't close the list unless you turn on **Escape closes the list**
 (Settings > General), so it stays put while you do other things.
 
 ### On the map
