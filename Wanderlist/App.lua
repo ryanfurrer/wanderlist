@@ -103,7 +103,7 @@ local wayfarer = {
 local trail = {
     label = 'Trail', border = 'thin',
     colors = {
-        surface = { 0, 0, 0, 0.6 }, border = { 1, 1, 1, 0.45 },
+        surface = { 0, 0, 0, 0.6 }, border = { 1, 1, 1, 0.35 },
         accent = { 1, 0.82, 0, 1 }, text = { 0.96, 0.95, 0.91, 1 }, muted = { 0.82, 0.79, 0.71, 1 },
     },
 }

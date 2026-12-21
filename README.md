@@ -267,6 +267,7 @@ Wanderlist/
   Launcher.lua         Minimap button and addon-menu entry
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
                        MapPin.tga: map marker; Circle/Pill.tga: switch parts;
+                       Shade.tga: Trail's shade behind a window;
                        both from tools/make-map-pin.py)
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
@@ -279,7 +280,7 @@ docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = th
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tools/test.py          Runs the tests without a Lua install (via lupa)
-tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle and Pill.tga (needs Pillow)
+tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill and Shade.tga (needs Pillow)
 tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
 tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)
 tools/link-addon.ps1   Links the addon into the game for development

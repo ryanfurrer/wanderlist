@@ -34,8 +34,10 @@ end
 -- full alpha on skin changes, so Kit puts the alpha back afterwards. Change it
 -- with Kit.SetTint, not SetAlpha, or a skin change undoes it.
 local tinted = setmetatable({}, { __mode = 'k' })
+local fades = setmetatable({}, { __mode = 'k' })
 function Kit.SetTint(texture, alpha)
     tinted[texture] = alpha
+    if fades[texture] and Kit.PaintFade(texture) then return end
     texture:SetAlpha(alpha)
 end
 function Kit.Tint(texture, role, alpha)
@@ -54,16 +56,22 @@ function Kit.Look()
 end
 
 -- A band that fades out to the right in Trail (like the quest tracker's
--- headers), and is flat in the other skins. Use after Kit.Tint.
-local fades = setmetatable({}, { __mode = 'k' })
+-- headers), and is flat in the other skins. Use after Kit.Tint; its tint
+-- (Kit.SetTint) is the left end's alpha, times boost. A gradient sets the
+-- texture's color and alpha at its corners, so the tint goes into it.
+-- Returns whether it drew the fade.
 function Kit.PaintFade(texture)
-    if Kit.Look() ~= 'trail' or not texture.SetGradient or not CreateColor then return end
-    local color = ns.THEMES.trail.colors[fades[texture]] or Kit.WHITE
+    local fade = fades[texture]
+    if Kit.Look() ~= 'trail' or not texture.SetGradient or not CreateColor then return false end
+    local color = ns.THEMES.trail.colors[fade.role] or Kit.WHITE
     local r, g, b = color[1], color[2], color[3]
-    texture:SetGradient('HORIZONTAL', CreateColor(r, g, b, 1), CreateColor(r, g, b, 0))
+    local alpha = math.min(1, (tinted[texture] or 1) * fade.boost)
+    texture:SetAlpha(1)
+    texture:SetGradient('HORIZONTAL', CreateColor(r, g, b, alpha), CreateColor(r, g, b, 0))
+    return true
 end
-function Kit.Fade(texture, role)
-    fades[texture] = role
+function Kit.Fade(texture, role, boost)
+    fades[texture] = { role = role, boost = boost or 1 }
     Kit.PaintFade(texture)
 end
 
@@ -525,10 +533,8 @@ buttonScope:Watch(app:SelectAppearance(function(value) return value end), functi
     for switch in pairs(switches) do Kit.PaintSwitchColors(switch) end
     for frame in pairs(Kit.dialogs) do Kit.PaintDialog(frame) end
     for input in pairs(Kit.inputs) do Kit.PaintInput(input) end
-    for texture, role in pairs(fades) do
-        -- SND has just repainted it flat in the new skin.
-        Kit.PaintFade(texture)
-    end
+    -- SND has just repainted these flat in the new skin.
+    for texture in pairs(fades) do Kit.PaintFade(texture) end
     for frame in pairs(Kit.solids) do Kit.PlaceSolid(frame) end
     for button in pairs(buttons) do
         skin(button)
@@ -886,39 +892,27 @@ local windowScope = app:Scope('kit-windows')
 --   With width/height the window gets a resize grip in its bottom-right
 --   corner (double-click it, or call Kit.ResetSize, for the default size).
 -- A window's look: SND's dialog style, and in Trail no panel or border but a
--- shade behind the text that fades out to the right (dark enough to read
--- over bright ground, gone by the right edge).
+-- soft shade behind the text (Media/Shade): darkest on the left, gone by the
+-- right edge, feathered at the top, bottom and left, which reach a little
+-- past the window so the text sits on the dark part.
 Kit.dialogs = setmetatable({}, { __mode = 'k' })
-local SHADE = { 0.55, 0.38 } -- alpha at the left, and at SHADE_SPLIT across
-local SHADE_SPLIT = 0.7
+local SHADE = 'Interface\\AddOns\\Wanderlist\\Media\\Shade'
+local SHADE_ALPHA, SHADE_SPILL = 0.75, 14
 function Kit.PaintDialog(frame)
     local trail = Kit.Look() == 'trail'
-    for _, part in ipairs(frame.shade) do part:SetShown(trail) end
+    frame.shade:SetShown(trail)
     if not trail then return end
     frame:SetBackdropColor(0, 0, 0, 0)
     frame:SetBackdropBorderColor(0, 0, 0, 0)
-    local width = frame:GetWidth() or 0
-    frame.shade[1]:SetWidth(math.max(1, width * SHADE_SPLIT))
 end
 function Kit.Dialog(frame)
     Kit.Check(app.ui:Style(frame, 'dialog'))
-    local left = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
-    left:SetColorTexture(1, 1, 1, 1)
-    left:SetPoint('TOPLEFT')
-    left:SetPoint('BOTTOMLEFT')
-    local right = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
-    right:SetColorTexture(1, 1, 1, 1)
-    right:SetPoint('TOPLEFT', left, 'TOPRIGHT')
-    right:SetPoint('BOTTOMRIGHT')
-    if left.SetGradient and CreateColor then
-        left:SetGradient('HORIZONTAL', CreateColor(0, 0, 0, SHADE[1]), CreateColor(0, 0, 0, SHADE[2]))
-        right:SetGradient('HORIZONTAL', CreateColor(0, 0, 0, SHADE[2]), CreateColor(0, 0, 0, 0))
-    else
-        left:SetVertexColor(0, 0, 0, SHADE[2])
-        right:SetVertexColor(0, 0, 0, SHADE[2] / 2)
-    end
-    frame.shade = { left, right }
-    frame:HookScript('OnSizeChanged', Kit.PaintDialog)
+    local shade = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
+    shade:SetTexture(SHADE)
+    shade:SetVertexColor(0, 0, 0, SHADE_ALPHA)
+    shade:SetPoint('TOPLEFT', -SHADE_SPILL, SHADE_SPILL)
+    shade:SetPoint('BOTTOMRIGHT', 0, -SHADE_SPILL)
+    frame.shade = shade
     Kit.dialogs[frame] = true
     Kit.PaintDialog(frame)
 end

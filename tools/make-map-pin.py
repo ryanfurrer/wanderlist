@@ -2,7 +2,8 @@
 # gold rim like the game's quest markers, and the mark (docs/logo-mark.png) in
 # the middle. 64x64, drawn at 8x and scaled down. Also Media/Circle.tga and
 # Media/Pill.tga, a white disc and pill the Keep location switch (Kit.Switch)
-# is drawn from. Needs Pillow.
+# is drawn from, and Media/Shade.tga, the Trail skin's soft shade behind a
+# window (Kit.Dialog). Needs Pillow.
 # Run from the repository root: python tools/make-map-pin.py
 import os
 from PIL import Image, ImageDraw, ImageFilter
@@ -75,4 +76,22 @@ pd.rectangle((K + r, top, PW * K - K - 1 - r, bottom), fill=255)
 track = Image.new('RGBA', (PW, PH), (255, 255, 255, 0))
 track.putalpha(pill.resize((PW, PH), Image.LANCZOS))
 track.save(os.path.join(out, 'Pill.tga'))
+
+# Trail's shade: black, darkest on the left, easing to nothing at the right,
+# with soft top, bottom and left edges so it reads as a shadow, not a box.
+SW, SH = 128, 128
+def smooth(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+shade = Image.new('RGBA', (SW, SH), (0, 0, 0, 0))
+px = shade.load()
+for x in range(SW):
+    u = (x + 0.5) / SW
+    across = 1 - 0.3 * smooth(u / 0.65) if u < 0.65 else 0.7 * (1 - smooth((u - 0.65) / 0.35))
+    across *= smooth(u / 0.08)
+    for y in range(SH):
+        v = (y + 0.5) / SH
+        down = smooth(v / 0.06) * smooth((1 - v) / 0.06)
+        px[x, y] = (0, 0, 0, int(round(255 * across * down)))
+shade.save(os.path.join(out, 'Shade.tga'))
 print('ok')

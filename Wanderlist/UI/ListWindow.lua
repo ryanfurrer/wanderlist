@@ -186,6 +186,7 @@ function List:Build()
     f.toolbar.line:SetPoint('BOTTOMLEFT')
     f.toolbar.line:SetPoint('BOTTOMRIGHT')
     Kit.Tint(f.toolbar.line, 'border', 0.6)
+    Kit.Fade(f.toolbar.line, 'border')
     f.selMode = Kit.Button(f.toolbar, {
         label = 'Multi-select', variant = 'outline', size = 'sm',
         tooltip = { 'Multi-select', function()
@@ -341,7 +342,8 @@ function List:Header(index)
 
     header.band = header:CreateTexture(nil, 'BACKGROUND')
     Kit.Tint(header.band, 'accent', BAND_ALPHA)
-    Kit.Fade(header.band, 'accent')
+    -- In Trail: a gold band fading out to the right, a little stronger.
+    Kit.Fade(header.band, 'accent', 1.6)
     header.band:SetAllPoints(header)
     header:SetScript('OnEnter', function(button) Kit.SetTint(button.band, BAND_HOVER_ALPHA) end)
     header:SetScript('OnLeave', function(button) Kit.SetTint(button.band, BAND_ALPHA) end)

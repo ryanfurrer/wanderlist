@@ -1549,9 +1549,7 @@ step('Trail: no window, like the quest tracker', function()
     assert(app:Set('theme', 'trail'))
     settle()
     assert(select(4, f:GetBackdropColor()) == 0 and select(4, f:GetBackdropBorderColor()) == 0, 'no panel or border')
-    assert(f.shade[1]:IsShown() and f.shade[2]:IsShown(), 'a shade behind the text instead')
-    local left, right = f.shade[1].gradient, f.shade[2].gradient
-    assert(left[2].a > left[3].a and right[3].a == 0, 'fading out to the right')
+    assert(f.shade:IsShown() and f.shade.texture:find('Shade'), 'a soft shade behind the text instead')
     -- Inputs are an underline, and stay one after SND repaints on hover.
     local input = f.input
     assert(input.underline:IsShown() and select(4, input:GetBackdropBorderColor()) == 0)
@@ -1561,11 +1559,15 @@ step('Trail: no window, like the quest tracker', function()
     -- Buttons are text; section bands fade.
     assert(f.add.theme == 'trail' and f.add.style.underline and f.add.style.color == 'accent')
     local header = list.headers[1]
-    assert(header and header.band.gradient and header.band.gradient[3].a == 0, 'the band fades out')
+    local fade = header and header.band.gradient
+    assert(fade and math.abs(fade[2].a - 0.16) < 1e-9 and fade[3].a == 0, 'the band fades out from its tint')
+    header.scripts.OnEnter(header)
+    assert(math.abs(header.band.gradient[2].a - 0.288) < 1e-9, 'brighter when pointed at')
+    header.scripts.OnLeave(header)
     -- Back to WoW Forever: all of it goes.
     assert(app:Set('theme', 'forever'))
     settle()
-    assert(not f.shade[1]:IsShown() and not input.underline:IsShown() and f.add.theme == 'forever')
+    assert(not f.shade:IsShown() and not input.underline:IsShown() and f.add.theme == 'forever')
     assert(select(4, f:GetBackdropColor()) > 0, 'the panel is back')
     f:Hide()
 end)
