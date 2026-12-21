@@ -39,7 +39,7 @@ function Gallery:Build()
     f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
     f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
-    Kit.Check(app.ui:Style(f, 'dialog'))
+    Kit.Dialog(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistButtonGallery') end
     f:SetPoint('CENTER')
     f.close = Kit.CloseButton(f)

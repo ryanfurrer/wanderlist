@@ -19,7 +19,7 @@ ns.app = app
 app:Settings({
     savedVariables = { 'WanderlistSettings' },
     fields = {
-        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'wayfarer' }, label = 'Skin' },
+        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'wayfarer', 'trail' }, label = 'Skin' },
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
         scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
@@ -77,8 +77,12 @@ app:Settings({
 -- game's own dialog artwork, so it can't be relabeled or recolored. "Veil"
 -- and "Wayfarer" are lighter takes on Minimal (experimental): see-through
 -- windows with a faint hairline border, Veil in dark glass, Wayfarer in
--- Wanderlist's own green with cream instead of gold. Every skin but WoW
--- Forever draws like Minimal; only the colors differ.
+-- Wanderlist's own green with cream instead of gold. "Trail" (experimental)
+-- has no window at all, like the game's quest tracker: Kit drops our windows'
+-- panel and border for a shade that fades out to the right, inputs become an
+-- underline and buttons gold text (Kit.Look() == 'trail'). Its surface stays
+-- a dark see-through panel for SND's own windows (the settings panel), which
+-- Kit doesn't restyle. Other skins draw like Minimal; only the colors differ.
 local minimal = {}
 for key, value in pairs(SND.Themes.modern) do minimal[key] = value end
 minimal.label = 'Minimal'
@@ -96,7 +100,14 @@ local wayfarer = {
         accent = { 0.925, 0.85, 0.66, 1 }, text = { 0.93, 0.945, 0.92, 1 }, muted = { 0.62, 0.72, 0.69, 1 },
     },
 }
-ns.THEMES = { minimal = minimal, forever = SND.Themes.forever, veil = veil, wayfarer = wayfarer }
+local trail = {
+    label = 'Trail', border = 'thin',
+    colors = {
+        surface = { 0, 0, 0, 0.6 }, border = { 1, 1, 1, 0.45 },
+        accent = { 1, 0.82, 0, 1 }, text = { 0.96, 0.95, 0.91, 1 }, muted = { 0.82, 0.79, 0.71, 1 },
+    },
+}
+ns.THEMES = { minimal = minimal, forever = SND.Themes.forever, veil = veil, wayfarer = wayfarer, trail = trail }
 app:Appearance({
     defaultTheme = 'forever',
     themes = ns.THEMES,

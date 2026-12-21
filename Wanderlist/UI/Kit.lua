@@ -44,6 +44,29 @@ function Kit.Tint(texture, role, alpha)
     Kit.SetTint(texture, alpha)
 end
 
+-- How the skin draws Kit's pieces: 'forever' (the game's art), 'trail' (no
+-- window, like the quest tracker) or 'minimal' (flat; Minimal, Veil and
+-- Wayfarer, each in its own colors).
+function Kit.Look()
+    local theme = app:Get('theme')
+    if theme == 'forever' or theme == 'trail' then return theme end
+    return 'minimal'
+end
+
+-- A band that fades out to the right in Trail (like the quest tracker's
+-- headers), and is flat in the other skins. Use after Kit.Tint.
+local fades = setmetatable({}, { __mode = 'k' })
+function Kit.PaintFade(texture)
+    if Kit.Look() ~= 'trail' or not texture.SetGradient or not CreateColor then return end
+    local color = ns.THEMES.trail.colors[fades[texture]] or Kit.WHITE
+    local r, g, b = color[1], color[2], color[3]
+    texture:SetGradient('HORIZONTAL', CreateColor(r, g, b, 1), CreateColor(r, g, b, 0))
+end
+function Kit.Fade(texture, role)
+    fades[texture] = role
+    Kit.PaintFade(texture)
+end
+
 function Kit.Text(parent, role, color)
     local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
     Kit.Check(app.fonts:Apply(text, role or 'body'))
@@ -239,6 +262,16 @@ local STYLES = {
         link = { color = 'accent', hoverColor = 'text' },
     },
 }
+-- Trail: buttons are text, as in the quest tracker, underlined when pointed
+-- at; the icon buttons keep Minimal's soft fill.
+STYLES.trail = {
+    default = { color = 'accent', hoverColor = 'text', underline = true },
+    outline = { color = 'accent', hoverColor = 'text', underline = true },
+    secondary = { color = 'text', underline = true },
+    ghost = STYLES.minimal.ghost,
+    destructive = { color = Kit.DANGER, underline = true },
+    link = { color = 'accent', hoverColor = 'text', underline = true },
+}
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
 local DISABLED = 0.35
@@ -379,7 +412,7 @@ end
 -- Puts on the look for the current skin. Runs when the button is made and
 -- whenever the skin changes. Layers are made the first time they're needed.
 local function skin(button)
-    local theme = app:Get('theme') == 'forever' and 'forever' or 'minimal'
+    local theme = Kit.Look()
     local style = STYLES[theme][button.variant]
     if theme == 'forever' and style.art and not firstAtlas({ style.art.rest }) then
         local fallback = style.fallback
@@ -490,6 +523,12 @@ local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
     for texture, alpha in pairs(tinted) do texture:SetAlpha(alpha) end
     for switch in pairs(switches) do Kit.PaintSwitchColors(switch) end
+    for frame in pairs(Kit.dialogs) do Kit.PaintDialog(frame) end
+    for input in pairs(Kit.inputs) do Kit.PaintInput(input) end
+    for texture, role in pairs(fades) do
+        -- SND has just repainted it flat in the new skin.
+        Kit.PaintFade(texture)
+    end
     for frame in pairs(Kit.solids) do Kit.PlaceSolid(frame) end
     for button in pairs(buttons) do
         skin(button)
@@ -654,8 +693,32 @@ function Kit.Placeholder(input, text)
     return input.placeholder
 end
 
+-- In Trail an input is an underline: SND's box is cleared after each of its
+-- repaints (on hover too), and a line drawn under the text.
+Kit.inputs = setmetatable({}, { __mode = 'k' })
+function Kit.PaintInput(input)
+    local trail = Kit.Look() == 'trail'
+    input.underline:SetShown(trail)
+    if not trail then return end
+    input:SetBackdropColor(0, 0, 0, 0)
+    input:SetBackdropBorderColor(0, 0, 0, 0)
+    local hovered = input:IsMouseOver() or input:HasFocus()
+    input.underline:SetVertexColor(unpack(themeColor(hovered and 'accent' or 'border')))
+end
+
 function Kit.Input(parent, id, maxLetters)
     local input = control(parent, id, 'input')
+    input.underline = input:CreateTexture(nil, 'BORDER')
+    input.underline:SetColorTexture(1, 1, 1, 1)
+    input.underline:SetHeight(1)
+    input.underline:SetPoint('BOTTOMLEFT', 0, 1)
+    input.underline:SetPoint('BOTTOMRIGHT', 0, 1)
+    -- After SND's own hooks, so this runs after its repaint.
+    for _, event in ipairs({ 'OnEnter', 'OnLeave', 'OnShow', 'OnEnable', 'OnDisable', 'OnEditFocusGained', 'OnEditFocusLost' }) do
+        input:HookScript(event, Kit.PaintInput)
+    end
+    Kit.inputs[input] = true
+    Kit.PaintInput(input)
     input:SetHeight(24)
     input:SetMaxLetters(maxLetters or 0)
     -- Plain arrow keys reach OnArrowPressed (Up/Down move through lists).
@@ -822,6 +885,44 @@ local windowScope = app:Scope('kit-windows')
 --   center at `default` (fractions of the screen) until the player drags it.
 --   With width/height the window gets a resize grip in its bottom-right
 --   corner (double-click it, or call Kit.ResetSize, for the default size).
+-- A window's look: SND's dialog style, and in Trail no panel or border but a
+-- shade behind the text that fades out to the right (dark enough to read
+-- over bright ground, gone by the right edge).
+Kit.dialogs = setmetatable({}, { __mode = 'k' })
+local SHADE = { 0.55, 0.38 } -- alpha at the left, and at SHADE_SPLIT across
+local SHADE_SPLIT = 0.7
+function Kit.PaintDialog(frame)
+    local trail = Kit.Look() == 'trail'
+    for _, part in ipairs(frame.shade) do part:SetShown(trail) end
+    if not trail then return end
+    frame:SetBackdropColor(0, 0, 0, 0)
+    frame:SetBackdropBorderColor(0, 0, 0, 0)
+    local width = frame:GetWidth() or 0
+    frame.shade[1]:SetWidth(math.max(1, width * SHADE_SPLIT))
+end
+function Kit.Dialog(frame)
+    Kit.Check(app.ui:Style(frame, 'dialog'))
+    local left = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
+    left:SetColorTexture(1, 1, 1, 1)
+    left:SetPoint('TOPLEFT')
+    left:SetPoint('BOTTOMLEFT')
+    local right = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
+    right:SetColorTexture(1, 1, 1, 1)
+    right:SetPoint('TOPLEFT', left, 'TOPRIGHT')
+    right:SetPoint('BOTTOMRIGHT')
+    if left.SetGradient and CreateColor then
+        left:SetGradient('HORIZONTAL', CreateColor(0, 0, 0, SHADE[1]), CreateColor(0, 0, 0, SHADE[2]))
+        right:SetGradient('HORIZONTAL', CreateColor(0, 0, 0, SHADE[2]), CreateColor(0, 0, 0, 0))
+    else
+        left:SetVertexColor(0, 0, 0, SHADE[2])
+        right:SetVertexColor(0, 0, 0, SHADE[2] / 2)
+    end
+    frame.shade = { left, right }
+    frame:HookScript('OnSizeChanged', Kit.PaintDialog)
+    Kit.dialogs[frame] = true
+    Kit.PaintDialog(frame)
+end
+
 function Kit.Window(name, width, height, placement)
     local xKey, yKey = placement.x, placement.y
     local frame = CreateFrame('Frame', name, UIParent, 'BackdropTemplate')
@@ -838,7 +939,7 @@ function Kit.Window(name, width, height, placement)
         self:StopMovingOrSizing()
         Kit.SavePosition(self)
     end)
-    Kit.Check(app.ui:Style(frame, 'dialog'))
+    Kit.Dialog(frame)
     local kept = app.layout:KeepOnScreen(frame, { margin = 8 })
     if not kept then frame:SetClampedToScreen(true) end
     if placement.escape then

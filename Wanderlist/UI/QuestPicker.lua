@@ -31,7 +31,7 @@ function QuestPicker:Build()
     f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
     f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
-    Kit.Check(app.ui:Style(f, 'dialog'))
+    Kit.Dialog(f)
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistQuestPicker') end
 

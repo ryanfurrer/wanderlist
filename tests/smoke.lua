@@ -34,6 +34,9 @@ function methods:SetSize(width, height)
 end
 function methods:SetDesaturated(value) self.desaturated = value end
 function methods:SetBlendMode(value) self.blendMode = value end
+function methods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
+function methods:GetBackdropBorderColor() return unpack(self.border or { 0, 0, 0, 1 }) end
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 function methods:GetAlpha() return self.alpha or 1 end
 -- Like the client: a texture's alpha is its vertex color's alpha. Textures
 -- have no SetTextColor there, so coloring one goes through SetVertexColor.
@@ -1535,6 +1538,35 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
     assert(app:Set('theme', 'forever'))
     settle()
     assert(f.add.theme == 'forever')
+    f:Hide()
+end)
+
+step('Trail: no window, like the quest tracker', function()
+    local list = ns.List
+    list:Open()
+    settle()
+    local f = list.frame
+    assert(app:Set('theme', 'trail'))
+    settle()
+    assert(select(4, f:GetBackdropColor()) == 0 and select(4, f:GetBackdropBorderColor()) == 0, 'no panel or border')
+    assert(f.shade[1]:IsShown() and f.shade[2]:IsShown(), 'a shade behind the text instead')
+    local left, right = f.shade[1].gradient, f.shade[2].gradient
+    assert(left[2].a > left[3].a and right[3].a == 0, 'fading out to the right')
+    -- Inputs are an underline, and stay one after SND repaints on hover.
+    local input = f.input
+    assert(input.underline:IsShown() and select(4, input:GetBackdropBorderColor()) == 0)
+    input.scripts.OnEnter(input)
+    assert(select(4, input:GetBackdropBorderColor()) == 0, 'still no box when pointed at')
+    input.scripts.OnLeave(input)
+    -- Buttons are text; section bands fade.
+    assert(f.add.theme == 'trail' and f.add.style.underline and f.add.style.color == 'accent')
+    local header = list.headers[1]
+    assert(header and header.band.gradient and header.band.gradient[3].a == 0, 'the band fades out')
+    -- Back to WoW Forever: all of it goes.
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(not f.shade[1]:IsShown() and not input.underline:IsShown() and f.add.theme == 'forever')
+    assert(select(4, f:GetBackdropColor()) > 0, 'the panel is back')
     f:Hide()
 end)
 

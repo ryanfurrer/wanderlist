@@ -341,6 +341,7 @@ function List:Header(index)
 
     header.band = header:CreateTexture(nil, 'BACKGROUND')
     Kit.Tint(header.band, 'accent', BAND_ALPHA)
+    Kit.Fade(header.band, 'accent')
     header.band:SetAllPoints(header)
     header:SetScript('OnEnter', function(button) Kit.SetTint(button.band, BAND_HOVER_ALPHA) end)
     header:SetScript('OnLeave', function(button) Kit.SetTint(button.band, BAND_ALPHA) end)

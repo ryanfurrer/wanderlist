@@ -228,12 +228,14 @@ Settings > General > Skin:
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
 - **Veil** (experimental): Minimal made lighter: see-through dark glass with a faint hairline border.
 - **Wayfarer** (experimental): the same, in Wanderlist's own green with cream accents.
+- **Trail** (experimental): no window at all, like the game's quest tracker: a shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
 
 Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
 add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
-setting's values; every skin but WoW Forever draws like Minimal, in its own
-colors. Note that only SND's untouched Forever preset gets the game
+setting's values; every skin but WoW Forever and Trail draws like Minimal, in
+its own colors (`Kit.Look()`). Windows go through `Kit.Dialog` (not
+`ui:Style(frame, 'dialog')`) so Trail can take their panel away. Note that only SND's untouched Forever preset gets the game
 artwork; recoloring or relabeling it makes it a flat theme.
 
 ## Layout

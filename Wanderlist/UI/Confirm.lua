@@ -23,7 +23,7 @@ function Confirm:Build()
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
-    Kit.Check(app.ui:Style(f, 'dialog'))
+    Kit.Dialog(f)
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistConfirm') end
 

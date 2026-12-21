@@ -28,6 +28,8 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   minimap's geometry are plain Lua in `Core/Pins.lua`.
 - Register every frame, font string and accent texture with SND
   (`ui:Style`, `fonts:Apply`, `ui:Color`) so both skins apply.
+- Style windows with `Kit.Dialog(frame)`, not `ui:Style(frame, 'dialog')`, and
+  make inputs with `Kit.Input`: the Trail skin restyles both.
 - Use `HookScript` (not `SetScript`) for OnShow/OnHide on frames SND manages;
   SetScript would drop SND's hooks.
 - Never write to state or settings from inside an SND watcher or change
