@@ -1551,6 +1551,13 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
             assert(dismiss.style.backdrop == 'thin', 'only Add is filled, not Dismiss')
         else
             assert(add.style.backdrop == 'thin' and not (add.fill and add.fill:IsShown()), 'outlined Add')
+            -- Disabled, its box fades but the text stays legible (muted, not faded out).
+            f.input:SetText('')
+            list:UpdateForm()
+            add:GetScript('OnDisable')(add)
+            assert(not add:IsEnabled() and add:GetAlpha() == 1 and add.content:GetAlpha() == 0.85, 'legible when disabled')
+            assert(add.label.textColor[1] == theme.colors.muted[1], 'muted text when disabled')
+            assert(select(4, add:GetBackdropBorderColor()) < theme.colors.border[4], 'its box fades')
         end
         -- The switch stays opaque: its knob is the surface's color at full alpha.
         local knob = f.keep.knobOn.tint

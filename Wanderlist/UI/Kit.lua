@@ -235,8 +235,11 @@ local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 --   underline           a line under the text on hover
 --   dim                 content alpha at rest
 --   disabled            how it looks disabled: { fill = alpha, color =
---                       text, content = alpha } (else the rest fill times
---                       DISABLED, content at DISABLED)
+--                       text, content = alpha, alpha = the whole button's,
+--                       with a backdrop, frame = its fill and border's
+--                       alpha, times theirs } (else the rest fill times
+--                       DISABLED, content at DISABLED, a backdrop button
+--                       at SND's disabled alpha)
 --   shadow              false: no drop shadow under the text (the game
 --                       font's black shadow smudges dark text on a fill)
 --   backdrop            SND's control look, copied: 'game' (Forever's dark
@@ -313,6 +316,16 @@ local function filled(text)
         disabled = { fill = 0.16, color = 'accent', content = 1 },
     }
 end
+-- Primary buttons (Add) are disabled until there's something to add, which
+-- is most of the time, so they stay readable then: full-strength text in a
+-- quieter color, not the whole button faded; in Minimal's look the box
+-- around it fades instead. Per look; the filled ones (SKIN_STYLES) bring
+-- their own.
+local PRIMARY_DISABLED = {
+    forever = { color = { 0.75, 0.75, 0.75, 1 }, content = 1 },
+    minimal = { color = 'muted', content = 0.85, alpha = 1, frame = 0.45 },
+    trail = { color = 'muted', content = 0.8 },
+}
 local SKIN_STYLES = {
     wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
     seaglass = { primary = filled({ 0.07, 0.2, 0.18, 1 }) },
@@ -414,8 +427,13 @@ local function paint(button)
         button.glow:SetAlpha(now == 'pressed' and 0.6 or 1)
     end
     if style.backdrop and button.SetBackdropBorderColor then
-        local edge = (lit and now ~= 'disabled') and (style.hoverEdge or 'accent') or 'border'
-        button:SetBackdropBorderColor(unpack(themeColor(edge)))
+        local edge = themeColor((lit and now ~= 'disabled') and (style.hoverEdge or 'accent') or 'border')
+        local frame = off and off.frame or 1
+        button:SetBackdropBorderColor(edge[1], edge[2], edge[3], (edge[4] or 1) * frame)
+        if style.backdrop == 'thin' then
+            local surface = themeColor('surface')
+            button:SetBackdropColor(surface[1], surface[2], surface[3], (surface[4] or 1) * frame)
+        end
     end
     if button.underline then button.underline:SetShown(style.underline == true and lit) end
 
@@ -427,8 +445,8 @@ local function paint(button)
     if button.icon then Kit.Paint(button.icon.texture, color) end
     if style.backdrop then
         -- Like SND's controls: the whole button fades when disabled.
-        button:SetAlpha(now == 'disabled' and SND_DISABLED or 1)
-        button.content:SetAlpha(1)
+        button:SetAlpha(now == 'disabled' and (off and off.alpha or SND_DISABLED) or 1)
+        button.content:SetAlpha(off and off.content or 1)
     else
         button:SetAlpha(1)
         button.content:SetAlpha(off and off.content or now == 'disabled' and DISABLED or (now == 'rest' and style.dim) or 1)
@@ -473,6 +491,9 @@ local function skin(button)
         style = own.primary
     elseif own and own[button.variant] then
         style = own[button.variant]
+    end
+    if button.primary and not style.disabled and PRIMARY_DISABLED[theme] then
+        style = setmetatable({ disabled = PRIMARY_DISABLED[theme] }, { __index = style })
     end
     button.theme, button.style = theme, style
 
