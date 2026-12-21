@@ -37,6 +37,22 @@ local function handle(input)
         end
         ns.Notify('Character = ' .. tostring(ns.CharacterKey()))
         ns.Notify('New tasks shared = ' .. tostring(app:Get('newTasksAllCharacters')))
+    elseif command == 'mapdebug' then
+        -- What the map markers did last on OpenMap's map (not in the help list).
+        local report = ns.MapPins._stitched
+        ns.Notify('OpenMap stitched = ' .. tostring(ns.OpenMap.Stitched()))
+        if not report then
+            ns.Notify('No markers picked on OpenMap\'s map yet: open the world map first.')
+        else
+            local view = report.view
+            ns.Notify(string.format('Map underneath = %s, canvas scale = %s', tostring(report.host), tostring(report.scale)))
+            ns.Notify(view and string.format('View = %.3f..%.3f x %.3f..%.3f', view.left, view.right, view.top, view.bottom) or 'View = none')
+            for _, zone in ipairs(report.zones) do
+                ns.Notify(string.format('  zone %s: near=%s detail=%s detail markers=%d',
+                    tostring(zone.mapID), tostring(zone.near), tostring(zone.detail), zone.pins))
+            end
+            ns.Notify('Markers shown = ' .. tostring(ns.MapPins._world.count))
+        end
     elseif command == 'buttons' then
         -- Every button style, for checking the look (not in the help list).
         ns.Gallery:Toggle()

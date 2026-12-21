@@ -214,7 +214,9 @@ end
 -- On OpenMap's stitched map the map underneath (host) trails the view, so
 -- icons are picked from the view itself: every zone with tasks near it, in
 -- detail (subzones and spots) when it's big in the view, else one icon at
--- its middle. All placed on host through OpenMap's positions.
+-- its middle. In detail, tasks with no point of their own (the whole zone,
+-- or a subzone not explored yet) keep the icon at its middle, so nothing
+-- vanishes as you zoom in. All placed on host through OpenMap's positions.
 
 -- The view on host: { left, right, top, bottom } in host's 0..1 units, or
 -- nil before OpenMap has a view.
@@ -245,7 +247,9 @@ function MapPins.StitchedPins(host, map)
     local view = map and stitchedView(map, host)
     local nearX = view and (view.right - view.left) / 2 * VIEW_NEAR
     local nearY = view and (view.bottom - view.top) / 2 * VIEW_NEAR
-    local data, zones, seen, overview = {}, {}, {}, {}
+    local data, zones, seen, overview, placed = {}, {}, {}, {}, {}
+    local report = { host = host, view = view, scale = map and map:GetCanvasScale(), zones = {} }
+    MapPins._stitched = report
     for _, task in ipairs(tasks) do
         local mapID = task.place and task.place.mapID
         if mapID and not task.done and not seen[mapID] then
@@ -259,6 +263,8 @@ function MapPins.StitchedPins(host, map)
         local near = left and right and (not view or (
             right >= view.left - nearX and left <= view.right + nearX
             and bottom >= view.top - nearY and top <= view.bottom + nearY))
+        local note = { mapID = mapID, near = near and true or false, pins = 0 }
+        report.zones[#report.zones + 1] = note
         if near then
             local detail
             if view then
@@ -274,17 +280,20 @@ function MapPins.StitchedPins(host, map)
                     if x then
                         pin.x, pin.y, pin.key = x, y, mapID .. ':' .. pin.key
                         data[#data + 1] = pin
+                        note.pins = note.pins + 1
+                        for _, id in ipairs(pin.ids) do placed[id] = true end
                     end
                 end
-            else
-                overview[mapID] = true
             end
+            note.detail = detail and true or false
+            overview[mapID] = true
         end
     end
-    -- The rest: one icon per zone, at its middle.
+    -- The rest (zones small in the view, and tasks with no point of their
+    -- own): one icon per zone, at its middle.
     local zoneTasks = {}
     for _, task in ipairs(tasks) do
-        if task.place and overview[task.place.mapID] then zoneTasks[#zoneTasks + 1] = task end
+        if task.place and overview[task.place.mapID] and not placed[task.id] then zoneTasks[#zoneTasks + 1] = task end
     end
     for _, pin in ipairs(Pins.ForMap(zoneTasks, character, false, {
         childCenter = function(child) return OpenMap.Convert(child, 0.5, 0.5, host) end,

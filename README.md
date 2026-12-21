@@ -74,8 +74,9 @@ moment).
 With **OpenMap**'s stitched world map, markers show for every zone in and
 near the view (not only the one OpenMap's map sits on), above OpenMap's art,
 and they're picked again as you pan and zoom rather than once the view stops.
-A zone that fills a good part of the view shows its subzones and spots;
-smaller, one marker at its middle. Alt-click adds a task for the zone under
+A zone that fills a good part of the view shows its subzones and spots
+(tasks for the whole zone, or a subzone not explored yet, stay on a marker at
+its middle); smaller, one marker at its middle. Alt-click adds a task for the zone under
 the cursor. This uses OpenMap's own API
 (`OpenMap.lua`).
 

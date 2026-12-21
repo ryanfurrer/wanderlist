@@ -1866,7 +1866,30 @@ step("OpenMap's stitched map: every zone in view, over its art", function()
     WorldMapFrame.ScrollContainer:SetSize(100, 70)
     om.callbacks.OpenMap_ViewChanged(0.5, 0.75, 20)
     pins = shownPins(MapPins._world)
-    assert(pins['1437:spot:0.5000:0.5000'] and not pins['zone:1437'], 'big in the view: its spots')
+    local spotPin = pins['1437:spot:0.5000:0.5000']
+    assert(spotPin, 'big in the view: its spots')
+    -- (Earlier steps left Wetlands tasks without a point: they're at its middle.)
+    local function idsOf(pin)
+        local set = {}
+        for _, id in ipairs(pin and pin.data.ids or {}) do set[id] = true end
+        return set
+    end
+    for id in pairs(idsOf(spotPin)) do assert(not idsOf(pins['zone:1437'])[id], 'a task shows once') end
+    -- A task for the whole zone has no point of its own: it keeps the icon
+    -- at the zone's middle in detail too, instead of vanishing.
+    local added, whole = ns.AddTask('Map: anywhere in the Wetlands', { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' })
+    assert(added and whole.place.kind == 'zone')
+    settle()
+    om.callbacks.OpenMap_ViewChanged(0.5, 0.75, 20)
+    pins = shownPins(MapPins._world)
+    assert(idsOf(pins['zone:1437'])[whole.id] and pins['1437:spot:0.5000:0.5000'], 'whole-zone task stays at the middle')
+    local said = #chat
+    for key, fn in pairs(SlashCmdList) do
+        if type(key) == 'string' and key:find('WANDERLIST') then fn('mapdebug') end
+    end
+    assert(#chat > said + 3, 'mapdebug reports')
+    assert(ns.Command('Remove', whole.id))
+    settle()
     WorldMapFrame.ScrollContainer:SetSize(500, 350)
     om.view = nil
 
