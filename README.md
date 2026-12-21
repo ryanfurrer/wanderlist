@@ -227,6 +227,7 @@ Settings > General > Skin:
 - **WoW Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
 - **Veil** (experimental): Minimal made lighter: see-through dark glass with a faint hairline border.
+- **Frost** and **Mist** (experimental): Veil with drawn frost (addons can't blur what's behind a window): a tiled grain, a soft sheen from the top and, in Frost, a lit top edge. Frost is Veil's dark glass, a touch cooler; Mist is lighter, cooler glass.
 - **Wayfarer** (experimental): the same, in Wanderlist's own green with cream accents.
 - **Trail** (experimental): no window at all, like the game's quest tracker: a shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
 
@@ -268,6 +269,7 @@ Wanderlist/
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
                        MapPin.tga: map marker; Circle/Pill.tga: switch parts;
                        Shade.tga: Trail's shade behind a window;
+                       Grain.tga: Frost and Mist's grain;
                        both from tools/make-map-pin.py)
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
@@ -280,7 +282,7 @@ docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = th
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tools/test.py          Runs the tests without a Lua install (via lupa)
-tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill and Shade.tga (needs Pillow)
+tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill, Shade and Grain.tga (needs Pillow)
 tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
 tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)
 tools/link-addon.ps1   Links the addon into the game for development

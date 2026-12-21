@@ -898,7 +898,57 @@ local windowScope = app:Scope('kit-windows')
 Kit.dialogs = setmetatable({}, { __mode = 'k' })
 local SHADE = 'Interface\\AddOns\\Wanderlist\\Media\\Shade'
 local SHADE_ALPHA, SHADE_SPILL = 0.75, 14
+local GRAIN = 'Interface\\AddOns\\Wanderlist\\Media\\Grain'
+-- Frost and Mist's drawn frost (ns.FROST): grain, a sheen and a lit top edge,
+-- inside the window's 1-pixel border.
+local function paintFrost(frame)
+    local spec = ns.FROST and ns.FROST[app:Get('theme')]
+    local layers = frame.frost
+    for _, texture in pairs(layers) do texture:SetShown(spec ~= nil) end
+    if not spec then return end
+    layers.grain:SetVertexColor(1, 1, 1, spec.grain)
+    layers.sheen:SetHeight(math.max(1, (frame:GetHeight() or 0) * spec.sheenDepth))
+    if layers.sheen.SetGradient and CreateColor then
+        layers.sheen:SetGradient('VERTICAL', CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, spec.sheen))
+    else
+        layers.sheen:SetVertexColor(1, 1, 1, spec.sheen / 2)
+    end
+    local lip = spec.lip
+    layers.lipLeft:SetShown(lip ~= nil)
+    layers.lipRight:SetShown(lip ~= nil)
+    if lip and layers.lipLeft.SetGradient and CreateColor then
+        layers.lipLeft:SetGradient('HORIZONTAL', CreateColor(1, 1, 1, lip / 7), CreateColor(1, 1, 1, lip))
+        layers.lipRight:SetGradient('HORIZONTAL', CreateColor(1, 1, 1, lip), CreateColor(1, 1, 1, lip / 7))
+    elseif lip then
+        layers.lipLeft:SetVertexColor(1, 1, 1, lip / 2)
+        layers.lipRight:SetVertexColor(1, 1, 1, lip / 2)
+    end
+end
+
+local function makeFrost(frame)
+    local grain = frame:CreateTexture(nil, 'BACKGROUND', nil, 1)
+    grain:SetTexture(GRAIN, 'REPEAT', 'REPEAT')
+    if grain.SetHorizTile then grain:SetHorizTile(true) end
+    if grain.SetVertTile then grain:SetVertTile(true) end
+    grain:SetPoint('TOPLEFT', 1, -1)
+    grain:SetPoint('BOTTOMRIGHT', -1, 1)
+    local sheen = frame:CreateTexture(nil, 'BACKGROUND', nil, 2)
+    sheen:SetColorTexture(1, 1, 1, 1)
+    sheen:SetPoint('TOPLEFT', 1, -1)
+    sheen:SetPoint('TOPRIGHT', -1, -1)
+    local function lip(a, b)
+        local texture = frame:CreateTexture(nil, 'BORDER', nil, 1)
+        texture:SetColorTexture(1, 1, 1, 1)
+        texture:SetHeight(1)
+        texture:SetPoint('TOPLEFT', frame, a, 0, 0)
+        texture:SetPoint('TOPRIGHT', frame, b, 0, 0)
+        return texture
+    end
+    frame.frost = { grain = grain, sheen = sheen, lipLeft = lip('TOPLEFT', 'TOP'), lipRight = lip('TOP', 'TOPRIGHT') }
+end
+
 function Kit.PaintDialog(frame)
+    paintFrost(frame)
     local trail = Kit.Look() == 'trail'
     frame.shade:SetShown(trail)
     if not trail then return end
@@ -913,6 +963,9 @@ function Kit.Dialog(frame)
     shade:SetPoint('TOPLEFT', -SHADE_SPILL, SHADE_SPILL)
     shade:SetPoint('BOTTOMRIGHT', 0, -SHADE_SPILL)
     frame.shade = shade
+    makeFrost(frame)
+    -- The sheen's depth follows the window's height.
+    frame:HookScript('OnSizeChanged', Kit.PaintDialog)
     Kit.dialogs[frame] = true
     Kit.PaintDialog(frame)
 end

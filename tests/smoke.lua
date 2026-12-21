@@ -1541,6 +1541,30 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
     f:Hide()
 end)
 
+step('Frost and Mist: Veil with drawn frost', function()
+    local list = ns.List
+    list:Open()
+    settle()
+    local f = list.frame
+    local frost = f.frost
+    assert(not frost.grain:IsShown() and not frost.sheen:IsShown(), 'not in WoW Forever')
+    assert(app:Set('theme', 'frost'))
+    settle()
+    assert(frost.grain:IsShown() and frost.grain.tint[4] == ns.FROST.frost.grain, 'grain')
+    assert(frost.sheen:IsShown() and frost.sheen.gradient[3].a == ns.FROST.frost.sheen and frost.sheen.gradient[2].a == 0, 'a sheen from the top')
+    assert(frost.lipLeft:IsShown() and frost.lipRight:IsShown(), 'a lit top edge')
+    assert(select(4, f:GetBackdropColor()) == ns.THEMES.frost.colors.surface[4] and f.add.theme == 'minimal')
+    assert(app:Set('theme', 'mist'))
+    settle()
+    assert(frost.grain:IsShown() and frost.grain.tint[4] == ns.FROST.mist.grain and not frost.lipLeft:IsShown(), 'Mist: grain, no lit edge')
+    assert(app:Set('theme', 'veil'))
+    settle()
+    assert(not frost.grain:IsShown() and not frost.sheen:IsShown(), 'plain Veil')
+    assert(app:Set('theme', 'forever'))
+    settle()
+    f:Hide()
+end)
+
 step('Trail: no window, like the quest tracker', function()
     local list = ns.List
     list:Open()

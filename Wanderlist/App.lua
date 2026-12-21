@@ -19,7 +19,7 @@ ns.app = app
 app:Settings({
     savedVariables = { 'WanderlistSettings' },
     fields = {
-        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'wayfarer', 'trail' }, label = 'Skin' },
+        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'frost', 'mist', 'wayfarer', 'trail' }, label = 'Skin' },
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
         scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
@@ -100,6 +100,30 @@ local wayfarer = {
         accent = { 0.925, 0.85, 0.66, 1 }, text = { 0.93, 0.945, 0.92, 1 }, muted = { 0.62, 0.72, 0.69, 1 },
     },
 }
+-- Veil, frosted (experimental). Addons can't blur what's behind a window, so
+-- the frost is drawn: a tiled grain, a soft sheen down from the top and (Frost)
+-- a lit top edge, on Wanderlist's own windows (Kit.Dialog, ns.FROST). Frost
+-- is Veil's dark glass, a touch cooler; Mist is lighter, cooler glass.
+local frost = {
+    label = 'Frost', border = 'thin',
+    colors = {
+        surface = { 0.055, 0.07, 0.10, 0.62 }, border = { 1, 1, 1, 0.16 },
+        accent = { 0.90, 0.84, 0.66, 1 }, text = { 0.93, 0.94, 0.95, 1 }, muted = { 0.70, 0.72, 0.75, 1 },
+    },
+}
+local mist = {
+    label = 'Mist', border = 'thin',
+    colors = {
+        surface = { 0.20, 0.23, 0.28, 0.57 }, border = { 1, 1, 1, 0.24 },
+        accent = { 0.945, 0.886, 0.706, 1 }, text = { 0.95, 0.96, 0.97, 1 }, muted = { 0.83, 0.85, 0.88, 1 },
+    },
+}
+-- grain: its alpha; sheen: alpha at the top, fading out over sheenDepth of
+-- the window's height; lip: the top edge's alpha in its middle, or nil.
+ns.FROST = {
+    frost = { grain = 0.07, sheen = 0.09, sheenDepth = 0.38, lip = 0.35 },
+    mist = { grain = 0.10, sheen = 0.12, sheenDepth = 0.45 },
+}
 local trail = {
     label = 'Trail', border = 'thin',
     colors = {
@@ -107,7 +131,10 @@ local trail = {
         accent = { 1, 0.82, 0, 1 }, text = { 0.96, 0.95, 0.91, 1 }, muted = { 0.82, 0.79, 0.71, 1 },
     },
 }
-ns.THEMES = { minimal = minimal, forever = SND.Themes.forever, veil = veil, wayfarer = wayfarer, trail = trail }
+ns.THEMES = {
+    minimal = minimal, forever = SND.Themes.forever, veil = veil, frost = frost, mist = mist,
+    wayfarer = wayfarer, trail = trail,
+}
 app:Appearance({
     defaultTheme = 'forever',
     themes = ns.THEMES,
