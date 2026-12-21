@@ -340,6 +340,9 @@ local DISABLED_STYLES = {
         destructive = { color = Kit.DANGER, content = 0.85 },
     },
 }
+-- Sea glass is the lightest panel, so its disabled text needs a little more
+-- strength to stay readable (by theme id; the least content alpha).
+local DISABLED_CONTENT = { seaglass = 0.95 }
 local SKIN_STYLES = {
     wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
     seaglass = { primary = filled({ 0.07, 0.2, 0.18, 1 }) },
@@ -513,6 +516,10 @@ local function skin(button)
         style = own[button.variant]
     end
     local quieter = DISABLED_STYLES[theme] and DISABLED_STYLES[theme][button.variant]
+    local least = DISABLED_CONTENT[app:Get('theme')]
+    if quieter and least and (quieter.content or 1) < least then
+        quieter = setmetatable({ content = least }, { __index = quieter })
+    end
     if quieter and not style.disabled then
         style = setmetatable({ disabled = quieter }, { __index = style })
     end
