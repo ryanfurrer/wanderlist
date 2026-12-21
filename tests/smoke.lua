@@ -42,6 +42,7 @@ function methods:GetAlpha() return self.alpha or 1 end
 -- have no SetTextColor there, so coloring one goes through SetVertexColor.
 function methods:SetVertexColor(r, g, b, a) self.tint = { r, g, b, a }; self.alpha = a or 1 end
 local setTextColor = methods.SetTextColor
+function methods:SetShadowColor(...) self.shadow = { ... } end
 function methods:SetTextColor(...)
     if self.kind == 'Texture' then return self:SetVertexColor(...) end
     return setTextColor(self, ...)
@@ -1371,7 +1372,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     handler('buttons')
     settle()
     local gallery = ns.Gallery.frame
-    assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS)
+    assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS + 1, 'every variant, then primary')
     assert(#ns.Gallery.rows[1].buttons == #Kit.BUTTON_SIZES + 2)
     assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
     handler('buttons')
@@ -1531,6 +1532,7 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
             local want = add:IsEnabled() and add.style.rest or add.style.disabled
             assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == want, 'filled Add')
             assert(add.label.textColor[1] < 0.2, 'dark text on the accent')
+            assert(add.label.shadow[4] == 0, 'no black shadow under the dark text')
             local dismiss = popup().dismiss
             assert(dismiss.style.backdrop == 'thin', 'only Add is filled, not Dismiss')
         else
@@ -1554,6 +1556,7 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
     settle()
     assert(f.add.theme == 'forever')
     assert(not (f.add.fill and f.add.fill:IsShown()), 'the fill goes with the skin')
+    assert(f.add.label.shadow[4] == 1, 'and the shadow comes back')
     -- The Skin list: Forever first, then A-Z.
     local labels = {}
     for _, choice in ipairs(ns.SkinChoices()) do labels[#labels + 1] = choice.label end

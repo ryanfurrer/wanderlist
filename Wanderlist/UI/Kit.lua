@@ -233,6 +233,8 @@ local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 --   dim                 content alpha at rest
 --   disabled            fill and content alpha when disabled (else rest
 --                       fill times DISABLED, content DISABLED)
+--   shadow              false: no drop shadow under the text (the game
+--                       font's black shadow smudges dark text on a fill)
 --   backdrop            SND's control look, copied: 'game' (Forever's dark
 --                       fill and tooltip border), 'edge' (that border alone)
 --                       or 'thin' (Minimal's line around the surface color).
@@ -300,7 +302,9 @@ STYLES.trail = {
 -- text in the panel's dark green (theme colors must exist in every theme, so
 -- it's RGBA here).
 local function filled(text)
-    return { color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, disabled = 0.45 }
+    return {
+        color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, disabled = 0.45, shadow = false,
+    }
 end
 local SKIN_STYLES = {
     wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
@@ -409,6 +413,9 @@ local function paint(button)
 
     local color = (lit and style.hoverColor) or style.color
     Kit.Paint(button.label, color)
+    if button.label.SetShadowColor then
+        button.label:SetShadowColor(0, 0, 0, style.shadow == false and 0 or 1)
+    end
     if button.icon then Kit.Paint(button.icon.texture, color) end
     if style.backdrop then
         -- Like SND's controls: the whole button fades when disabled.

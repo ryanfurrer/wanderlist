@@ -1,6 +1,7 @@
--- /wanderlist buttons: every button variant in every size, for checking the
--- look in both skins. Point at, press and click them to see their states; the
--- last column is disabled. Not part of the normal UI.
+-- /wanderlist buttons: every button variant in every size, and the primary
+-- look (Add: default with primary = true), for checking them in each skin.
+-- Point at, press and click them to see their states; the last column is
+-- disabled. Not part of the normal UI.
 --
 --   Buttons                                                        [x]
 --   default      [xs] [sm] [ default ] [  lg  ]  [] [] [] []  [+ Add] [Off]
@@ -55,14 +56,19 @@ function Gallery:Build()
     -- their widest button.
     local layout = cells()
     self.rows = {}
-    for _, variant in ipairs(Kit.BUTTON_VARIANTS) do
+    -- The variants, then default with primary = true (Add's look).
+    local kinds = {}
+    for _, variant in ipairs(Kit.BUTTON_VARIANTS) do kinds[#kinds + 1] = { name = variant, variant = variant } end
+    kinds[#kinds + 1] = { name = 'primary', variant = 'default', primary = true }
+    for _, kind in ipairs(kinds) do
+        local variant = kind.variant
         local row = { variant = variant, buttons = {} }
         row.name = Kit.Text(f, 'body', 'muted')
-        row.name:SetText(variant)
+        row.name:SetText(kind.name)
         for index, cell in ipairs(layout) do
             local button = Kit.Button(f, {
-                label = cell.label, icon = cell.icon, variant = variant, size = cell.size,
-                tooltip = { variant .. ', ' .. cell.size },
+                label = cell.label, icon = cell.icon, variant = variant, size = cell.size, primary = kind.primary,
+                tooltip = { kind.name .. ', ' .. cell.size },
                 onClick = function() end,
             })
             if cell.disabled then button:SetEnabled(false) end
