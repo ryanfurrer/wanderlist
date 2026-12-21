@@ -909,29 +909,48 @@ Kit.dialogs = setmetatable({}, { __mode = 'k' })
 local SHADE = 'Interface\\AddOns\\Wanderlist\\Media\\Shade'
 local SHADE_ALPHA, SHADE_SPILL = 0.75, 14
 local GRAIN = 'Interface\\AddOns\\Wanderlist\\Media\\Grain'
--- Frost and Mist's drawn frost (ns.FROST): grain, a sheen and a lit top edge,
--- inside the window's 1-pixel border.
+local GLINT = 'Interface\\AddOns\\Wanderlist\\Media\\Glint'
+-- The frosted skins' drawn frost (ns.FROST), inside the window's 1-pixel
+-- border: a fine tiled grain, a sheen (down from the top, or a diagonal glint
+-- from the top-left corner, Media/Glint) and lit or shaded inner edges.
+local EDGES = { 'top', 'left', 'bottom', 'right' }
 local function paintFrost(frame)
     local spec = ns.FROST and ns.FROST[app:Get('theme')]
     local layers = frame.frost
-    for _, texture in pairs(layers) do texture:SetShown(spec ~= nil) end
+    layers.grain:SetShown(spec ~= nil)
+    layers.sheen:SetShown(spec ~= nil and spec.sheen ~= nil)
+    for _, side in ipairs(EDGES) do
+        local alpha = spec and spec.edges and spec.edges[side]
+        local texture = layers[side]
+        texture:SetShown(alpha ~= nil)
+        if alpha then
+            -- Positive: lit (edgeColor); negative: shaded (black).
+            local color = alpha > 0 and (spec.edgeColor or Kit.WHITE) or { 0, 0, 0 }
+            texture:SetVertexColor(color[1], color[2], color[3], math.abs(alpha))
+        end
+    end
     if not spec then return end
     layers.grain:SetVertexColor(1, 1, 1, spec.grain)
-    layers.sheen:SetHeight(math.max(1, (frame:GetHeight() or 0) * spec.sheenDepth))
-    if layers.sheen.SetGradient and CreateColor then
-        layers.sheen:SetGradient('VERTICAL', CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, spec.sheen))
+    local sheen = spec.sheen
+    if not sheen then return end
+    local color = sheen.color or Kit.WHITE
+    local r, g, b = color[1], color[2], color[3]
+    local texture = layers.sheen
+    texture:ClearAllPoints()
+    texture:SetPoint('TOPLEFT', 1, -1)
+    if sheen.diagonal then
+        texture:SetTexture(GLINT)
+        texture:SetPoint('BOTTOMRIGHT', -1, 1)
+        texture:SetVertexColor(r, g, b, sheen.alpha)
     else
-        layers.sheen:SetVertexColor(1, 1, 1, spec.sheen / 2)
-    end
-    local lip = spec.lip
-    layers.lipLeft:SetShown(lip ~= nil)
-    layers.lipRight:SetShown(lip ~= nil)
-    if lip and layers.lipLeft.SetGradient and CreateColor then
-        layers.lipLeft:SetGradient('HORIZONTAL', CreateColor(1, 1, 1, lip / 7), CreateColor(1, 1, 1, lip))
-        layers.lipRight:SetGradient('HORIZONTAL', CreateColor(1, 1, 1, lip), CreateColor(1, 1, 1, lip / 7))
-    elseif lip then
-        layers.lipLeft:SetVertexColor(1, 1, 1, lip / 2)
-        layers.lipRight:SetVertexColor(1, 1, 1, lip / 2)
+        texture:SetColorTexture(1, 1, 1, 1)
+        texture:SetPoint('TOPRIGHT', -1, -1)
+        texture:SetHeight(math.max(1, (frame:GetHeight() or 0) * sheen.depth))
+        if texture.SetGradient and CreateColor then
+            texture:SetGradient('VERTICAL', CreateColor(r, g, b, 0), CreateColor(r, g, b, sheen.alpha))
+        else
+            texture:SetVertexColor(r, g, b, sheen.alpha / 2)
+        end
     end
 end
 
@@ -943,18 +962,19 @@ local function makeFrost(frame)
     grain:SetPoint('TOPLEFT', 1, -1)
     grain:SetPoint('BOTTOMRIGHT', -1, 1)
     local sheen = frame:CreateTexture(nil, 'BACKGROUND', nil, 2)
-    sheen:SetColorTexture(1, 1, 1, 1)
-    sheen:SetPoint('TOPLEFT', 1, -1)
-    sheen:SetPoint('TOPRIGHT', -1, -1)
-    local function lip(a, b)
+    frame.frost = { grain = grain, sheen = sheen }
+    local function edge(side, a, b, horizontal)
         local texture = frame:CreateTexture(nil, 'BORDER', nil, 1)
         texture:SetColorTexture(1, 1, 1, 1)
-        texture:SetHeight(1)
-        texture:SetPoint('TOPLEFT', frame, a, 0, 0)
-        texture:SetPoint('TOPRIGHT', frame, b, 0, 0)
-        return texture
+        texture:SetPoint(a[1], a[2], a[3])
+        texture:SetPoint(b[1], b[2], b[3])
+        if horizontal then texture:SetHeight(1) else texture:SetWidth(1) end
+        frame.frost[side] = texture
     end
-    frame.frost = { grain = grain, sheen = sheen, lipLeft = lip('TOPLEFT', 'TOP'), lipRight = lip('TOP', 'TOPRIGHT') }
+    edge('top', { 'TOPLEFT', 1, -1 }, { 'TOPRIGHT', -1, -1 }, true)
+    edge('bottom', { 'BOTTOMLEFT', 1, 1 }, { 'BOTTOMRIGHT', -1, 1 }, true)
+    edge('left', { 'TOPLEFT', 1, -2 }, { 'BOTTOMLEFT', 1, 2 }, false)
+    edge('right', { 'TOPRIGHT', -1, -2 }, { 'BOTTOMRIGHT', -1, 2 }, false)
 end
 
 function Kit.PaintDialog(frame)

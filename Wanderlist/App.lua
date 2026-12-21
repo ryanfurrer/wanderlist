@@ -19,7 +19,7 @@ ns.app = app
 app:Settings({
     savedVariables = { 'WanderlistSettings' },
     fields = {
-        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'frost', 'mist', 'wayfarer', 'trail' }, label = 'Skin' },
+        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'frost', 'mist', 'wayfarer', 'seaglass', 'trail' }, label = 'Skin' },
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
         scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
@@ -100,29 +100,54 @@ local wayfarer = {
         accent = { 0.925, 0.85, 0.66, 1 }, text = { 0.93, 0.945, 0.92, 1 }, muted = { 0.62, 0.72, 0.69, 1 },
     },
 }
--- Veil, frosted (experimental). Addons can't blur what's behind a window, so
--- the frost is drawn: a tiled grain, a soft sheen down from the top and (Frost)
--- a lit top edge, on Wanderlist's own windows (Kit.Dialog, ns.FROST). Frost
--- is Veil's dark glass, a touch cooler; Mist is lighter, cooler glass.
+-- Frosted glass (experimental). Addons can't blur what's behind a window,
+-- so the frost is drawn on Wanderlist's own windows (Kit.Dialog, ns.FROST):
+-- a fine grain, a sheen and lit or shaded inner edges, over glass opaque
+-- enough to wash the world behind out a little, as blur would.
+--   Frost: icy dark glass, bevelled (lit top and left, shaded bottom and
+--     right), a glint from the top-left corner, ice-blue headers.
+--   Mist: slate glass, more opaque, a lit top edge and a soft sheen.
+--   Sea glass: Wayfarer's green as frosted glass, bevelled, with a glint.
 local frost = {
     label = 'Frost', border = 'thin',
     colors = {
-        surface = { 0.055, 0.07, 0.10, 0.62 }, border = { 1, 1, 1, 0.16 },
-        accent = { 0.90, 0.84, 0.66, 1 }, text = { 0.93, 0.94, 0.95, 1 }, muted = { 0.70, 0.72, 0.75, 1 },
+        surface = { 0.04, 0.07, 0.11, 0.72 }, border = { 0.745, 0.88, 1, 0.20 },
+        accent = { 0.81, 0.90, 0.97, 1 }, text = { 0.93, 0.95, 0.97, 1 }, muted = { 0.62, 0.71, 0.78, 1 },
     },
 }
 local mist = {
     label = 'Mist', border = 'thin',
     colors = {
-        surface = { 0.20, 0.23, 0.28, 0.57 }, border = { 1, 1, 1, 0.24 },
-        accent = { 0.945, 0.886, 0.706, 1 }, text = { 0.95, 0.96, 0.97, 1 }, muted = { 0.83, 0.85, 0.88, 1 },
+        surface = { 0.19, 0.23, 0.29, 0.80 }, border = { 1, 1, 1, 0.22 },
+        accent = { 0.945, 0.886, 0.706, 1 }, text = { 0.95, 0.96, 0.97, 1 }, muted = { 0.79, 0.82, 0.85, 1 },
     },
 }
--- grain: its alpha; sheen: alpha at the top, fading out over sheenDepth of
--- the window's height; lip: the top edge's alpha in its middle, or nil.
+local seaglass = {
+    label = 'Sea glass', border = 'thin',
+    colors = {
+        surface = { 0.12, 0.31, 0.28, 0.66 }, border = { 0.745, 0.92, 0.86, 0.30 },
+        accent = { 0.94, 0.875, 0.69, 1 }, text = { 0.94, 0.96, 0.94, 1 }, muted = { 0.71, 0.83, 0.79, 1 },
+    },
+}
+-- grain: its alpha. sheen: alpha, color, and either diagonal (a glint from
+-- the top-left corner) or depth (fading down over that much of the height).
+-- edges: inner edge alphas, lit in edgeColor (positive) or shaded (negative).
 ns.FROST = {
-    frost = { grain = 0.07, sheen = 0.09, sheenDepth = 0.38, lip = 0.35 },
-    mist = { grain = 0.10, sheen = 0.12, sheenDepth = 0.45 },
+    frost = {
+        grain = 0.035,
+        sheen = { alpha = 0.16, diagonal = true, color = { 0.86, 0.94, 1 } },
+        edges = { top = 0.28, left = 0.28, bottom = -0.45, right = -0.45 }, edgeColor = { 0.86, 0.94, 1 },
+    },
+    mist = {
+        grain = 0.04,
+        sheen = { alpha = 0.10, depth = 0.30 },
+        edges = { top = 0.18 },
+    },
+    seaglass = {
+        grain = 0.045,
+        sheen = { alpha = 0.16, diagonal = true, color = { 0.86, 0.98, 0.94 } },
+        edges = { top = 0.26, left = 0.26, bottom = -0.40, right = -0.40 }, edgeColor = { 0.82, 0.96, 0.91 },
+    },
 }
 local trail = {
     label = 'Trail', border = 'thin',
@@ -133,7 +158,7 @@ local trail = {
 }
 ns.THEMES = {
     minimal = minimal, forever = SND.Themes.forever, veil = veil, frost = frost, mist = mist,
-    wayfarer = wayfarer, trail = trail,
+    wayfarer = wayfarer, seaglass = seaglass, trail = trail,
 }
 app:Appearance({
     defaultTheme = 'forever',

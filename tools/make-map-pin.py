@@ -3,8 +3,8 @@
 # the middle. 64x64, drawn at 8x and scaled down. Also Media/Circle.tga and
 # Media/Pill.tga, a white disc and pill the Keep location switch (Kit.Switch)
 # is drawn from, and Media/Shade.tga, the Trail skin's soft shade behind a
-# window (Kit.Dialog), and Media/Grain.tga, the Frost and Mist skins' tiled
-# grain. Needs Pillow.
+# window (Kit.Dialog), and Media/Grain.tga and Glint.tga, the frosted skins'
+# tiled grain and corner glint. Needs Pillow.
 # Run from the repository root: python tools/make-map-pin.py
 import os
 from PIL import Image, ImageDraw, ImageFilter
@@ -96,14 +96,26 @@ for x in range(SW):
         px[x, y] = (0, 0, 0, int(round(255 * across * down)))
 shade.save(os.path.join(out, 'Shade.tga'))
 
-# Frost and Mist's grain: white specks on transparent, 64x64, tiled across a
-# window and tinted faint in the game. Fixed seed, so it's the same each run.
+# The frosted skins' grain: fine, dense white noise on transparent, 64x64,
+# tiled across a window and tinted faint in the game. Fixed seed, so it's the
+# same each run.
 import random
-rng = random.Random(4)
+rng = random.Random(7)
 grain = Image.new('RGBA', (64, 64), (255, 255, 255, 0))
 gp = grain.load()
 for x in range(64):
     for y in range(64):
-        gp[x, y] = (255, 255, 255, rng.randint(0, 255) if rng.random() < 0.5 else 0)
+        gp[x, y] = (255, 255, 255, max(0, min(255, int(rng.gauss(128, 45)))))
 grain.save(os.path.join(out, 'Grain.tga'))
-print('ok')
+
+# Their glint: white, brightest in the top-left corner, fading along the
+# diagonal and gone a little past the middle. Stretched over a window.
+GW = 128
+glint = Image.new('RGBA', (GW, GW), (255, 255, 255, 0))
+lp = glint.load()
+for x in range(GW):
+    for y in range(GW):
+        d = ((x + 0.5) + (y + 0.5)) / (2 * GW)   # 0 top-left .. 1 bottom-right
+        a = 1 - smooth(d / 0.30) * 0.75 if d < 0.30 else 0.25 * (1 - smooth((d - 0.30) / 0.28))
+        lp[x, y] = (255, 255, 255, int(round(255 * max(0.0, a))))
+glint.save(os.path.join(out, 'Glint.tga'))
