@@ -33,16 +33,26 @@ end
 -- alpha is its vertex color's alpha, and SND recolors with SetVertexColor at
 -- full alpha on skin changes, so Kit puts the alpha back afterwards. Change it
 -- with Kit.SetTint, not SetAlpha, or a skin change undoes it.
+-- The tint is on top of the role's own alpha (a see-through skin's border
+-- is faint), which setting the alpha would otherwise replace.
 local tinted = setmetatable({}, { __mode = 'k' })
+local tintRoles = setmetatable({}, { __mode = 'k' })
 local fades = setmetatable({}, { __mode = 'k' })
+local function tintAlpha(texture)
+    local role, theme = tintRoles[texture], ns.THEMES and ns.THEMES[app:Get('theme')]
+    local color = role and theme and theme.colors[role]
+    return (tinted[texture] or 1) * (color and color[4] or 1)
+end
+Kit.TintAlpha = tintAlpha
 function Kit.SetTint(texture, alpha)
     tinted[texture] = alpha
     if fades[texture] and Kit.PaintFade(texture) then return end
-    texture:SetAlpha(alpha)
+    texture:SetAlpha(tintAlpha(texture))
 end
 function Kit.Tint(texture, role, alpha)
     texture:SetColorTexture(1, 1, 1, 1)
     Kit.Check(app.ui:Color(texture, role))
+    tintRoles[texture] = role
     Kit.SetTint(texture, alpha)
 end
 
@@ -65,7 +75,7 @@ function Kit.PaintFade(texture)
     if Kit.Look() ~= 'trail' or not texture.SetGradient or not CreateColor then return false end
     local color = ns.THEMES.trail.colors[fade.role] or Kit.WHITE
     local r, g, b = color[1], color[2], color[3]
-    local alpha = math.min(1, (tinted[texture] or 1) * fade.boost)
+    local alpha = math.min(1, tintAlpha(texture) * fade.boost)
     texture:SetAlpha(1)
     texture:SetGradient('HORIZONTAL', CreateColor(r, g, b, alpha), CreateColor(r, g, b, 0))
     return true
@@ -529,7 +539,7 @@ end
 local switches = setmetatable({}, { __mode = 'k' })
 local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
-    for texture, alpha in pairs(tinted) do texture:SetAlpha(alpha) end
+    for texture in pairs(tinted) do texture:SetAlpha(tintAlpha(texture)) end
     for switch in pairs(switches) do Kit.PaintSwitchColors(switch) end
     for frame in pairs(Kit.dialogs) do Kit.PaintDialog(frame) end
     for input in pairs(Kit.inputs) do Kit.PaintInput(input) end
