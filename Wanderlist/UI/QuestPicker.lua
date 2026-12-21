@@ -46,7 +46,7 @@ function QuestPicker:Build()
     f.hint:SetText('Each quest becomes a task in its zone. When its objectives are done, the task '
         .. 'moves to where you turn it in, and turning it in ticks it off.')
 
-    f.add = Kit.Button(f, { label = 'Add', width = 84, onClick = function() self:Submit() end })
+    f.add = Kit.Button(f, { label = 'Add', width = 84, primary = true, onClick = function() self:Submit() end })
     f.add:SetPoint('BOTTOMRIGHT', -PAD, PAD)
     f.cancel = Kit.Button(f, { label = 'Cancel', variant = 'secondary', onClick = function() f:Hide() end })
     f.cancel:SetPoint('RIGHT', f.add, 'LEFT', -6, 0)

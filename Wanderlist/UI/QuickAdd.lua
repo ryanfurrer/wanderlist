@@ -45,7 +45,7 @@ function QuickAdd:Build()
     })
     f.change:SetPoint('LEFT', f.where, 'RIGHT', 4, 0)
 
-    f.add = Kit.Button(f, { label = 'Add', width = 64, onClick = function() self:Submit() end })
+    f.add = Kit.Button(f, { label = 'Add', width = 64, primary = true, onClick = function() self:Submit() end })
     f.add:SetPoint('BOTTOMRIGHT', -PAD, PAD)
     local input = Kit.Input(f, 'quickAddTask', ns.TaskStore.MAX_TEXT)
     f.input = input

@@ -195,6 +195,8 @@ end
 --     icon = Kit.ICONS.plus,   -- optional; with a label it sits before the text
 --     variant = 'ghost', size = 'icon-sm',
 --     width = 64,              -- optional; otherwise it fits the content
+--     primary = true,          -- optional; the window's main action (Add), which
+--                              -- some skins fill (SKIN_STYLES)
 --     tooltip = { 'Title', 'Body or function' },
 --     onClick = function(button) end,
 -- })
@@ -292,16 +294,17 @@ STYLES.trail = {
     destructive = { color = Kit.DANGER, underline = true },
     link = { color = 'accent', hoverColor = 'text', underline = true },
 }
--- Skins drawn like Minimal can change a variant's look (by theme id). In
--- Wayfarer and Sea glass the primary button is filled with the accent, its
+-- Skins drawn like Minimal can change a variant's look (by theme id), and
+-- give buttons made with `primary = true` a look of their own. In Wayfarer
+-- and Sea glass the primary buttons (Add) are filled with the accent, their
 -- text in the panel's dark green (theme colors must exist in every theme, so
 -- it's RGBA here).
 local function filled(text)
     return { color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, disabled = 0.45 }
 end
 local SKIN_STYLES = {
-    wayfarer = { default = filled({ 0.063, 0.172, 0.161, 1 }) },
-    seaglass = { default = filled({ 0.07, 0.2, 0.18, 1 }) },
+    wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
+    seaglass = { primary = filled({ 0.07, 0.2, 0.18, 1 }) },
 }
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
@@ -451,7 +454,11 @@ local function skin(button)
         if fallback then style = fallback else theme, style = 'minimal', STYLES.minimal[button.variant] end
     end
     local own = theme == 'minimal' and SKIN_STYLES[app:Get('theme')]
-    if own and own[button.variant] then style = own[button.variant] end
+    if own and button.primary and own.primary then
+        style = own.primary
+    elseif own and own[button.variant] then
+        style = own[button.variant]
+    end
     button.theme, button.style = theme, style
 
     if style.fill then
@@ -527,6 +534,7 @@ function Kit.Button(parent, spec)
     if not STYLES.minimal[variant] then error('Wanderlist: unknown button variant ' .. tostring(variant), 2) end
     local button = drawn(parent)
     button.variant, button.sizeSpec, button.fixedWidth = variant, size, spec.width
+    button.primary = spec.primary == true
 
     local holder = button.content
     if not button.label then

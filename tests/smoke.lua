@@ -1531,6 +1531,8 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
             local want = add:IsEnabled() and add.style.rest or add.style.disabled
             assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == want, 'filled Add')
             assert(add.label.textColor[1] < 0.2, 'dark text on the accent')
+            local dismiss = popup().dismiss
+            assert(dismiss.style.backdrop == 'thin', 'only Add is filled, not Dismiss')
         else
             assert(add.style.backdrop == 'thin' and not (add.fill and add.fill:IsShown()), 'outlined Add')
         end
