@@ -219,6 +219,9 @@ Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 
 -- any. DANGER reads on both skins' dark backgrounds; GOLD and WHITE are the
 -- game's own text colors (NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR).
 Kit.DANGER = { 0.96, 0.42, 0.36, 1 }
+-- Destructive buttons' text over their red fill: lighter, so it stays at
+-- 4.5:1 or more on the lighter see-through skins (Mist, Sea glass).
+local DANGER_TEXT = { 1, 0.76, 0.72, 1 }
 Kit.GOLD = { 1, 0.82, 0, 1 }
 Kit.WHITE = { 1, 1, 1, 1 }
 -- The fill of SND's Forever controls (UI.lua), our secondary button.
@@ -231,8 +234,9 @@ local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 --   border              a 1-pixel outline (theme role)
 --   underline           a line under the text on hover
 --   dim                 content alpha at rest
---   disabled            fill and content alpha when disabled (else rest
---                       fill times DISABLED, content DISABLED)
+--   disabled            how it looks disabled: { fill = alpha, color =
+--                       text, content = alpha } (else the rest fill times
+--                       DISABLED, content at DISABLED)
 --   shadow              false: no drop shadow under the text (the game
 --                       font's black shadow smudges dark text on a fill)
 --   backdrop            SND's control look, copied: 'game' (Forever's dark
@@ -254,7 +258,7 @@ local STYLES = {
         secondary = { color = 'text', fill = 'text', rest = 0.08, hover = 0.14, pressed = 0.20 },
         -- Secondary's fill, but only when pointed at or pressed.
         ghost = { color = 'text', fill = 'text', rest = 0, hover = 0.14, pressed = 0.20, dim = 0.75 },
-        destructive = { color = Kit.DANGER, fill = Kit.DANGER, rest = 0.14, hover = 0.24, pressed = 0.34 },
+        destructive = { color = DANGER_TEXT, fill = Kit.DANGER, rest = 0.10, hover = 0.16, pressed = 0.22 },
         link = { color = 'accent', underline = true },
     },
     forever = {
@@ -303,7 +307,10 @@ STYLES.trail = {
 -- it's RGBA here).
 local function filled(text)
     return {
-        color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, disabled = 0.45, shadow = false,
+        color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, shadow = false,
+        -- Disabled (Add with nothing typed): a faint fill and cream text, still
+        -- readable, rather than the solid fill faded out.
+        disabled = { fill = 0.16, color = 'accent', content = 1 },
     }
 end
 local SKIN_STYLES = {
@@ -392,9 +399,10 @@ end
 local function paint(button)
     local style, now = button.style, state(button)
     local lit = now == 'hover' or now == 'pressed'
+    local off = now == 'disabled' and style.disabled
     if button.fill then
         button.fill:SetShown(style.fill ~= nil)
-        button.fill:SetAlpha(now == 'disabled' and (style.disabled or (style.rest or 0) * DISABLED) or style[now] or 0)
+        button.fill:SetAlpha(off and off.fill or now == 'disabled' and (style.rest or 0) * DISABLED or style[now] or 0)
     end
     if button.art then
         local art = style.art
@@ -411,10 +419,10 @@ local function paint(button)
     end
     if button.underline then button.underline:SetShown(style.underline == true and lit) end
 
-    local color = (lit and style.hoverColor) or style.color
+    local color = (off and off.color) or (lit and style.hoverColor) or style.color
     Kit.Paint(button.label, color)
     if button.label.SetShadowColor then
-        button.label:SetShadowColor(0, 0, 0, style.shadow == false and 0 or 1)
+        button.label:SetShadowColor(0, 0, 0, (style.shadow == false and not off) and 0 or 1)
     end
     if button.icon then Kit.Paint(button.icon.texture, color) end
     if style.backdrop then
@@ -423,7 +431,7 @@ local function paint(button)
         button.content:SetAlpha(1)
     else
         button:SetAlpha(1)
-        button.content:SetAlpha(now == 'disabled' and (style.disabled or DISABLED) or (now == 'rest' and style.dim) or 1)
+        button.content:SetAlpha(off and off.content or now == 'disabled' and DISABLED or (now == 'rest' and style.dim) or 1)
     end
     -- The game's buttons push their label down and right while pressed.
     local push = (button.theme == 'forever' and now == 'pressed') and 1 or 0

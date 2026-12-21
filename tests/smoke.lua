@@ -1283,7 +1283,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     primary.scripts.OnEnable(primary)
     assert(outline.theme == 'minimal' and outline.fill:GetAlpha() == 0 and outline.edges[1]:IsShown())
     assert(secondary.fill:GetAlpha() > 0 and secondary.backdrop == nil)
-    assert(destructive.label.textColor[1] == Kit.DANGER[1] and (destructive.fill.tint or destructive.fill.textColor)[1] == Kit.DANGER[1], 'destructive is red')
+    assert(destructive.label.textColor[2] == 0.76 and (destructive.fill.tint or destructive.fill.textColor)[1] == Kit.DANGER[1], 'destructive: red fill, light red text')
     destructive:SetEnabled(false)
     destructive.scripts.OnDisable(destructive)
     assert(destructive.content:GetAlpha() < 0.5, 'disabled fades')
@@ -1361,7 +1361,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(outline.backdrop == nil and outline.edges[1]:IsShown())
     assert(secondary.backdrop == nil and secondary.fill:IsShown())
     assert(destructive.backdrop == nil and not destructive.art:IsShown() and not destructive.glow:IsShown()
-        and destructive.label.textColor[1] == Kit.DANGER[1], 'Minimal destructive stays red')
+        and destructive.label.textColor[2] == 0.76, 'Minimal destructive stays red')
     for _, b in ipairs({ primary, outline, secondary, ghost2, destructive, link }) do b:Hide() end
     assert(ns.Popup:Build().open.variant == 'link', 'Open list is a link, so Dismiss stands out')
 
@@ -1529,10 +1529,24 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
         -- Wayfarer's Add is filled with the accent; Veil's is Minimal's outlined one.
         local add = f.add
         if id == 'wayfarer' then
-            local want = add:IsEnabled() and add.style.rest or add.style.disabled
-            assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == want, 'filled Add')
+            local accent = theme.colors.accent
+            -- Nothing typed: disabled, a faint fill and cream text (readable).
+            -- (The stub's SetText fires no OnTextChanged, nor SetEnabled OnEnable.)
+            local function typed(text)
+                f.input:SetText(text)
+                list:UpdateForm()
+                add:GetScript(add:IsEnabled() and 'OnEnable' or 'OnDisable')(add)
+            end
+            typed('')
+            assert(not add:IsEnabled() and add.fill:GetAlpha() == add.style.disabled.fill, 'faint fill when disabled')
+            assert(add.label.textColor[1] == accent[1] and add.content:GetAlpha() == 1, 'cream text when disabled')
+            -- Something typed: the solid fill, dark text without the black shadow.
+            typed('Water the plants')
+            assert(add:IsEnabled(), 'typing enables Add')
+            assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == add.style.rest, 'filled Add')
             assert(add.label.textColor[1] < 0.2, 'dark text on the accent')
             assert(add.label.shadow[4] == 0, 'no black shadow under the dark text')
+            typed('')
             local dismiss = popup().dismiss
             assert(dismiss.style.backdrop == 'thin', 'only Add is filled, not Dismiss')
         else
