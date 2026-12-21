@@ -1510,6 +1510,34 @@ step('the task menu is filled inside its border, not past it', function()
     settle()
 end)
 
+step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
+    local list = ns.List
+    list:Open()
+    settle()
+    local f = list.frame
+    for _, id in ipairs({ 'veil', 'wayfarer' }) do
+        assert(app:Set('theme', id))
+        settle()
+        local theme = ns.THEMES[id]
+        local r, g, b, a = f:GetBackdropColor()
+        assert(a == theme.colors.surface[4] and a < 1, id .. ': the window is see-through')
+        assert(f.add.theme == 'minimal', id .. ': buttons draw like Minimal')
+        -- The switch stays opaque: its knob is the surface's color at full alpha.
+        local knob = f.keep.knobOn.tint
+        local surface = theme.colors.surface
+        assert(knob[4] == 1 and math.abs(knob[1] - surface[1]) < 1e-9, id .. ': opaque knob')
+        -- The off track's border is drawn as it looks over the surface.
+        local edge = f.keep.offParts[1].tint
+        local border = theme.colors.border
+        local want = border[1] * border[4] + surface[1] * (1 - border[4])
+        assert(edge[4] == 1 and math.abs(edge[1] - want) < 1e-9, id .. ': border flattened')
+    end
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(f.add.theme == 'forever')
+    f:Hide()
+end)
+
 step('Escape leaves the list open unless the setting says so', function()
     local function closesOnEscape(name)
         for _, entry in ipairs(UISpecialFrames) do if entry == name then return true end end

@@ -300,8 +300,7 @@ end
 -- A theme role's color in the current skin, or an RGBA table as is.
 local function themeColor(color)
     if type(color) == 'table' then return color end
-    local themes = ns.SomethingNeedDoing.Themes
-    local theme = app:Get('theme') == 'forever' and themes.forever or themes.modern
+    local theme = ns.THEMES and ns.THEMES[app:Get('theme')] or ns.SomethingNeedDoing.Themes.modern
     return theme.colors[color] or Kit.WHITE
 end
 
@@ -486,9 +485,11 @@ end
 
 -- Skin changes restyle drawn buttons and restore tints; font changes refit
 -- every button.
+local switches = setmetatable({}, { __mode = 'k' })
 local buttonScope = app:Scope('kit-buttons')
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
     for texture, alpha in pairs(tinted) do texture:SetAlpha(alpha) end
+    for switch in pairs(switches) do Kit.PaintSwitchColors(switch) end
     for frame in pairs(Kit.solids) do Kit.PlaceSolid(frame) end
     for button in pairs(buttons) do
         skin(button)
@@ -543,12 +544,29 @@ end
 -- switch art, so it's drawn from a pill (Media/Pill) and a disc
 -- (Media/Circle) in the skin's colors, like the inputs: off, a dark track
 -- with a border and a dim knob on the left; on, a gold track with a dark knob
--- on the right. Every part is opaque so overlaps don't show. It works like a
--- checkbox: SetChecked, GetChecked, a click flips it, FitLabel after fonts
--- change.
+-- on the right. Every part is opaque so overlaps don't show, even in a
+-- see-through skin: a color with alpha is drawn as it looks over the skin's
+-- surface. It works like a checkbox: SetChecked, GetChecked, a click flips
+-- it, FitLabel after fonts change.
 local PILL = 'Interface\\AddOns\\Wanderlist\\Media\\Pill'
 local CIRCLE = 'Interface\\AddOns\\Wanderlist\\Media\\Circle'
 local SWITCH_W, SWITCH_H, KNOB_INSET = 32, 16, 2
+
+-- A theme color made opaque: as it looks over the surface.
+local function opaque(role)
+    local color, surface = themeColor(role), themeColor('surface')
+    local a = role == 'surface' and 1 or (color[4] or 1)
+    return {
+        color[1] * a + surface[1] * (1 - a),
+        color[2] * a + surface[2] * (1 - a),
+        color[3] * a + surface[3] * (1 - a),
+        1,
+    }
+end
+
+function Kit.PaintSwitchColors(switch)
+    for texture, role in pairs(switch.roles) do texture:SetVertexColor(unpack(opaque(role))) end
+end
 
 local function paintSwitch(switch)
     local on = switch:GetChecked() and true or false
@@ -560,13 +578,14 @@ function Kit.Switch(parent, label, onClick)
     local switch = CreateFrame('CheckButton', nil, parent)
     switch.isCheckbox = true
     switch:SetSize(SWITCH_W, SWITCH_H)
+    -- texture -> theme role, painted opaque (Kit.PaintSwitchColors).
+    switch.roles = {}
     local function part(file, layer, sublevel, role, inset)
         local texture = switch:CreateTexture(nil, layer, nil, sublevel)
         texture:SetTexture(file)
         texture:SetPoint('TOPLEFT', inset, -inset)
         texture:SetPoint('BOTTOMRIGHT', -inset, inset)
-        Kit.Check(app.ui:Color(texture, role))
-        Kit.SetTint(texture, 1)
+        switch.roles[texture] = role
         return texture
     end
     local function knob(role, point, x)
@@ -574,8 +593,7 @@ function Kit.Switch(parent, label, onClick)
         texture:SetTexture(CIRCLE)
         texture:SetSize(SWITCH_H - KNOB_INSET * 2, SWITCH_H - KNOB_INSET * 2)
         texture:SetPoint(point, x, 0)
-        Kit.Check(app.ui:Color(texture, role))
-        Kit.SetTint(texture, 1)
+        switch.roles[texture] = role
         return texture
     end
     switch.knobOn = knob('surface', 'RIGHT', -KNOB_INSET)
@@ -612,6 +630,8 @@ function Kit.Switch(parent, label, onClick)
     end
     switch:FitLabel()
     switch:SetChecked(false)
+    Kit.PaintSwitchColors(switch)
+    switches[switch] = true
     return switch
 end
 

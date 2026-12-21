@@ -226,11 +226,14 @@ Settings > General > Skin:
 
 - **WoW Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
+- **Veil** (experimental): Minimal made lighter: see-through dark glass with a faint hairline border.
+- **Wayfarer** (experimental): the same, in Wanderlist's own green with cream accents.
 
 Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
-add a theme to `app:Appearance` in `Wanderlist/App.lua` and its ID to the `theme`
-setting's values. Note that only SND's untouched Forever preset gets the game
+add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
+setting's values; every skin but WoW Forever draws like Minimal, in its own
+colors. Note that only SND's untouched Forever preset gets the game
 artwork; recoloring or relabeling it makes it a flat theme.
 
 ## Layout

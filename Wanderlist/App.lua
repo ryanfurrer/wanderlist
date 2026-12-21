@@ -19,7 +19,7 @@ ns.app = app
 app:Settings({
     savedVariables = { 'WanderlistSettings' },
     fields = {
-        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever' }, label = 'Skin' },
+        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'wayfarer' }, label = 'Skin' },
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
         scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
@@ -72,15 +72,34 @@ app:Settings({
     },
 })
 
--- Two skins. "Minimal" reuses SND's Modern palette (flat, thin borders).
+-- The skins. "Minimal" reuses SND's Modern palette (flat, thin borders).
 -- "WoW Forever" must stay identical to SND's preset: that is what turns on the
--- game's own dialog artwork, so it can't be relabeled or recolored.
+-- game's own dialog artwork, so it can't be relabeled or recolored. "Veil"
+-- and "Wayfarer" are lighter takes on Minimal (experimental): see-through
+-- windows with a faint hairline border, Veil in dark glass, Wayfarer in
+-- Wanderlist's own green with cream instead of gold. Every skin but WoW
+-- Forever draws like Minimal; only the colors differ.
 local minimal = {}
 for key, value in pairs(SND.Themes.modern) do minimal[key] = value end
 minimal.label = 'Minimal'
+local veil = {
+    label = 'Veil', border = 'thin',
+    colors = {
+        surface = { 0.03, 0.04, 0.055, 0.66 }, border = { 1, 1, 1, 0.14 },
+        accent = { 0.89, 0.83, 0.66, 1 }, text = { 0.93, 0.94, 0.95, 1 }, muted = { 0.66, 0.67, 0.70, 1 },
+    },
+}
+local wayfarer = {
+    label = 'Wayfarer', border = 'thin',
+    colors = {
+        surface = { 0.063, 0.172, 0.161, 0.82 }, border = { 0.63, 0.78, 0.72, 0.30 },
+        accent = { 0.925, 0.85, 0.66, 1 }, text = { 0.93, 0.945, 0.92, 1 }, muted = { 0.62, 0.72, 0.69, 1 },
+    },
+}
+ns.THEMES = { minimal = minimal, forever = SND.Themes.forever, veil = veil, wayfarer = wayfarer }
 app:Appearance({
     defaultTheme = 'forever',
-    themes = { minimal = minimal, forever = SND.Themes.forever },
+    themes = ns.THEMES,
 })
 
 -- Small read-only projections for views. TaskStore stays the source of truth.
