@@ -73,8 +73,9 @@ app:Settings({
 })
 
 -- The skins. "Minimal" reuses SND's Modern palette (flat, thin borders).
--- "WoW Forever" must stay identical to SND's preset: that is what turns on the
--- game's own dialog artwork, so it can't be relabeled or recolored. "Veil"
+-- Forever must stay identical to SND's preset: that is what turns on the
+-- game's own dialog artwork, so it can't be relabeled or recolored here (the
+-- Skin list in Options.lua shows it as "Forever", not SND's "WoW Forever"). "Veil"
 -- and "Wayfarer" are lighter takes on Minimal (experimental): see-through
 -- windows with a faint hairline border, Veil in dark glass, Wayfarer in
 -- Wanderlist's own green with cream instead of gold. "Trail" (experimental)

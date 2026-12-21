@@ -222,22 +222,24 @@ The rules live in `Wanderlist/Tracker.lua` (when to check and announce) and
 
 ### Skins
 
-Settings > General > Skin:
+Settings > General > Skin (Forever first, then A-Z):
 
-- **WoW Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
+- **Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
 - **Veil** (experimental): Minimal made lighter: see-through dark glass with a faint hairline border.
 - **Frost**, **Mist** and **Sea glass** (experimental): frosted glass, drawn (addons can't blur what's behind a window): a fine grain, a sheen and lit or shaded inner edges, over glass opaque enough to soften the world behind. Frost is icy dark glass with a bevel, a glint from the corner and ice-blue headers; Mist is slate glass with a lit top edge; Sea glass is Wayfarer's green as frosted glass.
-- **Wayfarer** (experimental): the same, in Wanderlist's own green with cream accents.
-- **Trail** (experimental): no window at all, like the game's quest tracker: a shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
+- **Wayfarer** (experimental): the same, in Wanderlist's own green with cream accents. Wayfarer and Sea glass fill the primary button (Add, the popup's Dismiss) with the accent.
+- **Trail** (experimental): no window at all, like the game's quest tracker: a soft shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
 
 Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
 add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
-setting's values; every skin but WoW Forever and Trail draws like Minimal, in
-its own colors (`Kit.Look()`). Windows go through `Kit.Dialog` (not
+setting's values; every skin but Forever and Trail draws like Minimal, in
+its own colors (`Kit.Look()`), and can change a button variant's look in Kit's
+`SKIN_STYLES`. Windows go through `Kit.Dialog` (not
 `ui:Style(frame, 'dialog')`) so Trail can take their panel away. Note that only SND's untouched Forever preset gets the game
-artwork; recoloring or relabeling it makes it a flat theme.
+artwork; recoloring or relabeling it makes it a flat theme. Its label (SND's
+"WoW Forever") is changed only in the Skin list (`Options.lua`).
 
 ## Layout
 

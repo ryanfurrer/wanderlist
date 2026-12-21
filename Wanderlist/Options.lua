@@ -3,6 +3,23 @@ local _, ns = ...
 local app = ns.app
 local SND = ns.SomethingNeedDoing
 
+-- The Skin list: Forever first (shown without SND's "WoW " prefix; its label
+-- can't change in the theme itself, see App.lua), then the rest A-Z.
+local function skinChoices()
+    local choices, forever = {}, nil
+    for _, choice in ipairs(app.ui:Themes()) do
+        if choice.value == 'forever' then
+            forever = { value = choice.value, label = 'Forever' }
+        else
+            choices[#choices + 1] = { value = choice.value, label = choice.label }
+        end
+    end
+    table.sort(choices, function(a, b) return a.label:lower() < b.label:lower() end)
+    if forever then table.insert(choices, 1, forever) end
+    return choices
+end
+ns.SkinChoices = skinChoices
+
 ns.options = app:Options({
     title = 'Wanderlist',
     footer = app.version,
@@ -14,7 +31,7 @@ ns.options = app:Options({
                 {
                     title = 'Look',
                     controls = {
-                        { type = 'select', key = 'theme', label = 'Skin', choices = app.ui:Themes() },
+                        { type = 'select', key = 'theme', label = 'Skin', choices = skinChoices() },
                         { type = 'font', key = 'font', label = 'Font' },
                         { type = 'slider', key = 'fontSize', label = 'Text size', step = 1, editable = true },
                         { type = 'slider', key = 'scale', label = 'Window scale', format = 'percent', step = 0.05 },

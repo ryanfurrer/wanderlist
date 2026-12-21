@@ -174,18 +174,18 @@ end
 ---------------------------------------------------------------- buttons
 -- Buttons in the variants and sizes of shadcn/ui's Button:
 --
---   variant  'default'      The primary button. In WoW Forever, the game's red
+--   variant  'default'      The primary button. In Forever, the game's red
 --                           button with white text.
 --            'outline'      Just a border.
 --            'secondary'    Quieter than default, for an action beside one.
---                           In WoW Forever, SND's dark bordered button.
+--                           In Forever, SND's dark bordered button.
 --            'ghost'        Nothing until you point at it, then secondary's
 --                           fill without its border. For small, frequent
 --                           actions that shouldn't compete with the content.
---            'destructive'  For deleting. In WoW Forever, the red button with
+--            'destructive'  For deleting. In Forever, the red button with
 --                           yellow text; in Minimal, red.
 --            'link'         Clickable text.
---   In the WoW Forever skin each is built from the game's own pieces (see
+--   In the Forever skin each is built from the game's own pieces (see
 --   STYLES below), so they feel like WoW; Minimal keeps them flat.
 --   size     'xs' 18, 'sm' 20, 'default' 24, 'lg' 28 tall;
 --            'icon-xs', 'icon-sm', 'icon', 'icon-lg': square, icon only.
@@ -212,7 +212,7 @@ local SIZES = {
 }
 Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg' }
 
--- Colors outside the themes. The WoW Forever skin must stay identical to
+-- Colors outside the themes. The Forever skin must stay identical to
 -- SND's preset (that's what turns on the game's dialog art), so it can't gain
 -- any. DANGER reads on both skins' dark backgrounds; GOLD and WHITE are the
 -- game's own text colors (NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR).
@@ -229,12 +229,14 @@ local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 --   border              a 1-pixel outline (theme role)
 --   underline           a line under the text on hover
 --   dim                 content alpha at rest
+--   disabled            fill and content alpha when disabled (else rest
+--                       fill times DISABLED, content DISABLED)
 --   backdrop            SND's control look, copied: 'game' (Forever's dark
 --                       fill and tooltip border), 'edge' (that border alone)
 --                       or 'thin' (Minimal's line around the surface color).
 --                       The border lights up (hoverEdge, else accent) when
 --                       pointed at; disabled fades the whole button, like SND.
--- WoW Forever uses the game's own pieces, so they feel like WoW:
+-- Forever uses the game's own pieces, so they feel like WoW:
 --   art                 an atlas per state, stretched with SLICE-wide edges kept
 --   glow                an atlas added on hover
 --   pressed content moves 1 down and right, like the game's buttons.
@@ -289,6 +291,17 @@ STYLES.trail = {
     ghost = STYLES.minimal.ghost,
     destructive = { color = Kit.DANGER, underline = true },
     link = { color = 'accent', hoverColor = 'text', underline = true },
+}
+-- Skins drawn like Minimal can change a variant's look (by theme id). In
+-- Wayfarer and Sea glass the primary button is filled with the accent, its
+-- text in the panel's dark green (theme colors must exist in every theme, so
+-- it's RGBA here).
+local function filled(text)
+    return { color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, disabled = 0.45 }
+end
+local SKIN_STYLES = {
+    wayfarer = { default = filled({ 0.063, 0.172, 0.161, 1 }) },
+    seaglass = { default = filled({ 0.07, 0.2, 0.18, 1 }) },
 }
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
@@ -374,7 +387,7 @@ local function paint(button)
     local lit = now == 'hover' or now == 'pressed'
     if button.fill then
         button.fill:SetShown(style.fill ~= nil)
-        button.fill:SetAlpha(now == 'disabled' and (style.rest or 0) * DISABLED or style[now] or 0)
+        button.fill:SetAlpha(now == 'disabled' and (style.disabled or (style.rest or 0) * DISABLED) or style[now] or 0)
     end
     if button.art then
         local art = style.art
@@ -400,7 +413,7 @@ local function paint(button)
         button.content:SetAlpha(1)
     else
         button:SetAlpha(1)
-        button.content:SetAlpha(now == 'disabled' and DISABLED or (now == 'rest' and style.dim) or 1)
+        button.content:SetAlpha(now == 'disabled' and (style.disabled or DISABLED) or (now == 'rest' and style.dim) or 1)
     end
     -- The game's buttons push their label down and right while pressed.
     local push = (button.theme == 'forever' and now == 'pressed') and 1 or 0
@@ -437,6 +450,8 @@ local function skin(button)
         if type(fallback) == 'string' then fallback = STYLES.forever[fallback] end
         if fallback then style = fallback else theme, style = 'minimal', STYLES.minimal[button.variant] end
     end
+    local own = theme == 'minimal' and SKIN_STYLES[app:Get('theme')]
+    if own and own[button.variant] then style = own[button.variant] end
     button.theme, button.style = theme, style
 
     if style.fill then
@@ -861,7 +876,7 @@ function Kit.SavePosition(frame)
 end
 
 -- A solid layer under a window's background. The game's dialog background
--- (WoW Forever) is see-through, which is fine for a window over the world but
+-- (Forever) is see-through, which is fine for a window over the world but
 -- not for one that opens over another window, like the location suggestions
 -- over the list. It sits inside the border: SND's backdrop insets per skin.
 local SOLID_INSET = { forever = 11, minimal = 3 }
@@ -907,7 +922,7 @@ local windowScope = app:Scope('kit-windows')
 -- past the window so the text sits on the dark part.
 Kit.dialogs = setmetatable({}, { __mode = 'k' })
 local SHADE = 'Interface\\AddOns\\Wanderlist\\Media\\Shade'
-local SHADE_ALPHA, SHADE_SPILL = 0.75, 14
+local SHADE_ALPHA, SHADE_SPILL = 0.75, 44
 local GRAIN = 'Interface\\AddOns\\Wanderlist\\Media\\Grain'
 local GLINT = 'Interface\\AddOns\\Wanderlist\\Media\\Glint'
 -- The frosted skins' drawn frost (ns.FROST), inside the window's 1-pixel
@@ -1207,7 +1222,7 @@ function Kit.Scroller(parent)
     return scroller
 end
 
--- In WoW Forever a menu gets an opaque fill, like SND's StyleMenu gives it.
+-- In Forever a menu gets an opaque fill, like SND's StyleMenu gives it.
 -- StyleMenu (SND 0.6.2) stretches that fill over the whole menu frame, but the
 -- frame also holds the border's drop shadow, so the fill spills past the
 -- border, most at the bottom. Ours sits inside the border, clear of its

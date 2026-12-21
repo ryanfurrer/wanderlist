@@ -1525,6 +1525,15 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
         local r, g, b, a = f:GetBackdropColor()
         assert(a == theme.colors.surface[4] and a < 1, id .. ': the window is see-through')
         assert(f.add.theme == 'minimal', id .. ': buttons draw like Minimal')
+        -- Wayfarer's Add is filled with the accent; Veil's is Minimal's outlined one.
+        local add = f.add
+        if id == 'wayfarer' then
+            local want = add:IsEnabled() and add.style.rest or add.style.disabled
+            assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == want, 'filled Add')
+            assert(add.label.textColor[1] < 0.2, 'dark text on the accent')
+        else
+            assert(add.style.backdrop == 'thin' and not (add.fill and add.fill:IsShown()), 'outlined Add')
+        end
         -- The switch stays opaque: its knob is the surface's color at full alpha.
         local knob = f.keep.knobOn.tint
         local surface = theme.colors.surface
@@ -1540,6 +1549,12 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
     assert(app:Set('theme', 'forever'))
     settle()
     assert(f.add.theme == 'forever')
+    assert(not (f.add.fill and f.add.fill:IsShown()), 'the fill goes with the skin')
+    -- The Skin list: Forever first, then A-Z.
+    local labels = {}
+    for _, choice in ipairs(ns.SkinChoices()) do labels[#labels + 1] = choice.label end
+    assert(table.concat(labels, ',') == 'Forever,Frost,Minimal,Mist,Sea glass,Trail,Veil,Wayfarer',
+        table.concat(labels, ','))
     f:Hide()
 end)
 
