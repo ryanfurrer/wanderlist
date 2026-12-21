@@ -922,7 +922,9 @@ local windowScope = app:Scope('kit-windows')
 -- past the window so the text sits on the dark part.
 Kit.dialogs = setmetatable({}, { __mode = 'k' })
 local SHADE = 'Interface\\AddOns\\Wanderlist\\Media\\Shade'
-local SHADE_ALPHA, SHADE_SPILL = 0.75, 44
+-- It reaches past the window (further on the left, where it fades in over a
+-- longer way) so its soft edges fall mostly outside, not under the text.
+local SHADE_ALPHA, SHADE_SPILL, SHADE_LEFT = 0.75, 44, 72
 local GRAIN = 'Interface\\AddOns\\Wanderlist\\Media\\Grain'
 local GLINT = 'Interface\\AddOns\\Wanderlist\\Media\\Glint'
 -- The frosted skins' drawn frost (ns.FROST), inside the window's 1-pixel
@@ -1005,7 +1007,7 @@ function Kit.Dialog(frame)
     local shade = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
     shade:SetTexture(SHADE)
     shade:SetVertexColor(0, 0, 0, SHADE_ALPHA)
-    shade:SetPoint('TOPLEFT', -SHADE_SPILL, SHADE_SPILL)
+    shade:SetPoint('TOPLEFT', -SHADE_LEFT, SHADE_SPILL)
     shade:SetPoint('BOTTOMRIGHT', 0, -SHADE_SPILL)
     frame.shade = shade
     makeFrost(frame)

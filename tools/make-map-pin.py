@@ -97,7 +97,7 @@ px = shade.load()
 for x in range(SW):
     u = (x + 0.5) / SW
     across = 1 - 0.3 * smooth(u / 0.6) if u < 0.6 else 0.7 * (1 - soft((u - 0.6) / 0.4))
-    across *= soft(u / 0.16)
+    across *= soft(u / 0.22)
     for y in range(SH):
         v = (y + 0.5) / SH
         down = soft(v / 0.14) * soft((1 - v) / 0.14)

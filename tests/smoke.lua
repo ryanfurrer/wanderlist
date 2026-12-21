@@ -1544,7 +1544,9 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
         local want = border[1] * border[4] + surface[1] * (1 - border[4])
         assert(edge[4] == 1 and math.abs(edge[1] - want) < 1e-9, id .. ': border flattened')
         -- A tinted line keeps the skin's faint border: its tint times the border's alpha.
-        assert(math.abs(f.toolbar.line:GetAlpha() - 0.6 * border[4]) < 1e-9, id .. ': faint toolbar line')
+        local line = f:CreateTexture(nil, 'ARTWORK')
+        ns.Kit.Tint(line, 'border', 0.6)
+        assert(math.abs(line:GetAlpha() - 0.6 * border[4]) < 1e-9, id .. ': faint tinted line')
     end
     assert(app:Set('theme', 'forever'))
     settle()

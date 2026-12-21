@@ -181,12 +181,6 @@ function List:Build()
     f.toolbar:SetHeight(TOOLBAR)
     f.toolbar:SetPoint('TOPLEFT', f.keep, 'BOTTOMLEFT', 0, -10)
     f.toolbar:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
-    f.toolbar.line = f.toolbar:CreateTexture(nil, 'ARTWORK')
-    f.toolbar.line:SetHeight(1)
-    f.toolbar.line:SetPoint('BOTTOMLEFT')
-    f.toolbar.line:SetPoint('BOTTOMRIGHT')
-    Kit.Tint(f.toolbar.line, 'border', 0.6)
-    Kit.Fade(f.toolbar.line, 'border')
     f.selMode = Kit.Button(f.toolbar, {
         label = 'Multi-select', variant = 'outline', size = 'sm',
         tooltip = { 'Multi-select', function()
