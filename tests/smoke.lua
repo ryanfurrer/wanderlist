@@ -43,6 +43,8 @@ function methods:GetAlpha() return self.alpha or 1 end
 function methods:SetVertexColor(r, g, b, a) self.tint = { r, g, b, a }; self.alpha = a or 1 end
 local setTextColor = methods.SetTextColor
 function methods:SetShadowColor(...) self.shadow = { ... } end
+function methods:SetFrameStrata(strata) self.strata = strata end
+function methods:GetFrameStrata() return self.strata or 'MEDIUM' end
 function methods:SetTextColor(...)
     if self.kind == 'Texture' then return self:SetVertexColor(...) end
     return setTextColor(self, ...)
@@ -1792,9 +1794,24 @@ step('the minimap shows the zone\'s tasks, and Alt-click adds one there', functi
 
     local overlay = _G.WanderlistMinimapClicks
     assert(overlay and not overlay.mouseEnabled, 'plain clicks still ping')
+    -- Only while the cursor is over the minimap.
+    local hovering = false
+    Minimap.IsMouseOver = function() return hovering end
+    Minimap:SetFrameStrata('LOW')
     altDown = true
     W.event('MODIFIER_STATE_CHANGED', 'LALT', 1)
+    assert(not overlay.mouseEnabled, 'Alt elsewhere: the minimap is left alone')
+    -- Alt checked while over the minimap, without the game's modifier event.
+    hovering = true
+    settle(0.1)
     assert(overlay.mouseEnabled, 'Alt down: Wanderlist takes the click')
+    assert(overlay:GetFrameStrata() == 'MEDIUM', 'over a minimap addon\'s frames while Alt is down')
+    altDown = false
+    settle(0.1)
+    assert(not overlay.mouseEnabled and overlay:GetFrameStrata() == 'LOW', 'back under them after')
+    altDown = true
+    W.event('MODIFIER_STATE_CHANGED', 'LALT', 1)
+    assert(overlay.mouseEnabled)
     -- Alt let go without the game saying so: pointing at it lets go too.
     altDown = false
     overlay.scripts.OnEnter(overlay)
@@ -1807,9 +1824,35 @@ step('the minimap shows the zone\'s tasks, and Alt-click adds one there', functi
     assert(quick:IsOpen() and quick.place.kind == 'spot', 'east of Goldshire: a spot')
     assert(quick.place.label == 'Elwynn Forest (47.0, 62.0)', quick.place.label)
     quick.frame:Hide()
+    -- A round minimap's corner isn't on it; a square one's is (GetMinimapShape).
+    cursor[1], cursor[2] = 1000 + 56, 500 + 56 -- 80 yards east and north
+    overlay.scripts.OnClick(overlay, 'LeftButton')
+    assert(not quick:IsOpen(), 'off the round minimap')
+    GetMinimapShape = function() return 'SQUARE' end
+    overlay.scripts.OnClick(overlay, 'LeftButton')
+    assert(quick:IsOpen() and quick.place.kind == 'spot', 'a square minimap\'s corner')
+    quick.frame:Hide()
+    GetMinimapShape = nil
+    -- Something over the click layer even so: the minimap's own click adds it.
+    overlay:EnableMouse(false)
+    cursor[1], cursor[2] = 1000 + 35, 500
+    Minimap.scripts.OnMouseUp(Minimap, 'LeftButton')
+    assert(quick:IsOpen(), 'the minimap\'s Alt-click adds a task too')
+    quick.frame:Hide()
+    assert(ns.MapPins.MinimapReport().missed, 'and /wl mapdebug can say so')
+    local said = {}
+    local notify = ns.Notify
+    ns.Notify = function(text) said[#said + 1] = text end
+    for key, fn in pairs(SlashCmdList) do
+        if type(key) == 'string' and key:find('WANDERLIST') then fn('mapdebug') end
+    end
+    ns.Notify = notify
+    assert(table.concat(said, '\n'):find('Minimap: shape ROUND'), table.concat(said, '\n'))
     altDown = false
     W.event('MODIFIER_STATE_CHANGED', 'LALT', 0)
     assert(not overlay.mouseEnabled)
+    hovering = false
+    Minimap.IsMouseOver = nil
     cursor[1], cursor[2] = 1000, 600
 
     assert(app:Set('minimapIcons', false))

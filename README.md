@@ -86,6 +86,11 @@ the cursor. This uses OpenMap's own API
 opens at the click with the place filled in: the subzone there (if you've
 explored it), else that spot (at your spot radius). On a continent, it's the
 zone. **Change** picks another place. Plain clicks still do what they always do.
+Square minimaps (from minimap addons) work too: Wanderlist reads the shape from
+`GetMinimapShape`, the convention those addons follow. While Alt is held over
+the minimap, the click layer rises a frame strata above it, over any frames a
+minimap addon (EllesmereUI, say) lays on top; if the minimap still gets the
+click, Wanderlist adds the task from it anyway and `/wl mapdebug` says so.
 
 ### Quests
 
@@ -226,10 +231,10 @@ Settings > General > Skin (Forever first, then A-Z):
 
 - **Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
-- **Veil** (experimental): Minimal made lighter: see-through dark glass with a faint hairline border.
-- **Frost**, **Mist** and **Sea glass** (experimental): frosted glass, drawn (addons can't blur what's behind a window): a fine grain, a sheen and lit or shaded inner edges, over glass opaque enough to soften the world behind. Frost is icy dark glass with a bevel, a glint from the corner and ice-blue headers; Mist is slate glass with a lit top edge; Sea glass is Wayfarer's green as frosted glass.
-- **Wayfarer** (experimental): the same, in Wanderlist's own green with cream accents. Wayfarer and Sea glass fill the Add buttons with the accent.
-- **Trail** (experimental): no window at all, like the game's quest tracker: a soft shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
+- **Veil**: Minimal made lighter: see-through dark glass with a faint hairline border.
+- **Frost**, **Mist** and **Sea glass**: frosted glass, drawn (addons can't blur what's behind a window): a fine grain, a sheen and lit or shaded inner edges, over glass opaque enough to soften the world behind. Frost is icy dark glass with a bevel, a glint from the corner and ice-blue headers; Mist is slate glass with a lit top edge; Sea glass is Wayfarer's green as frosted glass.
+- **Wayfarer**: like Veil, see-through with a hairline border, in Wanderlist's own green with cream accents. Wayfarer and Sea glass fill the Add buttons with the accent.
+- **Trail**: no window at all, like the game's quest tracker: a soft shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
 
 Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,

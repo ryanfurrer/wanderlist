@@ -97,9 +97,39 @@ function Pins.MinimapPoint(view, right, up)
     return view.x + east / view.width, view.y - north / view.height
 end
 
--- Whether an offset is inside the (round) minimap.
-function Pins.OnMinimap(view, right, up)
-    return right * right + up * up <= view.radius * view.radius
+-- Minimap shapes, as minimap addons report them (GetMinimapShape, the
+-- convention LibDBIcon uses): for each quarter, whether its edge is round.
+-- Quarters: 1 bottom-right, 2 bottom-left, 3 top-right, 4 top-left.
+local ROUNDED = {
+    ROUND = { true, true, true, true },
+    SQUARE = { false, false, false, false },
+    ['CORNER-TOPLEFT'] = { false, false, false, true },
+    ['CORNER-TOPRIGHT'] = { false, false, true, false },
+    ['CORNER-BOTTOMLEFT'] = { false, true, false, false },
+    ['CORNER-BOTTOMRIGHT'] = { true, false, false, false },
+    ['SIDE-LEFT'] = { false, true, false, true },
+    ['SIDE-RIGHT'] = { true, false, true, false },
+    ['SIDE-TOP'] = { false, false, true, true },
+    ['SIDE-BOTTOM'] = { true, true, false, false },
+    ['TRICORNER-TOPLEFT'] = { false, true, true, true },
+    ['TRICORNER-TOPRIGHT'] = { true, false, true, true },
+    ['TRICORNER-BOTTOMLEFT'] = { true, true, false, true },
+    ['TRICORNER-BOTTOMRIGHT'] = { true, true, true, false },
+}
+
+-- Whether an offset is inside the minimap. shape: GetMinimapShape's answer
+-- (default round). aspect: its height over its width (default 1), for a
+-- minimap that isn't as tall as it is wide.
+function Pins.OnMinimap(view, right, up, shape, aspect)
+    local radius, tall = view.radius, view.radius * (aspect or 1)
+    local quarter = 1
+    if right < 0 then quarter = quarter + 1 end
+    if up > 0 then quarter = quarter + 2 end
+    local round = (ROUNDED[shape or 'ROUND'] or ROUNDED.ROUND)[quarter]
+    if round then
+        return (right / radius) ^ 2 + (up / tall) ^ 2 <= 1
+    end
+    return math.abs(right) <= radius and math.abs(up) <= tall
 end
 
 return Pins

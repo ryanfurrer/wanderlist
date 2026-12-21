@@ -479,6 +479,16 @@ test('minimap offsets turn with the player and back', function()
     assert(math.abs(right - 50) < 1e-9 and math.abs(up - 50) < 1e-9, 'north-east is up and right')
     assert(Pins.OnMinimap(view, right, up))
     assert(not Pins.OnMinimap(view, 80, 80), 'outside the round minimap')
+    -- Square minimaps (GetMinimapShape) keep their corners.
+    assert(Pins.OnMinimap(view, 80, 80, 'SQUARE') and Pins.OnMinimap(view, -95, -95, 'SQUARE'), 'square corners')
+    assert(not Pins.OnMinimap(view, 101, 0, 'SQUARE'), 'past a square edge')
+    assert(not Pins.OnMinimap(view, 80, 80, 'UNKNOWN'), 'an unknown shape counts as round')
+    -- Mixed shapes: CORNER-TOPLEFT has a round top-left, the rest square;
+    -- TRICORNER-TOPLEFT a square bottom-right, the rest round.
+    assert(not Pins.OnMinimap(view, -80, 80, 'CORNER-TOPLEFT') and Pins.OnMinimap(view, 80, -80, 'CORNER-TOPLEFT'))
+    assert(Pins.OnMinimap(view, 80, -80, 'TRICORNER-TOPLEFT') and not Pins.OnMinimap(view, -80, 80, 'TRICORNER-TOPLEFT'))
+    -- A minimap half as tall as it is wide.
+    assert(Pins.OnMinimap(view, 0, 45, 'SQUARE', 0.5) and not Pins.OnMinimap(view, 0, 55, 'SQUARE', 0.5))
     -- Facing west, with a rotating minimap: west is up.
     view.facing = math.pi / 2
     right, up = Pins.MinimapOffset(view, 0.45, 0.5)

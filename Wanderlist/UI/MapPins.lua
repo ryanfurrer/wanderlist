@@ -11,8 +11,11 @@
 --     box opens with the place filled in (Locator.PlaceAt picks it).
 -- The world map gets a data provider of its own, with a click handler ahead of
 -- the game's (so Alt-click doesn't also open the zone you clicked). The
--- minimap gets a click layer that only takes the mouse while Alt is held, so
--- plain clicks still ping. With OpenMap's stitched map, see OpenMap.lua.
+-- minimap gets a click layer that only takes the mouse while Alt is held over
+-- it, so plain clicks still ping. While it does, it rises a frame strata above
+-- the minimap's, over whatever a minimap addon (EllesmereUI, say) lays on top.
+-- Square and other minimap shapes come from GetMinimapShape, the convention
+-- minimap addons follow. With OpenMap's stitched map, see OpenMap.lua.
 local _, ns = ...
 local app, Kit, Pins, Locator, OpenMap = ns.app, ns.Kit, ns.Pins, ns.Locator, ns.OpenMap
 
@@ -375,6 +378,19 @@ local function minimapRadiusUnits()
     return (Minimap:GetWidth() or 0) / 2
 end
 
+-- The minimap's shape (a minimap addon may make it square) and its height
+-- over its width, for Pins.OnMinimap.
+local function minimapShape()
+    local shape
+    if type(GetMinimapShape) == 'function' then
+        local ok, value = pcall(GetMinimapShape)
+        if ok and type(value) == 'string' then shape = value end
+    end
+    local width, height = Minimap:GetWidth() or 0, Minimap:GetHeight() or 0
+    return shape or 'ROUND', (width > 0 and height > 0) and height / width or 1
+end
+MapPins.MinimapShape = minimapShape
+
 function MapPins.PlaceMinimapPins()
     if mini.count == 0 then return end
     local view = Locator.MinimapView()
@@ -385,10 +401,11 @@ function MapPins.PlaceMinimapPins()
         return
     end
     local perYard = minimapRadiusUnits() / view.radius
+    local shape, aspect = minimapShape()
     for index = 1, mini.count do
         local pin = mini.pins[index]
         local right, up = Pins.MinimapOffset(view, pin.data.x, pin.data.y)
-        if Pins.OnMinimap(view, right, up) then
+        if Pins.OnMinimap(view, right, up, shape, aspect) then
             pin:ClearAllPoints()
             pin:SetPoint('CENTER', Minimap, 'CENTER', right * perYard + pin.offset, up * perYard + pin.offset)
             pin:Show()
@@ -434,16 +451,68 @@ function MapPins.MinimapClick()
     local perYard = minimapRadiusUnits() / view.radius
     local right = (cursorX / scale - centerX) / perYard
     local up = (cursorY / scale - centerY) / perYard
-    if not Pins.OnMinimap(view, right, up) then return end
+    if not Pins.OnMinimap(view, right, up, minimapShape()) then return end
     local x, y = Pins.MinimapPoint(view, right, up)
-    if x < 0 or x > 1 or y < 0 or y > 1 then return end
+    if x < 0 or x > 1 or y < 0 or y > 1 then
+        ns.Notify("That's past the edge of this zone's map.")
+        return
+    end
     local place, err = Locator.PlaceAt(view.mapID, x, y, app:Get('spotRadius'))
     if place then ns.QuickAdd:Open(place) else ns.Notify(err) end
 end
 
--- The click layer takes the mouse only while Alt is down.
+-- The frame strata one above the minimap's.
+local STRATA = { 'BACKGROUND', 'LOW', 'MEDIUM', 'HIGH', 'DIALOG', 'FULLSCREEN', 'FULLSCREEN_DIALOG', 'TOOLTIP' }
+local function strataAbove(strata)
+    for index, name in ipairs(STRATA) do
+        if name == strata then return STRATA[math.min(index + 1, #STRATA)] end
+    end
+    return 'MEDIUM'
+end
+
+-- The click layer takes the mouse only while Alt is down over the minimap,
+-- and then sits a strata above it, over any minimap addon's frames.
 function MapPins.UpdateMinimapClicks()
-    if mini.overlay then mini.overlay:EnableMouse(altDown() and app:Get('mapClickAdd') == true) end
+    local overlay = mini.overlay
+    if not overlay then return end
+    local over = Minimap.IsMouseOver == nil or Minimap:IsMouseOver()
+    local take = altDown() and app:Get('mapClickAdd') == true and over
+    if take == overlay.taking then return end
+    overlay.taking = take
+    if take and Minimap.GetFrameStrata then
+        overlay:SetFrameStrata(strataAbove(Minimap:GetFrameStrata()))
+    elseif Minimap.GetFrameStrata then
+        overlay:SetFrameStrata(Minimap:GetFrameStrata())
+        overlay:SetFrameLevel(Minimap:GetFrameLevel() + 2)
+    end
+    overlay:EnableMouse(take)
+end
+
+-- For /wl mapdebug: the click layer's state, and the last Alt-click the
+-- minimap got instead of it (with what was under the cursor then).
+function MapPins.MinimapReport()
+    local overlay = mini.overlay
+    local shape, aspect = minimapShape()
+    local report = {
+        shape = shape, aspect = aspect,
+        taking = overlay and overlay.taking or false,
+        strata = overlay and overlay.GetFrameStrata and overlay:GetFrameStrata() or '?',
+        minimapStrata = Minimap.GetFrameStrata and Minimap:GetFrameStrata() or '?',
+        missed = mini.missed,
+    }
+    return report
+end
+
+-- What's under the cursor, by name (for the report).
+local function underCursor()
+    local names = {}
+    local foci = type(GetMouseFoci) == 'function' and GetMouseFoci() or nil
+    if type(foci) ~= 'table' and type(GetMouseFocus) == 'function' then foci = { GetMouseFocus() } end
+    for _, frame in ipairs(foci or {}) do
+        local ok, name = pcall(frame.GetDebugName or frame.GetName, frame)
+        names[#names + 1] = ok and tostring(name) or '?'
+    end
+    return table.concat(names, ', ')
 end
 
 function MapPins.AttachMinimap()
@@ -459,8 +528,31 @@ function MapPins.AttachMinimap()
     -- If the game missed Alt coming back up (you switched windows, say),
     -- let go of the mouse as soon as it's pointed at.
     overlay:SetScript('OnEnter', MapPins.UpdateMinimapClicks)
+    overlay:SetScript('OnLeave', MapPins.UpdateMinimapClicks)
     overlay:EnableMouse(false)
+    overlay.taking = false
     mini.overlay = overlay
+    -- Alt is checked while the cursor is over the minimap too, not only when
+    -- the game reports a modifier change (MODIFIER_STATE_CHANGED).
+    local watch = CreateFrame('Frame', nil, Minimap)
+    local since = 0
+    watch:SetScript('OnUpdate', function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since < 0.05 then return end
+        since = 0
+        MapPins.UpdateMinimapClicks()
+    end)
+    mini.watch = watch
+    -- If the minimap still gets an Alt-click (something sits over the click
+    -- layer even so), add the task anyway (the game pings as well) and note
+    -- it for /wl mapdebug.
+    if Minimap.HookScript then
+        Minimap:HookScript('OnMouseUp', function(_, button)
+            if button ~= 'LeftButton' or not altDown() or app:Get('mapClickAdd') ~= true then return end
+            mini.missed = { under = underCursor(), taking = overlay.taking }
+            MapPins.MinimapClick()
+        end)
+    end
 end
 
 ---------------------------------------------------------------- wiring

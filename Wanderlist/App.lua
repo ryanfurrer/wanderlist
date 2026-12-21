@@ -76,9 +76,9 @@ app:Settings({
 -- Forever must stay identical to SND's preset: that is what turns on the
 -- game's own dialog artwork, so it can't be relabeled or recolored here (the
 -- Skin list in Options.lua shows it as "Forever", not SND's "WoW Forever"). "Veil"
--- and "Wayfarer" are lighter takes on Minimal (experimental): see-through
+-- and "Wayfarer" are lighter takes on Minimal: see-through
 -- windows with a faint hairline border, Veil in dark glass, Wayfarer in
--- Wanderlist's own green with cream instead of gold. "Trail" (experimental)
+-- Wanderlist's own green with cream instead of gold. "Trail"
 -- has no window at all, like the game's quest tracker: Kit drops our windows'
 -- panel and border for a shade that fades out to the right, inputs become an
 -- underline and buttons gold text (Kit.Look() == 'trail'). Its surface stays
@@ -101,7 +101,7 @@ local wayfarer = {
         accent = { 0.925, 0.85, 0.66, 1 }, text = { 0.93, 0.945, 0.92, 1 }, muted = { 0.62, 0.72, 0.69, 1 },
     },
 }
--- Frosted glass (experimental). Addons can't blur what's behind a window,
+-- Frosted glass. Addons can't blur what's behind a window,
 -- so the frost is drawn on Wanderlist's own windows (Kit.Dialog, ns.FROST):
 -- a fine grain, a sheen and lit or shaded inner edges, over glass opaque
 -- enough to wash the world behind out a little, as blur would.

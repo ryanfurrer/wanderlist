@@ -53,6 +53,13 @@ local function handle(input)
             end
             ns.Notify('Markers shown = ' .. tostring(ns.MapPins._world.count))
         end
+        local mini = ns.MapPins.MinimapReport()
+        ns.Notify(string.format('Minimap: shape %s (height/width %.2f), strata %s; Alt-click layer %s at %s',
+            mini.shape, mini.aspect, mini.minimapStrata, mini.taking and 'on' or 'off', mini.strata))
+        if mini.missed then
+            ns.Notify('The minimap got an Alt-click itself (layer was ' .. (mini.missed.taking and 'on' or 'off')
+                .. '); under the cursor: ' .. (mini.missed.under ~= '' and mini.missed.under or 'nothing'))
+        end
     elseif command == 'buttons' then
         -- Every button style, for checking the look (not in the help list).
         ns.Gallery:Toggle()
