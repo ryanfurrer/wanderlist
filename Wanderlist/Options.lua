@@ -88,8 +88,8 @@ ns.options = app:Options({
                     controls = {
                         {
                             type = 'button', label = 'Key bindings', action = function() ns.OpenKeyBindings() end,
-                            hint = "Opens the game's key bindings at AddOns, where you can set keys to show the list, "
-                                .. 'show tasks for where you are, and add a task where you are.',
+                            hint = "Opens Wanderlist's keys in the game's key bindings: show or hide the list, "
+                                .. 'show or hide tasks here, and add a task where you are.',
                         },
                     },
                 },

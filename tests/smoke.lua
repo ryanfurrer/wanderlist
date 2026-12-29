@@ -177,8 +177,12 @@ C_Map = {
 UiMapPoint = {
     CreateFromCoordinates = function(mapID, x, y) return { uiMapID = mapID, position = CreateVector2D(x, y) } end,
 }
-local superTracked = false
-C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) superTracked = on end }
+local superTracked, trackedQuest = false, nil
+C_SuperTrack = {
+    SetSuperTrackedUserWaypoint = function(on) superTracked = on end,
+    SetSuperTrackedQuestID = function(questID) trackedQuest = questID end,
+    GetSuperTrackedQuestID = function() return trackedQuest end,
+}
 -- Clicks on "|Haddon:...|h" chat links reach addons through this event.
 EventRegistry = { callbacks = {} }
 function EventRegistry:RegisterCallback(event, callback, owner)
@@ -1077,7 +1081,13 @@ step('the popup adds tasks for where you are, and opens by hand', function()
     Wanderlist_ToggleHere()
     assert(f:IsShown(), 'and opens it')
     f:Hide()
-    assert(BINDING_HEADER_WANDERLIST == 'Wanderlist' and BINDING_NAME_WANDERLIST_HERE and BINDING_NAME_WANDERLIST_LIST)
+    local bindings = io.open('Wanderlist/Bindings.xml'):read('*a')
+    for name in bindings:gmatch('<Binding name="([%w_]+)"') do
+        assert(type(_G['BINDING_NAME_' .. name]) == 'string', name .. ' has a name in Key Bindings')
+    end
+    local _, sections = bindings:gsub('category="Wanderlist"', '')
+    local _, total = bindings:gsub('<Binding ', '')
+    assert(total == 3 and sections == total, 'every key is in the Wanderlist section')
     Wanderlist_ToggleList()
     assert(ns.List.frame:IsShown(), 'list key binding')
     ns.List.frame:Hide()
@@ -2280,7 +2290,7 @@ step('a key binding opens the tasks here, ready to type a new one', function()
     f:Hide()
 end)
 
-step('a spot task sets a waypoint: map pin, WaypointUI and TomTom', function()
+step('set waypoint: map pin, WaypointUI and TomTom for a spot; the game for a quest', function()
     local spot = { kind = 'spot', mapID = 1429, zone = 'Elwynn Forest', x = 0.42, y = 0.65, radius = 40,
         label = 'Elwynn Forest (42.0, 65.0)' }
     local ok, task = ns.Command('Add', 'Meet at the stones', { place = spot })
@@ -2296,7 +2306,7 @@ step('a spot task sets a waypoint: map pin, WaypointUI and TomTom', function()
     end
     local zoneRow = rowFor(zoneTask.id)
     zoneRow.more.scripts.OnClick(zoneRow.more)
-    assert(not menuItem(lastMenu, 'Set waypoint'), 'only spots have coordinates to go to')
+    assert(not menuItem(lastMenu, 'Set waypoint'), 'a zone has no one place to go to')
 
     mapPin, superTracked = nil, false
     local row = rowFor(task.id)
@@ -2326,8 +2336,24 @@ step('a spot task sets a waypoint: map pin, WaypointUI and TomTom', function()
     local cannot = { kind = 'spot', mapID = 13, zone = 'Eastern Kingdoms', x = 0.5, y = 0.5, radius = 40, label = 'Eastern Kingdoms (50.0, 50.0)' }
     assert(not ns.Waypoints.Set({ text = 'On a continent', place = cannot }))
     assert(chat[#chat]:find("Couldn't set a waypoint. The game doesn't allow a map pin on that map.", 1, true))
-    ns.Command('Remove', task.id)
-    ns.Command('Remove', zoneTask.id)
+
+    local wetlands = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    table.insert(questLog, { title = 'Wanted: Hogger', questID = 176 })
+    local _, quest = ns.Command('Add', 'Wanted: Hogger', { place = wetlands, quest = 176 })
+    local _, gone = ns.Command('Add', 'An abandoned quest', { place = wetlands, quest = 999 })
+    settle()
+    local questRow = rowFor(quest.id)
+    questRow.more.scripts.OnClick(questRow.more)
+    item = menuItem(lastMenu, 'Set waypoint')
+    assert(item, 'a quest in your log offers Set waypoint, wherever its task is pinned')
+    trackedQuest = nil
+    item.choose()
+    assert(trackedQuest == 176, 'the game tracks the quest, so it points to the objectives, then the turn-in')
+    assert(chat[#chat]:find('Waypoint set for Wanted: Hogger.', 1, true))
+    assert(not ns.Waypoints.CanSet(ns.tasks:Get(gone.id)), 'a quest no longer in the log has nothing to track')
+
+    for _, id in ipairs({ task.id, zoneTask.id, quest.id, gone.id }) do ns.Command('Remove', id) end
+    dropQuest(176)
     ns.List.frame:Hide()
     settle()
 end)
@@ -2393,10 +2419,9 @@ step("what's new: after an update, a chat link and the window", function()
     ns.CHANGELOG, app.version, WanderlistLastVersion = releases, version, nil
 end)
 
-step('settings open the key bindings at AddOns', function()
+step('settings open Wanderlist\'s key bindings', function()
     local opened
-    local section, other = { data = { name = 'AddOns' } }, { data = { name = 'Movement' } }
-    ADDONS = 'AddOns'
+    local section, other = { data = { name = 'Wanderlist' } }, { data = { name = 'AddOns' } }
     Settings = {
         KEYBINDINGS_CATEGORY_ID = 7,
         OpenToCategory = function(id, element) opened = { id = id, element = element } end,
@@ -2415,10 +2440,10 @@ step('settings open the key bindings at AddOns', function()
     end
     assert(button, 'General has a Key bindings button')
     button.scripts.OnClick(button)
-    assert(opened and opened.id == 7 and opened.element == 'AddOns', 'opens Key Bindings at AddOns')
-    assert(section.data.expanded and not other.data.expanded, 'with only the AddOns section expanded')
+    assert(opened and opened.id == 7 and opened.element == 'Wanderlist', 'opens Key Bindings at the Wanderlist section')
+    assert(section.data.expanded and not other.data.expanded, 'with only that section expanded')
     assert(not ns.options:IsShown(), 'and closes Wanderlist settings so they do not cover it')
-    ADDONS, Settings, SettingsPanel = nil, nil, nil
+    Settings, SettingsPanel = nil, nil
 end)
 
 step('no errors reported', function()

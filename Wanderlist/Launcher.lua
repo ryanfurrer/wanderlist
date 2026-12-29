@@ -26,25 +26,24 @@ local function click(mouse)
     end
 end
 
--- Key bindings (Bindings.xml; Key Bindings > AddOns > Wanderlist).
-BINDING_HEADER_WANDERLIST = 'Wanderlist'
+-- Key bindings (Bindings.xml; Key Bindings > Wanderlist).
+local BINDINGS_SECTION = 'Wanderlist'
 BINDING_NAME_WANDERLIST_LIST = 'Show or hide the task list'
-BINDING_NAME_WANDERLIST_HERE = 'Show or hide tasks for where you are'
+BINDING_NAME_WANDERLIST_HERE = 'Show or hide tasks here'
 BINDING_NAME_WANDERLIST_ADD_HERE = 'Add a task where you are'
 function Wanderlist_ToggleList() ns.List:Toggle() end
 function Wanderlist_ToggleHere() ns.Tracker.ToggleHere() end
 function Wanderlist_AddHere() ns.Tracker.AddHere() end
 
--- Opens the game's Key Bindings with the AddOns section expanded, the way the
--- game opens its Movement keys (Blizzard_RPE_TurnStrafe.lua). The section is
--- named after the ADDONS global string (Keybindings.lua, GetBindingCategoryName).
+-- Opens the game's Key Bindings with Wanderlist's section expanded, the way
+-- the game opens its Movement keys (Blizzard_RPE_TurnStrafe.lua).
 function ns.OpenKeyBindings()
     ns.options:Close()
     local category = SettingsPanel:GetCategory(Settings.KEYBINDINGS_CATEGORY_ID)
     for _, initializer in SettingsPanel:GetLayout(category):EnumerateInitializers() do
-        if initializer.data.name == ADDONS then initializer.data.expanded = true end
+        if initializer.data.name == BINDINGS_SECTION then initializer.data.expanded = true end
     end
-    Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, ADDONS)
+    Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, BINDINGS_SECTION)
 end
 
 local function openCount()

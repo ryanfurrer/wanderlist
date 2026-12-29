@@ -44,7 +44,7 @@ Or copy the `Wanderlist` folder into `World of Warcraft\_forever_\Interface\AddO
 You can also click the **minimap button** (left-click: list, Shift-click: the
 popup for where you are, right-click: settings; drag it around the minimap;
 hide it in settings) or the Wanderlist entry in the minimap's addon menu, where
-the client has one. **Key Bindings > AddOns > Wanderlist** has keys for the list,
+the client has one. **Key Bindings > Wanderlist** has keys for the list,
 the popup, and **Add a task where you are** (the popup with the cursor in its box,
 ready to type). **Key bindings** in Settings > General opens it there.
 
@@ -158,8 +158,10 @@ Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it or delete
 it. Tasks for where you are now sort first in their section.
 
-A task pinned to a spot also has **Set waypoint** in its menu. It places the
-game's map pin there and tracks it. With **WaypointUI** installed, WaypointUI
+A quest's task, or a task pinned to a spot, also has **Set waypoint** in its
+menu. For a quest still in your log, the game tracks the quest, so it points
+you to the objectives and then the turn-in. For a spot, it places the game's
+map pin there and tracks it. With **WaypointUI** installed, WaypointUI
 shows the way instead, named after the task (it keeps the map pin in step);
 with **TomTom**, its arrow points there too. These calls live in `Waypoints.lua`.
 

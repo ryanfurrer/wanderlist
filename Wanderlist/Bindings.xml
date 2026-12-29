@@ -1,12 +1,13 @@
 <Bindings>
-    <!-- Key Bindings > AddOns > Wanderlist. Names and functions: Launcher.lua. -->
-    <Binding name="WANDERLIST_LIST" header="WANDERLIST" category="ADDONS">
+    <!-- Key Bindings > Wanderlist: the game names a section after its category
+         (Keybindings.lua, GetBindingCategoryName). Names and functions: Launcher.lua. -->
+    <Binding name="WANDERLIST_LIST" category="Wanderlist">
         Wanderlist_ToggleList()
     </Binding>
-    <Binding name="WANDERLIST_HERE" category="ADDONS">
+    <Binding name="WANDERLIST_HERE" category="Wanderlist">
         Wanderlist_ToggleHere()
     </Binding>
-    <Binding name="WANDERLIST_ADD_HERE" category="ADDONS">
+    <Binding name="WANDERLIST_ADD_HERE" category="Wanderlist">
         Wanderlist_AddHere()
     </Binding>
 </Bindings>

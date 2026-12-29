@@ -1,4 +1,5 @@
--- Quests on the list. All C_QuestLog calls live in this file.
+-- Quests on the list. All C_QuestLog calls, and quest tracking (C_SuperTrack),
+-- live in this file.
 --   * Quests.Add makes a task from a quest: its title, in its zone (the quest
 --     log's heading, when that names a zone), for this character only.
 --   * From the quest log: each quest's right-click menu and its details page
@@ -109,6 +110,16 @@ function Quests.Show(questID)
     end
     if not ok then ns.Notify("Wanderlist couldn't open the quest log.") end
     return ok
+end
+
+-- Has the game guide you to a quest, as clicking its map icon does: to its
+-- objectives, then to where you turn it in. Returns true if it did.
+function Quests.Track(questID)
+    if not (Quests.Available() and Quests.InLog(questID)) then return false end
+    local tracker = C_SuperTrack
+    if not (tracker and tracker.SetSuperTrackedQuestID and tracker.GetSuperTrackedQuestID) then return false end
+    call(tracker.SetSuperTrackedQuestID, questID)
+    return call(tracker.GetSuperTrackedQuestID) == questID
 end
 
 -- Where the quest is turned in, if the game marks it on the map: a spot.
