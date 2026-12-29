@@ -19,6 +19,7 @@ local PAD = Kit.PAD
 local BULLET_X, TEXT_X = 8, 34
 local ITEM_GAP, SECTION_GAP, RELEASE_GAP = 6, 12, 18
 local FOOTER = 24
+local BODY_WIDTH = WIDTH - PAD * 2 - 14
 local LINK = 'addon:Wanderlist:whatsnew'
 -- Wait a moment after the loading screen, so the chat line lands after the
 -- game's own login messages and the window after the list opens.
@@ -48,7 +49,7 @@ function WhatsNew:Build()
     self.scroller = Kit.Scroller(f)
     local scroll = self.scroller.scroll
     scroll:SetPoint('TOPLEFT', f.version, 'BOTTOMLEFT', 0, -SECTION_GAP)
-    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - 14, PAD + FOOTER + SECTION_GAP)
+    scroll:SetWidth(BODY_WIDTH)
 
     f.done = Kit.Button(f, { label = 'Close', width = 84, onClick = function() f:Hide() end })
     f.done:SetPoint('BOTTOMRIGHT', -PAD, PAD)
@@ -99,7 +100,7 @@ function WhatsNew:Render()
     f.again:FitLabel()
     f.version:SetText(releases[1] and releases[1].version or '')
 
-    local width = WIDTH - PAD * 2 - 14
+    local width = BODY_WIDTH
     local content = self.scroller.content
     local rows, y, used = {}, 0, {}
     local function add(kind, text, gap)
@@ -141,7 +142,9 @@ function WhatsNew:Render()
 
     local top = PAD + (f.title:GetStringHeight() or 0) + 6 + (f.version:GetStringHeight() or 0) + SECTION_GAP
     local bottom = SECTION_GAP + FOOTER + PAD
-    f:SetHeight(top + math.min(y, MAX_BODY) + bottom)
+    local body = math.min(y, MAX_BODY)
+    f:SetHeight(top + body + bottom)
+    self.scroller.scroll:SetHeight(body)
     self.scroller:SetItems(rows)
     self.scroller:SetContentHeight(y, width)
 end

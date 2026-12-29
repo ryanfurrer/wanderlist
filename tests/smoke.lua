@@ -25,6 +25,10 @@ function methods:SetResizable(value) self.resizable = value end
 function methods:SetResizeBounds(...) self.resizeBounds = { ... } end
 function methods:StartSizing(corner) self.sizingFrom = corner end
 function methods:GetVerticalScroll() return self.offset or 0 end
+-- MenuTemplates.lua: the dropdown template's OnLoad sets the text translator
+-- the game's menu code calls on every selection.
+WowStyle1DropdownMixin = {}
+function WowStyle1DropdownMixin.OnLoad(self) self.selectionTranslator = function(selection) return selection.text end end
 -- Like the client: a size change runs OnSizeChanged.
 local setSize = methods.SetSize
 function methods:SetSize(width, height)
@@ -600,6 +604,15 @@ step('skins, scale and options panel', function()
     assert(ns.List.frame.scale == 1.2)
     local ok, err = ns.options:Open()
     assert(ok, err and err.message)
+    local function menusCanShowSelection(page)
+        for id, menu in pairs(ns.options._menus) do
+            assert(type(menu.selectionTranslator) == 'function', page .. ' dropdown ' .. id .. ' can show its selection')
+        end
+    end
+    menusCanShowSelection('general')
+    ok, err = ns.options:Open('profiles')
+    assert(ok, err and err.message)
+    menusCanShowSelection('profiles')
     ok, err = ns.options:Open('popup')
     assert(ok, err and err.message)
     local hint
@@ -2350,6 +2363,7 @@ step("what's new: after an update, a chat link and the window", function()
     assert(item:find('Gardens:', 1, true) and item:find('||cffff0000things||r', 1, true),
         'Markdown turns into game text, and text from the notes never becomes color codes: ' .. item)
     assert(window().again:GetChecked(), 'Show after updates is on')
+    assert(not ns.WhatsNew.scroller.bar:IsShown(), 'notes that fit have no scrollbar')
     window().close.scripts.OnClick(window().close)
     assert(not ns.WhatsNew:IsOpen())
 

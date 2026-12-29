@@ -14,6 +14,19 @@ end
 local app = SND:NewAddon(ADDON, { version = addonVersion() })
 ns.app = app
 
+-- SND (UI.lua, ui:Control) builds dropdowns from 'WowStyle1DropdownTemplate,
+-- BackdropTemplate', so the backdrop's OnLoad replaces the dropdown's and the
+-- game's menu code later calls a missing selectionTranslator. Run the skipped
+-- OnLoad until SND fixes the template order upstream.
+local createControl = app.ui.Control
+function app.ui:Control(parent, id, kind)
+    local ok, frame = createControl(self, parent, id, kind)
+    if ok and kind == 'dropdown' and not frame.selectionTranslator then
+        WowStyle1DropdownMixin.OnLoad(frame)
+    end
+    return ok, frame
+end
+
 -- Settings are per SND profile (Profiles page in options). Tasks live separately
 -- in WanderlistDB, owned by Core/TaskStore.lua.
 app:Settings({
