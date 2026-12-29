@@ -146,7 +146,7 @@ function WhatsNew:Render()
     f:SetHeight(top + body + bottom)
     self.scroller.scroll:SetHeight(body)
     self.scroller:SetItems(rows)
-    self.scroller:SetContentHeight(y, width)
+    self.scroller:SetContentHeight(y, width, body)
 end
 
 function WhatsNew:Activate()

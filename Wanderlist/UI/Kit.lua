@@ -1257,13 +1257,18 @@ function Kit.Scroller(parent)
     function scroller:Width()
         return math.max(1, scroll:GetWidth())
     end
-    -- width: the content width, when the caller knows it (the scroll frame's
-    -- own size can lag a re-anchor until the next layout pass).
-    function scroller:SetContentHeight(height, width)
+    function scroller:ViewHeight()
+        return self.viewHeight or scroll:GetHeight() or 0
+    end
+    -- width and view: the content width and visible height, when the caller
+    -- knows them (the scroll frame's own size can lag a re-anchor or resize
+    -- until the next layout pass).
+    function scroller:SetContentHeight(height, width, view)
         content:SetWidth(width or self:Width())
         content:SetHeight(math.max(1, height))
         self.contentHeight = height
-        local maximum = math.max(0, height - scroll:GetHeight())
+        self.viewHeight = view
+        local maximum = math.max(0, height - self:ViewHeight())
         bar:SetMinMaxValues(0, maximum)
         bar:SetShown(maximum > 0)
         if bar:GetValue() > maximum then bar:SetValue(maximum) end
@@ -1287,7 +1292,7 @@ function Kit.Scroller(parent)
     -- more content past it, so it's clear there's more to scroll to.
     function scroller:Fade()
         local offset = scroll:GetVerticalScroll() or 0
-        local view = scroll:GetHeight() or 0
+        local view = self:ViewHeight()
         local fade = app:Get('listScrollFade') and FADE or 0
         local moreAbove = fade > 0 and offset > 0.5
         local moreBelow = fade > 0 and offset + view < self.contentHeight - 0.5
