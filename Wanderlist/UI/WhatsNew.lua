@@ -58,7 +58,7 @@ function WhatsNew:Build()
     end)
     f.again:SetPoint('LEFT', f, 'BOTTOMLEFT', PAD, PAD + FOOTER / 2)
     Kit.Tooltip(f.again, 'Show this after updates',
-        "Opens this window the first time you log in after Wanderlist updates. Off, a line in chat links to it instead.")
+        "Opens this window the first time you log in after Wanderlist updates. When off, only a line in chat links to it.")
 
     f:HookScript('OnShow', function() self:Activate() end)
     f:HookScript('OnHide', function() self:Deactivate() end)

@@ -45,7 +45,7 @@ You can also click the **minimap button** (left-click: list, Shift-click: the
 popup for where you are, right-click: settings; drag it around the minimap;
 hide it in settings) or the Wanderlist entry in the minimap's addon menu, where
 the client has one. **Key Bindings > Wanderlist** has keys for the list,
-the popup, and **Add a task where you are** (the popup with the cursor in its box,
+the popup, and **Add a task here** (the popup with the cursor in its box,
 ready to type). **Key bindings** in Settings > General opens it there.
 
 The popup has a box at the bottom: type a task and press Enter to add it for

@@ -30,7 +30,7 @@ end
 local BINDINGS_SECTION = 'Wanderlist'
 BINDING_NAME_WANDERLIST_LIST = 'Show or hide the task list'
 BINDING_NAME_WANDERLIST_HERE = 'Show or hide tasks here'
-BINDING_NAME_WANDERLIST_ADD_HERE = 'Add a task where you are'
+BINDING_NAME_WANDERLIST_ADD_HERE = 'Add a task here'
 function Wanderlist_ToggleList() ns.List:Toggle() end
 function Wanderlist_ToggleHere() ns.Tracker.ToggleHere() end
 function Wanderlist_AddHere() ns.Tracker.AddHere() end

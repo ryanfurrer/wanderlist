@@ -62,7 +62,7 @@ ns.options = app:Options({
                         {
                             type = 'checkbox', key = 'whatsNewAfterUpdate', label = "Show what's new after an update",
                             hint = 'The first time you log in after Wanderlist updates, a window lists what changed. '
-                                .. 'Off, a line in chat links to it instead.',
+                                .. 'When off, only a line in chat links to it.',
                         },
                         { type = 'button', label = "What's new", action = function() ns.WhatsNew:Open() end },
                     },
@@ -88,8 +88,8 @@ ns.options = app:Options({
                     controls = {
                         {
                             type = 'button', label = 'Key bindings', action = function() ns.OpenKeyBindings() end,
-                            hint = "Opens Wanderlist's keys in the game's key bindings: show or hide the list, "
-                                .. 'show or hide tasks here, and add a task where you are.',
+                            hint = "Opens the game's key bindings at Wanderlist, where you can set keys to show or hide "
+                                .. 'the list, show or hide tasks here, and add a task here.',
                         },
                     },
                 },
