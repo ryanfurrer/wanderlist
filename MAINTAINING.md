@@ -56,10 +56,14 @@ it; replace it with a tagged release:
 Releases are built by GitHub Actions from a version tag; there's no version
 number to edit (the TOC says `@project-version@` and the packager fills it in).
 
-1. Write this release's notes in `CHANGELOG.md` (replace the last release's):
-   a first line `# Wanderlist v0.2.0` (the tag), then short **New**, **Improved**
-   and **Fixed** lists for players. They're published as they are on GitHub and
-   CurseForge; the release fails if the first line doesn't name the tag.
+1. Write this release's notes at the top of `CHANGELOG.md`, above the last
+   release's (keep the old ones: players who skipped a version see them in
+   game): a line `# Wanderlist v0.2.0` (the tag), then short `## New`,
+   `## Improved` and `## Fixed` lists for players. Then run
+   `python tools/build-changelog.py` to update the in-game copy
+   (`Data/Changelog.lua`). Only the newest section is published on GitHub and
+   CurseForge. The release fails if the first line doesn't name the tag, or
+   if the in-game copy is out of date.
 2. Make sure `main` is pushed and the **Tests** workflow is green.
 3. Tag and push:
    ```sh
@@ -70,7 +74,7 @@ number to edit (the TOC says `@project-version@` and the packager fills it in).
    runs the tests, builds `Wanderlist-v0.2.0.zip` with
    [BigWigsMods/packager](https://github.com/BigWigsMods/packager) (game version
    from `## Interface: 16001`, i.e. WoW Forever 1.60.1) and uploads it with
-   `CHANGELOG.md` as its notes to GitHub Releases and, once
+   `CHANGELOG.md`'s newest section as its notes to GitHub Releases and, once
    set up, CurseForge (and Wago).
 
 Tags containing `alpha` or `beta` (e.g. `v0.2.0-beta1`) upload as alpha/beta

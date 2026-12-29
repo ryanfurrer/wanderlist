@@ -18,11 +18,14 @@ Made for **WoW Forever**.
   what's left elsewhere in the zone, including the city inside it (Stormwind
   shows up while you're in Elwynn Forest). It stays out of
   the way in combat and comes back after (optional). Closed it? Shift-click the
-  minimap button, type `/wl here`, or bind a key to bring it back.
+  minimap button, type `/wl here`, or bind a key to bring it back. Another key
+  opens it ready to type a new task for where you are.
 - **On the map.** Wanderlist markers show zones, subzones and spots with tasks
   on the world map and minimap; click one to jump to those tasks. Alt-click
   either map to add a task right there. Works with OpenMap's stitched map and
   with square minimaps from minimap addons.
+- **Waypoints.** Set waypoint on a task pinned to a spot places the game's map
+  pin there. Works with WaypointUI and TomTom.
 - **Quests too.** Add quests from your quest log (or automatically as you accept
   them). The task moves to the turn-in when the objectives are done, ticks off
   when you turn it in, and goes away if you abandon the quest. Click a quest's
@@ -38,6 +41,7 @@ Made for **WoW Forever**.
   results, Enter to add.
 - **Resizable list.** Drag its corner; double-click the corner to reset it.
 - **Opens at login** (optional), so your list is there when you log in.
+- **What's new** after an update, so you know what changed (you can turn it off).
 - Minimap button (drag it around, or hide it) and an addon-menu entry.
 
 ## Commands
@@ -47,6 +51,7 @@ Made for **WoW Forever**.
 - `/wanderlist here` - show or hide the popup for where you are
 - `/wanderlist here <task>` - add a task pinned to where you are
 - `/wanderlist quests` - add quests from your quest log
+- `/wanderlist new` - see what changed in this version
 - `/wanderlist options` - settings
 
 ## Known limits

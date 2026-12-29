@@ -164,7 +164,26 @@ C_Map = {
     GetUserWaypoint = function()
         if mapPin then return { uiMapID = mapPin.mapID, position = CreateVector2D(mapPin.x, mapPin.y) } end
     end,
+    CanSetUserWaypointOnMap = function(mapID) return MAPS[mapID] ~= nil and MAPS[mapID].mapType == 3 end,
+    SetUserWaypoint = function(point)
+        mapPin = { mapID = point.uiMapID, x = point.position.x, y = point.position.y }
+        return true
+    end,
 }
+UiMapPoint = {
+    CreateFromCoordinates = function(mapID, x, y) return { uiMapID = mapID, position = CreateVector2D(x, y) } end,
+}
+local superTracked = false
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) superTracked = on end }
+-- Clicks on "|Haddon:...|h" chat links reach addons through this event.
+EventRegistry = { callbacks = {} }
+function EventRegistry:RegisterCallback(event, callback, owner)
+    self.callbacks[event] = self.callbacks[event] or {}
+    table.insert(self.callbacks[event], { callback = callback, owner = owner })
+end
+function EventRegistry:TriggerEvent(event, ...)
+    for _, entry in ipairs(self.callbacks[event] or {}) do entry.callback(entry.owner, ...) end
+end
 function GetSubZoneText() return player.subzone end
 function GetRealZoneText() return MAPS[player.mapID] and MAPS[player.mapID].name or '' end
 
@@ -2229,6 +2248,135 @@ step('select several tasks and change them together', function()
     assert(not list.selecting, 'closing the list ends it')
     assert(app:Set('showCompleted', false))
     settle()
+end)
+
+step('a key binding opens the tasks here, ready to type a new one', function()
+    assert(BINDING_NAME_WANDERLIST_ADD_HERE, 'the binding has a name in Key Bindings')
+    local f = popup()
+    if f and f:IsShown() then f:Hide() end
+    Wanderlist_AddHere()
+    f = popup()
+    assert(f:IsShown(), 'the popup opened')
+    assert(not f.input:HasFocus(), 'focus waits a frame, so the key itself is not typed')
+    settle()
+    assert(f.input:HasFocus(), 'then the cursor is in the add box')
+    f.input:SetText('Water the plants')
+    f.input.scripts.OnEnterPressed(f.input)
+    local added = ns.tasks:All()[#ns.tasks:All()]
+    assert(added.text == 'Water the plants' and added.place, 'added where you are')
+    f:Hide()
+end)
+
+step('a spot task sets a waypoint: map pin, WaypointUI and TomTom', function()
+    local spot = { kind = 'spot', mapID = 1429, zone = 'Elwynn Forest', x = 0.42, y = 0.65, radius = 40,
+        label = 'Elwynn Forest (42.0, 65.0)' }
+    local ok, task = ns.Command('Add', 'Meet at the stones', { place = spot })
+    assert(ok)
+    local _, zoneTask = ns.Command('Add', 'Somewhere in Elwynn',
+        { place = { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' } })
+    ns.List:Open()
+    settle()
+    local function rowFor(id)
+        for _, row in ipairs(ns.List.rows) do
+            if row.taskID == id and row:IsShown() then return row end
+        end
+    end
+    local zoneRow = rowFor(zoneTask.id)
+    zoneRow.more.scripts.OnClick(zoneRow.more)
+    assert(not menuItem(lastMenu, 'Set waypoint'), 'only spots have coordinates to go to')
+
+    mapPin, superTracked = nil, false
+    local row = rowFor(task.id)
+    row.more.scripts.OnClick(row.more)
+    local item = menuItem(lastMenu, 'Set waypoint')
+    assert(item and item.choose, 'a spot task offers Set waypoint')
+    item.choose()
+    assert(mapPin and mapPin.mapID == 1429 and mapPin.x == 0.42 and mapPin.y == 0.65, 'the game map pin is there')
+    assert(superTracked, 'and tracked')
+    assert(chat[#chat]:find('Waypoint set: Elwynn Forest (42.0, 65.0)', 1, true))
+
+    local guided, arrow
+    WaypointUIAPI = { Navigation = { NewUserNavigation = function(options) guided = options; return {} end } }
+    TomTom = { AddWaypoint = function(self, mapID, x, y, options)
+        assert(self == TomTom, 'TomTom is called as a method')
+        arrow = { mapID = mapID, x = x, y = y, title = options.title }
+        return {}
+    end }
+    mapPin = nil
+    assert(ns.Waypoints.Set(task))
+    assert(guided and guided.mapID == 1429 and guided.x == 42 and guided.y == 65, 'WaypointUI takes percentages')
+    assert(guided.name == 'Meet at the stones' and guided.syncNativeWaypoint, 'named, and it keeps the map pin in step')
+    assert(mapPin == nil, 'WaypointUI sets the map pin itself')
+    assert(arrow and arrow.mapID == 1429 and arrow.x == 0.42 and arrow.title == 'Meet at the stones', 'TomTom too')
+    WaypointUIAPI, TomTom = nil, nil
+
+    local cannot = { kind = 'spot', mapID = 13, zone = 'Eastern Kingdoms', x = 0.5, y = 0.5, radius = 40, label = 'Eastern Kingdoms (50.0, 50.0)' }
+    assert(not ns.Waypoints.Set({ text = 'On a continent', place = cannot }))
+    assert(chat[#chat]:find("Couldn't set a waypoint. The game doesn't allow a map pin on that map.", 1, true))
+    ns.Command('Remove', task.id)
+    ns.Command('Remove', zoneTask.id)
+    ns.List.frame:Hide()
+    settle()
+end)
+
+step("what's new: after an update, a chat link and the window", function()
+    local releases, version = ns.CHANGELOG, app.version
+    ns.CHANGELOG = {
+        { version = 'v0.5.0', sections = { { title = 'New', items = { '**Gardens:** grow `|cffff0000things|r`.' } } } },
+        { version = 'v0.4.0', sections = { { title = 'Fixed', items = { 'The list at login.' } } } },
+        { version = 'v0.3.0', sections = { { title = 'New', items = { 'Map markers.' } } } },
+    }
+    local function lastChat() return chat[#chat] or '' end
+    local function window() return ns.WhatsNew.frame end
+    local before = #chat
+
+    app.version, WanderlistLastVersion = 'v0.5.0', nil
+    ns.firstInstall = true
+    ns.WhatsNew:CheckLogin()
+    assert(#chat == before and not ns.WhatsNew:IsOpen(), 'a fresh install shows nothing')
+    assert(WanderlistLastVersion == 'v0.5.0', 'but remembers the version')
+
+    ns.firstInstall = false
+    WanderlistLastVersion = 'v0.3.0'
+    ns.WhatsNew:CheckLogin()
+    assert(lastChat():find("Updated to v0.5.0. ", 1, true) and lastChat():find('|Haddon:Wanderlist:whatsnew|h', 1, true),
+        'a chat line links to the notes')
+    assert(ns.WhatsNew:IsOpen(), 'and the window opens')
+    assert(WanderlistLastVersion == 'v0.5.0')
+    local shown = {}
+    for _, release in ipairs(ns.WhatsNew.releases) do shown[#shown + 1] = release.version end
+    assert(table.concat(shown, ' ') == 'v0.5.0 v0.4.0', 'everything since the version you had')
+    local item = ns.WhatsNew.lines.item[1].text:GetText()
+    assert(item:find('Gardens:', 1, true) and item:find('||cffff0000things||r', 1, true),
+        'Markdown turns into game text, and text from the notes never becomes color codes: ' .. item)
+    assert(window().again:GetChecked(), 'Show after updates is on')
+    window().close.scripts.OnClick(window().close)
+    assert(not ns.WhatsNew:IsOpen())
+
+    before = #chat
+    ns.WhatsNew:CheckLogin()
+    assert(#chat == before and not ns.WhatsNew:IsOpen(), 'once per version')
+
+    EventRegistry:TriggerEvent('SetItemRef', 'addon:Wanderlist:whatsnew', "[See what's new]", 'LeftButton')
+    assert(ns.WhatsNew:IsOpen(), 'the chat link opens it again')
+    assert(#ns.WhatsNew.releases == 2, 'with the same notes')
+    window().again:SetChecked(false)
+    window().again.scripts.OnClick(window().again)
+    assert(app:Get('whatsNewAfterUpdate') == false, 'the window turns itself off')
+    window():Hide()
+
+    ns.CHANGELOG[1].version, app.version = 'v0.6.0', 'v0.6.0'
+    ns.WhatsNew:CheckLogin()
+    assert(lastChat():find('Updated to v0.6.0.', 1, true), 'off: still a chat line')
+    assert(not ns.WhatsNew:IsOpen(), 'but no window')
+
+    assert(app:Set('whatsNewAfterUpdate', true))
+    for key, fn in pairs(SlashCmdList) do
+        if type(key) == 'string' and key:find('WANDERLIST') then fn('new') end
+    end
+    assert(ns.WhatsNew:IsOpen(), '/wl new opens it any time')
+    window():Hide()
+    ns.CHANGELOG, app.version, WanderlistLastVersion = releases, version, nil
 end)
 
 step('no errors reported', function()

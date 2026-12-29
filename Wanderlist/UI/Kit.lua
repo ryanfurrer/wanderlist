@@ -412,6 +412,13 @@ local function themeColor(color)
     return theme.colors[color] or Kit.WHITE
 end
 
+-- Text wrapped in a theme role's color, for part of a font string's text.
+function Kit.ColorText(text, role)
+    local color = themeColor(role)
+    local function byte(value) return math.floor(math.max(0, math.min(1, value)) * 255 + 0.5) end
+    return string.format('|cff%02x%02x%02x%s|r', byte(color[1]), byte(color[2]), byte(color[3]), text)
+end
+
 local function setAtlas(texture, name)
     if texture.atlasName == name then return true end
     local ok = pcall(texture.SetAtlas, texture, name)

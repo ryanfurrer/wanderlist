@@ -141,6 +141,17 @@ function Tracker.ToggleHere()
     if frame and frame:IsShown() then frame:Hide() else Tracker.ShowHere() end
 end
 
+-- The popup with the cursor in its "Add a task here" box. Focus waits a frame:
+-- a key binding runs on key down, and focusing then would type the key itself.
+function Tracker.AddHere()
+    local frame = ns.Popup.frame
+    if not (frame and frame:IsShown()) then Tracker.ShowHere() end
+    warn(scope:After(0, 'focus-add-here', function()
+        local popup = ns.Popup.frame
+        if popup and popup:IsShown() then popup.input:SetFocus() end
+    end))
+end
+
 for _, event in ipairs({ 'ZONE_CHANGED', 'ZONE_CHANGED_INDOORS', 'ZONE_CHANGED_NEW_AREA' }) do
     warn(scope:Event(event, function() request(true) end))
 end

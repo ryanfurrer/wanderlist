@@ -6,10 +6,11 @@ package-as: Wanderlist
 move-folders:
   Wanderlist/Wanderlist: Wanderlist
 
-# Release notes (GitHub and CurseForge) come from CHANGELOG.md, written by
-# hand for each release, not from commit messages.
+# Release notes (GitHub and CurseForge) are CHANGELOG.md's newest section,
+# written by hand, not commit messages. The release workflow writes it to
+# RELEASE_NOTES.md (tools/build-changelog.py --latest).
 manual-changelog:
-  filename: CHANGELOG.md
+  filename: RELEASE_NOTES.md
   markup-type: markdown
 
 ignore:
@@ -17,6 +18,7 @@ ignore:
   - MAINTAINING.md
   - README.md
   - CHANGELOG.md
+  - RELEASE_NOTES.md
   - Update Wanderlist.cmd
   - docs
   - tests

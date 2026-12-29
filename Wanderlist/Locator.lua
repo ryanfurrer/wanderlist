@@ -310,6 +310,24 @@ function Locator.MapPin(radius)
     }
 end
 
+-- Places the world map pin at x, y (0..1) on mapID and tracks it, like
+-- Ctrl-clicking the map and then clicking the pin. Returns true, or nil and why.
+function Locator.SetMapPin(mapID, x, y)
+    local ready = C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates
+    if not ready then return nil, "Map pins aren't available in this client." end
+    if C_Map.CanSetUserWaypointOnMap and not call(C_Map.CanSetUserWaypointOnMap, mapID) then
+        return nil, "The game doesn't allow a map pin on that map."
+    end
+    local point = call(UiMapPoint.CreateFromCoordinates, mapID, x, y)
+    if not (point and call(C_Map.SetUserWaypoint, point)) then
+        return nil, "The game didn't place the map pin."
+    end
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+        call(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+    end
+    return true
+end
+
 ---------------------------------------------------------------- map icons and map clicks
 -- For the icons on the world map and minimap (UI/MapPins.lua) and for adding
 -- a task by Alt-clicking a map.

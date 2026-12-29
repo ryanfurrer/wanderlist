@@ -8,6 +8,7 @@ local HELP = {
     '/wanderlist here - show or hide the tasks for where you are',
     '/wanderlist here <task> - add a task pinned to where you are',
     '/wanderlist quests - add quests from your quest log',
+    '/wanderlist new - see what changed in this version',
     '/wanderlist options - open settings',
     '/wanderlist debug - show character details for bug reports',
 }
@@ -25,6 +26,8 @@ local function handle(input)
         ns.AddTask(rest, true)
     elseif command == 'here' then
         ns.Tracker.ToggleHere()
+    elseif command == 'new' or command == 'changelog' then
+        ns.WhatsNew:Open()
     elseif command == 'quests' then
         ns.QuestPicker:Toggle()
     elseif command == 'check' then

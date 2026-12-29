@@ -2,7 +2,8 @@
 -- around the minimap, and an entry in the minimap's addon menu (the Addon
 -- Compartment, named in Wanderlist.toc; ignored by clients without one).
 -- Left-click toggles the task list, Shift-click the tasks for where you are,
--- right-click opens settings. Bindings.xml offers keys for the first two.
+-- right-click opens settings. Bindings.xml offers keys for the first two, and
+-- one that opens the tasks here ready to type a new one.
 --
 -- The minimap button uses the game's own minimap-button frame in both skins,
 -- like every other addon's, so it sits in with its neighbors. The icon inside
@@ -29,8 +30,10 @@ end
 BINDING_HEADER_WANDERLIST = 'Wanderlist'
 BINDING_NAME_WANDERLIST_LIST = 'Show or hide the task list'
 BINDING_NAME_WANDERLIST_HERE = 'Show or hide tasks for where you are'
+BINDING_NAME_WANDERLIST_ADD_HERE = 'Add a task where you are'
 function Wanderlist_ToggleList() ns.List:Toggle() end
 function Wanderlist_ToggleHere() ns.Tracker.ToggleHere() end
+function Wanderlist_AddHere() ns.Tracker.AddHere() end
 
 local function openCount()
     local count, character = 0, ns.CharacterKey()

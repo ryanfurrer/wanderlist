@@ -7,8 +7,10 @@ assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Groups.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Pins.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Changelog.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Areas.lua'))('Wanderlist', ns)
-local Store, Match, Search, Groups, Pins = ns.TaskStore, ns.Match, ns.Search, ns.Groups, ns.Pins
+assert(loadfile('Wanderlist/Data/Changelog.lua'))('Wanderlist', ns)
+local Store, Match, Search, Groups, Pins, Changelog = ns.TaskStore, ns.Match, ns.Search, ns.Groups, ns.Pins, ns.Changelog
 
 local total, failed = 0, 0
 local function test(name, run)
@@ -498,6 +500,52 @@ test('minimap offsets turn with the player and back', function()
         local x, y = Pins.MinimapPoint(view, Pins.MinimapOffset(view, 0.61, 0.43))
         assert(math.abs(x - 0.61) < 1e-9 and math.abs(y - 0.43) < 1e-9, 'round trip at ' .. facing)
     end
+end)
+
+test('changelog: only release versions count, compared as numbers', function()
+    assert(Changelog.Parse('dev') == nil and Changelog.Parse('next-1f36bec') == nil)
+    assert(Changelog.Parse('v0.4.0-beta1') == nil, 'betas are not releases')
+    assert(Changelog.Compare(Changelog.Parse('v0.10.0'), Changelog.Parse('0.9.3')) == 1, '10 sorts after 9')
+    assert(Changelog.Compare(Changelog.Parse('v1.0.0'), Changelog.Parse('1.0.0')) == 0)
+end)
+
+test('changelog: after an update, show every release since the one you had', function()
+    local releases = {
+        { version = 'v0.6.0' }, { version = 'v0.5.0' }, { version = 'v0.4.1' }, { version = 'v0.4.0' },
+    }
+    local function versions(list)
+        local out = {}
+        for i, release in ipairs(list) do out[i] = release.version end
+        return table.concat(out, ' ')
+    end
+    -- Notes newer than the running version (a changelog ahead of the zip) stay hidden.
+    assert(versions(Changelog.Since(releases, 'v0.4.0', 'v0.5.0')) == 'v0.5.0 v0.4.1')
+    assert(versions(Changelog.Since(releases, nil, 'v0.5.0')) == 'v0.5.0', 'untracked: current only')
+    assert(#Changelog.Since(releases, 'v0.5.0', 'dev') == 0)
+
+    assert(Changelog.OnLogin(nil, 'v0.5.0', true) == 'record', 'a fresh install shows nothing')
+    assert(Changelog.OnLogin(nil, 'v0.5.0', false) == 'show', 'an update from before tracking shows')
+    assert(Changelog.OnLogin('v0.4.0', 'v0.5.0', false) == 'show')
+    assert(Changelog.OnLogin('v0.5.0', 'v0.5.0', false) == nil)
+    assert(Changelog.OnLogin('v0.6.0', 'v0.5.0', false) == 'record', 'a downgrade shows nothing')
+    assert(Changelog.OnLogin('v0.4.0', 'dev', false) == nil, 'a copy from the repo shows nothing')
+end)
+
+test('changelog: Markdown becomes game text', function()
+    local text = Changelog.Inline('**Waypoints:** see `/wl new` and [the guide](https://example.com).',
+        function(inner) return '<' .. inner .. '>' end)
+    assert(text == '<Waypoints:> see /wl new and the guide.', text)
+    assert(Changelog.Inline('**a** b') == 'a b')
+end)
+
+test('changelog: the generated data matches the newest release on top', function()
+    local newest = ns.CHANGELOG[1]
+    assert(Changelog.Parse(newest.version), 'newest release has a version')
+    for i = 2, #ns.CHANGELOG do
+        assert(Changelog.Compare(Changelog.Parse(ns.CHANGELOG[i - 1].version), Changelog.Parse(ns.CHANGELOG[i].version)) > 0,
+            'releases are newest first')
+    end
+    assert(#newest.sections > 0 and #newest.sections[1].items > 0)
 end)
 
 print(string.format('%d/%d passed', total - failed, total))

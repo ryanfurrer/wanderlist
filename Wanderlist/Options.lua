@@ -57,6 +57,17 @@ ns.options = app:Options({
                     },
                 },
                 {
+                    title = 'Updates',
+                    controls = {
+                        {
+                            type = 'checkbox', key = 'whatsNewAfterUpdate', label = "Show what's new after an update",
+                            hint = 'The first time you log in after Wanderlist updates, a window lists what changed. '
+                                .. 'Off, a line in chat links to it instead.',
+                        },
+                        { type = 'button', label = "What's new", action = function() ns.WhatsNew:Open() end },
+                    },
+                },
+                {
                     title = 'Tasks',
                     controls = {
                         {

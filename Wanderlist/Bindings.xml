@@ -6,4 +6,7 @@
     <Binding name="WANDERLIST_HERE" category="ADDONS">
         Wanderlist_ToggleHere()
     </Binding>
+    <Binding name="WANDERLIST_ADD_HERE" category="ADDONS">
+        Wanderlist_AddHere()
+    </Binding>
 </Bindings>

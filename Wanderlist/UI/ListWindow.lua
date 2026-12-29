@@ -780,6 +780,9 @@ function List:OpenMenu(owner, id)
         if task.place then
             root:CreateButton('Remove location', function() ns.Command('SetPlace', id, nil) end)
         end
+        if ns.Waypoints.CanSet(task) then
+            root:CreateButton('Set waypoint', function() ns.Waypoints.Set(ns.tasks:Get(id)) end)
+        end
         root:CreateDivider()
         root:CreateCheckbox('Shared by all characters', function()
             local current = ns.tasks:Get(id)

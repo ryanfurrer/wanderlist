@@ -39,6 +39,8 @@ app:Settings({
         listEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the list' },
         -- The list opens when you log in (or reload).
         openAtLogin = { type = 'boolean', default = true, label = 'Open the list at login' },
+        -- After an update, open the release notes too, not only a chat line (UI/WhatsNew.lua).
+        whatsNewAfterUpdate = { type = 'boolean', default = true, label = 'Show what\'s new after an update' },
 
         minimapButton = { type = 'boolean', default = true, label = 'Show minimap button' },
         -- Position around the minimap, in degrees (0 = right, 90 = top).
@@ -215,6 +217,8 @@ function ns.CharacterKey()
 end
 
 app:OnReady(function()
+    -- No saved tasks yet: a new install, with no release notes to catch up on (UI/WhatsNew.lua).
+    ns.firstInstall = WanderlistDB == nil
     local db, err = ns.TaskStore.Normalize(WanderlistDB)
     if db then
         WanderlistDB = db

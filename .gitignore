@@ -1,5 +1,6 @@
 # Packager output and secrets (API tokens go in GitHub secrets, never here)
 .release/
+RELEASE_NOTES.md
 .env
 
 # Python
