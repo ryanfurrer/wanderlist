@@ -59,6 +59,13 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - Popup and arrival behavior is still being tuned in game; keep its rules in
   `Tracker.lua` and `Core/Match.lua` and update README's "When the popup appears".
 
+## Planned work
+
+Features, ideas and follow-ups are issues in the
+[Wanderlist project on Linear](https://linear.app/ryan-furrer/project/wanderlist-007e8ae52efc/overview)
+(team Furrer Bros, `linear-personal` server). File new ones there, not as
+files in the repo.
+
 ## Releases
 
 Versions come from git tags (`## Version: @project-version@` in the TOC is filled

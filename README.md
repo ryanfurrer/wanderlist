@@ -283,8 +283,6 @@ Wanderlist/
                        both from tools/make-map-pin.py)
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
 Update Wanderlist.cmd  One-click link + patch update + tests
-plans/                 Planned work (dungeons and raids, maintenance dashboard, shared lists,
-                       farming goals)
 docs/curseforge.md     The CurseForge project description
 docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = the mark alone
 .pkgmeta               What goes into the release zip
@@ -345,7 +343,7 @@ Releases: see [MAINTAINING.md](MAINTAINING.md#releasing-a-version).
 
 - Only lightly tested in the game client so far.
 - No key binding.
-- Dungeons and raids can't be picked as places yet ([plan](plans/dungeons-and-raids.md)).
+- Dungeons and raids can't be picked as places yet.
 - No drag-to-reorder, due dates or categories.
 - Subzone pins match by name, so they don't carry over if you change the game's language.
 - City district names in search are English only (other languages would need locale exports from wago.tools).

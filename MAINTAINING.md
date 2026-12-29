@@ -12,8 +12,8 @@ python tools/update-for-patch.py         # update it
 ```
 
 It doesn't watch for patches by itself: run it when WoW Forever patches (or
-whenever). Patch alerts and a web dashboard are planned in
-[plans/maintenance-dashboard.md](plans/maintenance-dashboard.md).
+whenever). Patch alerts and a web dashboard are planned in the
+[Wanderlist project on Linear](https://linear.app/ryan-furrer/project/wanderlist-007e8ae52efc/overview), where all planned work lives.
 
 It also makes sure the addon is linked into the game, and then:
 

@@ -19,7 +19,6 @@ ignore:
   - CHANGELOG.md
   - Update Wanderlist.cmd
   - docs
-  - plans
   - tests
   - tools
   # The framework's own development files; the addon only loads src/ via Embed.xml.
