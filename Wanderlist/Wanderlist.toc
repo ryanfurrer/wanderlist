@@ -43,6 +43,7 @@ UI\ListWindow.lua
 UI\Popup.lua
 UI\QuickAdd.lua
 UI\QuestPicker.lua
+UI\WaypointPicker.lua
 UI\MapPins.lua
 UI\Gallery.lua
 UI\WhatsNew.lua

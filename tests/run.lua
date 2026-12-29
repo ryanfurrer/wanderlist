@@ -121,6 +121,42 @@ test('done, text, place, owner, remove', function()
     assert(not store:Remove(task.id))
 end)
 
+test('a zone or subzone task keeps a waypoint until its place changes', function()
+    local store = newStore()
+    local point = { mapID = 1429, x = 0.42, y = 0.65, label = 'Elwynn Forest (42.0, 65.0)' }
+    local _, task = store:Add('Train', { place = zonePlace })
+    assert(store:SetWaypoint(task.id, point))
+    local saved = store:Get(task.id).waypoint
+    assert(saved.x == 0.42 and saved.label == point.label, 'kept')
+    saved.x = 0.9
+    assert(store:Get(task.id).waypoint.x == 0.42, 'returned as a copy')
+    assert(store:SetWaypoint(task.id, nil) and store:Get(task.id).waypoint == nil, 'forgotten')
+
+    assert(store:SetWaypoint(task.id, point))
+    assert(store:SetPlace(task.id, subzonePlace) and store:Get(task.id).waypoint == nil, 'a new place forgets it')
+
+    local ok, err = store:SetWaypoint(task.id, { mapID = 1429, x = 2, y = 0.5, label = 'x' })
+    assert(not ok and err == 'A waypoint needs map coordinates.')
+    local _, spot = store:Add('Stones', { place = { kind = 'spot', mapID = 1429, zone = 'Elwynn Forest',
+        x = 0.4, y = 0.6, radius = 40, label = 'Elwynn Forest (40.0, 60.0)' } })
+    ok, err = store:SetWaypoint(spot.id, point)
+    assert(not ok and err == 'Only a task pinned to a zone or subzone keeps a waypoint.', 'a spot is its own waypoint')
+    local _, nowhere = store:Add('Somewhere')
+    assert(not store:SetWaypoint(nowhere.id, point), 'nor does a task with no location')
+end)
+
+test('normalize keeps valid waypoints and quarantines the rest', function()
+    local point = { mapID = 1429, x = 0.42, y = 0.65, label = 'Elwynn Forest (42.0, 65.0)' }
+    local db = Store.Normalize({ version = Store.VERSION, nextID = 4, tasks = {
+        { id = 1, text = 'Train', place = zonePlace, waypoint = point },
+        { id = 2, text = 'Bad point', place = zonePlace, waypoint = { mapID = 1429, x = 'a', y = 0.5, label = 'x' } },
+        { id = 3, text = 'No place', waypoint = point },
+    } })
+    assert(db.tasks[1].waypoint and db.tasks[1].waypoint.label == point.label)
+    assert(db.tasks[2].waypoint == nil and db.tasks[3].waypoint == nil, 'the tasks stay, without the waypoint')
+    assert(db.invalid and #db.invalid == 2 and db.invalid[1].reason == 'waypoint')
+end)
+
 test('clear completed only touches tasks visible to the character', function()
     local store = newStore()
     local _, mine = store:Add('mine', { owner = 'Me-Realm' })

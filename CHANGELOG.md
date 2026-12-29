@@ -3,7 +3,7 @@
 ## New
 
 - **What's new:** after an update, a window shows what changed since the version you had. You can turn it off in Settings > General; a line in chat still links to it, and `/wl new` opens it any time.
-- **Set waypoint:** quest tasks and tasks pinned to a spot have **Set waypoint** in their menu. For a quest, the game tracks it and points you to the objectives, then the turn-in. For a spot, it places the game's map pin there and tracks it, and TomTom and WaypointUI point the way too if you use them.
+- **Set waypoint:** every task with a location has **Set waypoint** in its menu. For a quest, the game tracks it and points you to the objectives, then the turn-in. For a zone or subzone, Ctrl-click the map once to choose where to go, and the task remembers it. It places the game's map pin and tracks it, and TomTom and WaypointUI point the way too if you use them.
 - **Add a task here** key binding: opens the tasks for where you are, ready to type.
 - **Key bindings** button in Settings > General: opens Wanderlist's keys in the game's key bindings. They now have their own Wanderlist section there.
 

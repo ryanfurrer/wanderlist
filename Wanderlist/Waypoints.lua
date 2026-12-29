@@ -1,5 +1,6 @@
--- "Set waypoint" for a quest's task or a task pinned to a spot. All TomTom and
--- WaypointUI calls live here; each is optional and fails quietly.
+-- "Set waypoint" for a quest's task, a task pinned to a spot, or the waypoint
+-- picked on the map for a zone or subzone task. All TomTom and WaypointUI
+-- calls live here; each is optional and fails quietly.
 --   A quest still in your log: the game tracks the quest (Quests.Track), so it
 --     points to the objectives, then the turn-in. WaypointUI follows the
 --     game's tracked quest on its own.
@@ -40,17 +41,25 @@ local function questInLog(task)
     return task.quest ~= nil and ns.Quests.InLog(task.quest)
 end
 
-function Waypoints.CanSet(task)
-    if not task then return false end
-    if questInLog(task) then return true end
-    return task.place ~= nil and task.place.kind == 'spot'
+-- Where Set waypoint goes for a task: 'quest' (the game tracks it), 'spot'
+-- or 'saved' (with the point: the task's spot, or the waypoint picked on the
+-- map for its zone or subzone), or 'pick' when a zone or subzone has none yet
+-- (UI/WaypointPicker.lua). nil for a task with no location.
+function Waypoints.Target(task)
+    if not task then return nil end
+    if questInLog(task) then return 'quest' end
+    local place = task.place
+    if not place then return nil end
+    if place.kind == 'spot' then return 'spot', place end
+    if task.waypoint then return 'saved', task.waypoint end
+    return 'pick'
 end
 
 -- Returns true when at least one waypoint was set; reports in chat either way.
 function Waypoints.Set(task)
-    if not Waypoints.CanSet(task) then return false end
-    local name = ns.Kit.Escape(task.text)
-    if questInLog(task) then
+    local target, point = Waypoints.Target(task)
+    local name = ns.Kit.Escape(task and task.text or '')
+    if target == 'quest' then
         if ns.Quests.Track(task.quest) then
             ns.Notify('Waypoint set for ' .. name .. '.')
             return true
@@ -58,13 +67,13 @@ function Waypoints.Set(task)
         ns.Notify("Couldn't set a waypoint. The game didn't track that quest.")
         return false
     end
-    local place = task.place
-    local guided = waypointUI(place.mapID, place.x, place.y, name)
+    if not point then return false end
+    local guided = waypointUI(point.mapID, point.x, point.y, name)
     local err
-    if not guided then guided, err = ns.Locator.SetMapPin(place.mapID, place.x, place.y) end
-    local arrow = tomTom(place.mapID, place.x, place.y, name)
+    if not guided then guided, err = ns.Locator.SetMapPin(point.mapID, point.x, point.y) end
+    local arrow = tomTom(point.mapID, point.x, point.y, name)
     if guided or arrow then
-        ns.Notify('Waypoint set: ' .. ns.Kit.Escape(place.label) .. '.')
+        ns.Notify('Waypoint set: ' .. ns.Kit.Escape(point.label) .. '.')
         return true
     end
     ns.Notify("Couldn't set a waypoint. " .. (err or ''))

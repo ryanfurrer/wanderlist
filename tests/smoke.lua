@@ -109,6 +109,14 @@ local function menuItem(node, prefix)
     end
 end
 
+local function menuLabel(node, label)
+    for _, row in ipairs(node.rows or {}) do
+        if row.label == label then return row end
+        local found = menuLabel(row, label)
+        if found then return found end
+    end
+end
+
 local chat = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) chat[#chat + 1] = message end }
 UISpecialFrames = {}
@@ -257,6 +265,10 @@ WorldMapFrame.ScrollContainer:SetSize(500, 350)
 function WorldMapFrame:GetCanvas() return self.canvas end
 function WorldMapFrame:GetCanvasContainer() return self.ScrollContainer end
 function WorldMapFrame:GetMapID() return self.mapID end
+function OpenWorldMap(mapID)
+    WorldMapFrame.mapID = mapID
+    WorldMapFrame:Show()
+end
 function WorldMapFrame:GetCanvasScale() return 2 end
 function WorldMapFrame:GetGlobalPinScale() return 1 end
 function WorldMapFrame:AddCanvasClickHandler(handler) table.insert(self.clickHandlers, handler) end
@@ -2306,7 +2318,8 @@ step('set waypoint: map pin, WaypointUI and TomTom for a spot; the game for a qu
     end
     local zoneRow = rowFor(zoneTask.id)
     zoneRow.more.scripts.OnClick(zoneRow.more)
-    assert(not menuItem(lastMenu, 'Set waypoint'), 'a zone has no one place to go to')
+    assert(not menuLabel(lastMenu, 'Set waypoint'), 'a zone has no one place to go to')
+    assert(menuItem(lastMenu, 'Set waypoint...'), 'so you pick one on the map')
 
     mapPin, superTracked = nil, false
     local row = rowFor(task.id)
@@ -2350,10 +2363,71 @@ step('set waypoint: map pin, WaypointUI and TomTom for a spot; the game for a qu
     item.choose()
     assert(trackedQuest == 176, 'the game tracks the quest, so it points to the objectives, then the turn-in')
     assert(chat[#chat]:find('Waypoint set for Wanted: Hogger.', 1, true))
-    assert(not ns.Waypoints.CanSet(ns.tasks:Get(gone.id)), 'a quest no longer in the log has nothing to track')
+    assert(ns.Waypoints.Target(ns.tasks:Get(gone.id)) == 'pick', 'a quest no longer in the log goes by its zone')
 
     for _, id in ipairs({ task.id, zoneTask.id, quest.id, gone.id }) do ns.Command('Remove', id) end
     dropQuest(176)
+    ns.List.frame:Hide()
+    settle()
+end)
+
+step('set waypoint... on a zone task: pick it on the map, then it is remembered', function()
+    local Picker = ns.WaypointPicker
+    local _, task = ns.Command('Add', 'Train',
+        { place = { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' } })
+    ns.List:Open()
+    settle()
+    local function menuFor(id)
+        for _, row in ipairs(ns.List.rows) do
+            if row.taskID == id and row:IsShown() then row.more.scripts.OnClick(row.more) return lastMenu end
+        end
+    end
+    mapPin, superTracked = nil, false
+    WorldMapFrame.mapID = 1453
+    WorldMapFrame:Hide()
+    menuItem(menuFor(task.id), 'Set waypoint...').choose()
+    assert(WorldMapFrame:IsShown() and WorldMapFrame:GetMapID() == 1429, 'the map opens at the task\'s zone')
+    assert(chat[#chat]:find('Ctrl-click the map where you want to go for Train.', 1, true), 'chat says what to do')
+    assert(Picker.banner:IsShown() and Picker.banner.text:GetText() == 'Ctrl-click where you want to go for Train.',
+        'and so does a banner on the map')
+
+    mapPin = { mapID = 1429, x = 0.3, y = 0.4 }
+    W.event('USER_WAYPOINT_UPDATED')
+    local saved = ns.tasks:Get(task.id)
+    assert(saved.waypoint and saved.waypoint.x == 0.3 and saved.waypoint.label == 'Elwynn Forest (30.0, 40.0)',
+        'the pin becomes the task\'s waypoint')
+    assert(saved.place.kind == 'zone', 'and the task keeps its zone')
+    assert(superTracked and chat[#chat]:find('Waypoint set: Elwynn Forest (30.0, 40.0).', 1, true), 'set at once')
+    assert(not Picker:IsWaiting() and not Picker.banner:IsShown())
+
+    mapPin = { mapID = 1429, x = 0.9, y = 0.9 }
+    W.event('USER_WAYPOINT_UPDATED')
+    assert(ns.tasks:Get(task.id).waypoint.x == 0.3, 'later pins leave it alone')
+    WorldMapFrame:Hide()
+
+    local menu = menuFor(task.id)
+    assert(menuLabel(menu, 'Set waypoint') and menuItem(menu, 'Change waypoint...') and menuItem(menu, 'Remove waypoint'))
+    assert(not menuItem(menu, 'Set waypoint...'))
+    menuLabel(menu, 'Set waypoint').choose()
+    assert(mapPin.x == 0.3 and mapPin.y == 0.4, 'next time it goes straight there')
+
+    menuItem(menuFor(task.id), 'Change waypoint...').choose()
+    assert(Picker:IsWaiting())
+    Picker.banner.cancel.scripts.OnClick(Picker.banner.cancel)
+    assert(not Picker:IsWaiting() and not Picker.banner:IsShown() and WorldMapFrame:IsShown(), 'Cancel stops waiting')
+    mapPin = { mapID = 1429, x = 0.5, y = 0.5 }
+    W.event('USER_WAYPOINT_UPDATED')
+    assert(ns.tasks:Get(task.id).waypoint.x == 0.3, 'so a pin after Cancel changes nothing')
+
+    menuItem(menuFor(task.id), 'Change waypoint...').choose()
+    WorldMapFrame:Hide()
+    assert(not Picker:IsWaiting(), 'closing the map stops waiting too')
+
+    menuItem(menuFor(task.id), 'Remove waypoint').choose()
+    assert(ns.tasks:Get(task.id).waypoint == nil, 'Remove waypoint forgets it')
+    assert(menuItem(menuFor(task.id), 'Set waypoint...'))
+
+    ns.Command('Remove', task.id)
     ns.List.frame:Hide()
     settle()
 end)

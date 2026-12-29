@@ -44,6 +44,26 @@ function Store.ValidPlace(place)
     return true
 end
 
+-- A waypoint is where to go for a task pinned to a zone or subzone, picked on
+-- the map: { mapID, x, y, label } (x/y in 0..1). A spot is its own waypoint.
+function Store.ValidWaypoint(point)
+    if type(point) ~= 'table' or not finite(point.mapID) then return false, 'A waypoint needs a map.' end
+    if not (finite(point.x) and finite(point.y) and point.x >= 0 and point.x <= 1 and point.y >= 0 and point.y <= 1) then
+        return false, 'A waypoint needs map coordinates.'
+    end
+    if not nonEmptyString(point.label) then return false, 'A waypoint needs a label.' end
+    return true
+end
+
+local function copyWaypoint(point)
+    if not point then return nil end
+    return { mapID = point.mapID, x = point.x, y = point.y, label = point.label }
+end
+
+local function keepsWaypoint(place)
+    return place ~= nil and (place.kind == 'zone' or place.kind == 'subzone')
+end
+
 local function copyPlace(place)
     if not place then return nil end
     return {
@@ -60,7 +80,7 @@ local function copyTask(task)
     return {
         id = task.id, text = task.text, done = task.done, created = task.created,
         completed = task.completed, owner = task.owner, place = copyPlace(task.place),
-        quest = task.quest, questTurnIn = task.questTurnIn,
+        quest = task.quest, questTurnIn = task.questTurnIn, waypoint = copyWaypoint(task.waypoint),
     }
 end
 
@@ -103,6 +123,13 @@ function Store.Normalize(saved)
                         clean.place = copyPlace(task.place)
                     else
                         invalid[#invalid + 1] = { reason = 'place', task = task }
+                    end
+                end
+                if task.waypoint ~= nil then
+                    if keepsWaypoint(clean.place) and Store.ValidWaypoint(task.waypoint) then
+                        clean.waypoint = copyWaypoint(task.waypoint)
+                    else
+                        invalid[#invalid + 1] = { reason = 'waypoint', task = task }
                     end
                 end
                 db.tasks[#db.tasks + 1] = clean
@@ -227,6 +254,23 @@ function Methods:SetPlace(id, place)
         if not ok then return false, err end
     end
     task.place = copyPlace(place)
+    task.waypoint = nil
+    return changed(self)
+end
+
+-- Where to go for a task pinned to a zone or subzone (nil forgets it).
+-- Changing the task's place forgets it too.
+function Methods:SetWaypoint(id, point)
+    local task = find(self, id)
+    if not task then return false, 'That task no longer exists.' end
+    if point ~= nil then
+        if not keepsWaypoint(task.place) then
+            return false, 'Only a task pinned to a zone or subzone keeps a waypoint.'
+        end
+        local ok, err = Store.ValidWaypoint(point)
+        if not ok then return false, err end
+    end
+    task.waypoint = copyWaypoint(point)
     return changed(self)
 end
 
@@ -242,7 +286,10 @@ function Methods:SetQuestTurnIn(id, place)
     end
     if task.questTurnIn and place == nil then return true end
     task.questTurnIn = true
-    if place ~= nil then task.place = copyPlace(place) end
+    if place ~= nil then
+        task.place = copyPlace(place)
+        task.waypoint = nil
+    end
     return changed(self)
 end
 

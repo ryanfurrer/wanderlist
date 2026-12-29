@@ -26,7 +26,9 @@ Made for **WoW Forever**.
   with square minimaps from minimap addons.
 - **Waypoints.** Set waypoint on a quest's task tracks the quest, so the game
   points to its objectives, then the turn-in. On a task pinned to a spot, it
-  places the game's map pin there. Works with WaypointUI and TomTom.
+  places the game's map pin there. For a zone, Ctrl-click the map once to
+  choose where to go, and the task remembers it. WoW Forever shows waypoints only on the map
+  and minimap; install WaypointUI or TomTom for a marker on screen.
 - **Quests too.** Add quests from your quest log (or automatically as you accept
   them). The task moves to the turn-in when the objectives are done, ticks off
   when you turn it in, and goes away if you abandon the quest. Click a quest's

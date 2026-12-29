@@ -780,8 +780,15 @@ function List:OpenMenu(owner, id)
         if task.place then
             root:CreateButton('Remove location', function() ns.Command('SetPlace', id, nil) end)
         end
-        if ns.Waypoints.CanSet(task) then
+        local waypoint = ns.Waypoints.Target(task)
+        if waypoint == 'pick' then
+            root:CreateButton('Set waypoint...', function() ns.WaypointPicker:Start(id) end)
+        elseif waypoint then
             root:CreateButton('Set waypoint', function() ns.Waypoints.Set(ns.tasks:Get(id)) end)
+        end
+        if waypoint == 'saved' then
+            root:CreateButton('Change waypoint...', function() ns.WaypointPicker:Start(id) end)
+            root:CreateButton('Remove waypoint', function() ns.Command('SetWaypoint', id, nil) end)
         end
         root:CreateDivider()
         root:CreateCheckbox('Shared by all characters', function()
