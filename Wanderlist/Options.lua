@@ -83,6 +83,16 @@ ns.options = app:Options({
                         { type = 'button', label = 'Open task list', action = function() ns.List:Open() end },
                     },
                 },
+                {
+                    title = 'Keys',
+                    controls = {
+                        {
+                            type = 'button', label = 'Key bindings', action = function() ns.OpenKeyBindings() end,
+                            hint = "Opens the game's key bindings at AddOns, where you can set keys to show the list, "
+                                .. 'show tasks for where you are, and add a task where you are.',
+                        },
+                    },
+                },
             },
         },
         {

@@ -2393,6 +2393,34 @@ step("what's new: after an update, a chat link and the window", function()
     ns.CHANGELOG, app.version, WanderlistLastVersion = releases, version, nil
 end)
 
+step('settings open the key bindings at AddOns', function()
+    local opened
+    local section, other = { data = { name = 'AddOns' } }, { data = { name = 'Movement' } }
+    ADDONS = 'AddOns'
+    Settings = {
+        KEYBINDINGS_CATEGORY_ID = 7,
+        OpenToCategory = function(id, element) opened = { id = id, element = element } end,
+    }
+    SettingsPanel = {
+        GetCategory = function(_, id) return id == 7 and 'keybindings' or nil end,
+        GetLayout = function(_, category)
+            assert(category == 'keybindings')
+            return { EnumerateInitializers = function() return ipairs({ other, section }) end }
+        end,
+    }
+    assert(ns.options:Open())
+    local button
+    for _, candidate in pairs(ns.options._buttons) do
+        if candidate.text and candidate.text.text == 'Key bindings' then button = candidate end
+    end
+    assert(button, 'General has a Key bindings button')
+    button.scripts.OnClick(button)
+    assert(opened and opened.id == 7 and opened.element == 'AddOns', 'opens Key Bindings at AddOns')
+    assert(section.data.expanded and not other.data.expanded, 'with only the AddOns section expanded')
+    assert(not ns.options:IsShown(), 'and closes Wanderlist settings so they do not cover it')
+    ADDONS, Settings, SettingsPanel = nil, nil, nil
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do

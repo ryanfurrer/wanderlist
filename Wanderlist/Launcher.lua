@@ -35,6 +35,18 @@ function Wanderlist_ToggleList() ns.List:Toggle() end
 function Wanderlist_ToggleHere() ns.Tracker.ToggleHere() end
 function Wanderlist_AddHere() ns.Tracker.AddHere() end
 
+-- Opens the game's Key Bindings with the AddOns section expanded, the way the
+-- game opens its Movement keys (Blizzard_RPE_TurnStrafe.lua). The section is
+-- named after the ADDONS global string (Keybindings.lua, GetBindingCategoryName).
+function ns.OpenKeyBindings()
+    ns.options:Close()
+    local category = SettingsPanel:GetCategory(Settings.KEYBINDINGS_CATEGORY_ID)
+    for _, initializer in SettingsPanel:GetLayout(category):EnumerateInitializers() do
+        if initializer.data.name == ADDONS then initializer.data.expanded = true end
+    end
+    Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, ADDONS)
+end
+
 local function openCount()
     local count, character = 0, ns.CharacterKey()
     for _, task in ipairs(ns.tasks and ns.tasks:All() or {}) do

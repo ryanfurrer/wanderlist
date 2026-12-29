@@ -46,7 +46,7 @@ popup for where you are, right-click: settings; drag it around the minimap;
 hide it in settings) or the Wanderlist entry in the minimap's addon menu, where
 the client has one. **Key Bindings > AddOns > Wanderlist** has keys for the list,
 the popup, and **Add a task where you are** (the popup with the cursor in its box,
-ready to type).
+ready to type). **Key bindings** in Settings > General opens it there.
 
 The popup has a box at the bottom: type a task and press Enter to add it for
 where you are (pinned at your Settings' pin precision, the zone by default).

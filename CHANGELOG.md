@@ -4,7 +4,8 @@
 
 - **What's new:** after an update, a window shows what changed since the version you had. You can turn it off in Settings > General; a line in chat still links to it, and `/wl new` opens it any time.
 - **Set waypoint:** a task pinned to a spot has **Set waypoint** in its menu. It places the game's map pin there and tracks it, and TomTom and WaypointUI point the way too if you use them.
-- **Add a task here** key binding: opens the tasks for where you are, ready to type. Key Bindings > AddOns > Wanderlist.
+- **Add a task here** key binding: opens the tasks for where you are, ready to type.
+- **Key bindings** button in Settings > General: opens the game's key bindings at AddOns, where Wanderlist's keys are.
 
 # Wanderlist v0.3.0
 
