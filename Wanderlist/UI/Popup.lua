@@ -72,6 +72,7 @@ function Popup:Build()
     input:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     Kit.Placeholder(input, 'Add a task here...')
     Kit.FocusRing(input)
+    ns.Shopping.Listen(input)
     input:SetScript('OnEnterPressed', function() self:Submit() end)
     input:SetScript('OnEscapePressed', function(box) box:ClearFocus() end)
 
@@ -205,7 +206,8 @@ function Popup:Render()
         row.check:SetChecked(task.done == true)
         row.check:SetEnabled(not self.preview)
         row.text:SetWidth(textWidth)
-        row.text:SetText(Kit.Escape(task.text))
+        local progress = ns.Shopping.Progress(task)
+        row.text:SetText(Kit.Escape(task.text) .. (progress and '\n' .. Kit.ColorText(progress, 'muted') or ''))
         row:SetAlpha(task.done and 0.55 or 1)
         -- The box lines up with the first line of text.
         local textY, checkY = Kit.FirstLineOffsets(row.text, CHECK)
@@ -288,6 +290,7 @@ function Popup:Activate()
     view:Watch(Kit.SelectPlacement(f), function(values) Kit.ApplyPlacement(f, values) end)
     view:Watch(ns.tasksState:Select(function(state) return state.revision end), function() self:RequestRender() end)
     view:Watch(ns.hereState:Select(function(state) return state end), function() self:RequestRender() end)
+    view:Watch(ns.bagState:Select(function(state) return state.revision end), function() self:RequestRender() end)
     view:Watch(app:SelectAppearance(function(value) return value end), function() self:RequestRender() end)
     self:Render()
 end
@@ -312,7 +315,7 @@ function Popup:Submit()
     if not f or self.preview then return end
     local text = f.input:GetText()
     if not text:match('%S') then return end
-    local ok, task = ns.AddTask(text, true)
+    local ok, task = ns.AddTask(text, true, ns.Shopping.ItemIn(f.input))
     if not ok then return end
     if type(task) == 'table' then self.ids[#self.ids + 1] = task.id end
     f.input:SetText('')

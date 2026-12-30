@@ -5,7 +5,7 @@ ns = ns or {}
 
 local Store = {}
 ns.TaskStore = Store
-local Places = ns.Places
+local Places, Items = ns.Places, ns.Items
 
 Store.VERSION = 1
 Store.MAX_TEXT = 200
@@ -86,6 +86,7 @@ end
 
 -- A task made from a quest keeps its quest ID (quest), and questTurnIn once
 -- Wanderlist has moved it to where the quest is turned in (see Quests.lua).
+-- item is what a shopping task is to buy (see Core/Items.lua).
 -- alsoAt holds the task's other locations (see Core/Places.lua).
 local function copyTask(task)
     local alsoAt
@@ -99,7 +100,7 @@ local function copyTask(task)
         id = task.id, text = task.text, done = task.done, created = task.created,
         completed = task.completed, owner = task.owner, place = copyPlace(task.place),
         quest = task.quest, questTurnIn = task.questTurnIn, waypoint = copyWaypoint(task.waypoint),
-        alsoAt = alsoAt,
+        alsoAt = alsoAt, item = Items.Copy(task.item),
     }
 end
 
@@ -147,6 +148,11 @@ function Store.Normalize(saved)
                     owner = nonEmptyString(task.owner) and task.owner or nil,
                     quest = validQuest(task.quest) and task.quest or nil,
                 }
+                if Items.Valid(task.item) then
+                    clean.item = Items.Copy(task.item)
+                elseif task.item ~= nil then
+                    invalid[#invalid + 1] = { reason = 'item', task = task }
+                end
                 if clean.quest and task.questTurnIn == true then clean.questTurnIn = true end
                 local locations, known = {}, {}
                 local function addLocation(saved)
@@ -260,7 +266,7 @@ function Methods:QuestTasks(quest, character)
     return result
 end
 
--- options: { place = place?, owner = 'Name-Realm'?, quest = questID? }
+-- options: { place = place?, owner = 'Name-Realm'?, quest = questID?, item = item? }
 -- (no owner = every character)
 function Methods:Add(text, options)
     options = options or {}
@@ -273,9 +279,11 @@ function Methods:Add(text, options)
     local ownerOK, ownerErr = checkOwner(options.owner)
     if not ownerOK then return false, ownerErr end
     if options.quest ~= nil and not validQuest(options.quest) then return false, 'Invalid quest.' end
+    if options.item ~= nil and not Items.Valid(options.item) then return false, 'Invalid item.' end
     local task = {
         id = self.db.nextID, text = clean, done = false, created = self.clock(),
         owner = options.owner, place = copyPlace(options.place), quest = options.quest,
+        item = Items.Copy(options.item),
     }
     self.db.nextID = self.db.nextID + 1
     self.db.tasks[#self.db.tasks + 1] = task
@@ -284,7 +292,7 @@ function Methods:Add(text, options)
 end
 
 -- Adds several tasks at once, or none if any is invalid.
--- tasks: { { text, locations = { { place, waypoint? }, ... } }, ... }
+-- tasks: { { text, item?, locations = { { place, waypoint? }, ... } }, ... }
 -- Returns true and how many.
 function Methods:AddMany(tasks, owner)
     local ownerOK, ownerErr = checkOwner(owner)
@@ -293,6 +301,7 @@ function Methods:AddMany(tasks, owner)
     for index, new in ipairs(tasks) do
         local text, err = cleanText(new.text)
         if not text then return false, err end
+        if new.item ~= nil and not Items.Valid(new.item) then return false, 'Invalid item.' end
         local locations, known = {}, {}
         for _, location in ipairs(new.locations) do
             local ok, placeErr = Store.ValidPlace(location.place)
@@ -309,7 +318,10 @@ function Methods:AddMany(tasks, owner)
                 locations[#locations + 1] = { place = copyPlace(location.place), waypoint = copyWaypoint(point) }
             end
         end
-        local task = { id = self.db.nextID + index - 1, text = text, done = false, created = self.clock(), owner = owner }
+        local task = {
+            id = self.db.nextID + index - 1, text = text, done = false, created = self.clock(), owner = owner,
+            item = Items.Copy(new.item),
+        }
         setLocations(task, locations)
         added[index] = task
     end
@@ -345,13 +357,17 @@ function Methods:SetDone(id, done)
     return changed(self)
 end
 
-function Methods:SetText(id, text)
+-- item: a different item for a shopping task; by default it keeps its own,
+-- with the count the new text gives it, for as long as the text names it.
+function Methods:SetText(id, text, item)
     local task = find(self, id)
     if not task then return false, 'That task no longer exists.' end
     local clean, err = cleanText(text)
     if not clean then return false, err end
-    if task.text == clean then return true end
+    if item ~= nil and not Items.Valid(item) then return false, 'Invalid item.' end
+    if task.text == clean and item == nil then return true end
     task.text = clean
+    task.item = Items.Copy(item) or task.item and Items.FromText(task.item, clean)
     return changed(self)
 end
 

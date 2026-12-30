@@ -37,6 +37,8 @@ Made for **WoW Forever**.
   task to open it in the quest log.
 - **Sections per zone** that expand and collapse; the zone you're in comes first.
 - **Select several** tasks to mark done, move, share or delete them together.
+- **Shopping lists.** Shift-click an item while typing a task: "Buy 20 Silk
+  Cloth" shows how many you have and ticks itself off when your bags reach 20.
 - **Share with friends.** Copy tasks as a line of text, send it on Discord, and
   anyone with Wanderlist can add them to their own list, locations included.
 - **Per character or shared.** Tasks belong to the character who made them, or
