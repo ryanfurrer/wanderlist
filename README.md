@@ -217,6 +217,27 @@ The bank doesn't count, and if you already have enough when you add it, it
 waits until you get more. The number in the text is the count: edit the text to
 change it, and take the item's name out to make it an ordinary task.
 
+**Farming goals**: type "Gather 40 Copper Ore" (or farm, mine, collect or
+pick, then a number and the name; "copper" will do for Copper Ore) for any ore or herb Wanderlist knows, or any
+material you've looted; for anything else, Shift-click the item as above. It
+counts your bags and ticks itself off like a shopping task. **Farming spots**
+in its menu lists up to five zones to try; tick the ones you want and they
+become the task's locations, so it pops up there. Add your own with **Add
+another location...**. The zones come from, in this order:
+
+1. Where you've looted it. Wanderlist remembers the zone (and the subzone, once
+   most of it came from one) of every material you loot, and of anything on an
+   open task. It's shared by your characters and never leaves your computer.
+2. **GatherMate2**, if it's installed: the nodes it has, both yours and imported.
+3. A short built-in list for ores and herbs (`Data/Farming.lua`), checked against
+   WoW Forever farming guides. Few of its zones have been seen in game yet.
+
+If you didn't choose a location, a new goal gets the best zones by itself, up
+to three, and chat names them. That uses only 1, 2, and built-in zones marked
+as checked; when none are known, the task has no location.
+
+The last two leave out the other faction's starting areas.
+
 **Exporting and importing**: pick tasks, then **Share... > Export...** (or
 `/wl export` for every open task) gives a code to send, on Discord say.
 Whoever gets it types `/wl import` (or Settings > General > **Import
@@ -324,6 +345,7 @@ Wanderlist/
   Core/Places.lua      A task's locations (plain Lua, unit tested)
   Core/Items.lua       What a shopping task's text says to buy (plain Lua, unit tested)
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
+  Core/Farm.lua        Where to farm an item: learning, ranking, typed goals (plain Lua, unit tested)
   Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
   Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)
@@ -333,12 +355,14 @@ Wanderlist/
   Core/Share.lua       Tasks as text, and back (plain Lua, unit tested)
   Data/Areas.lua       Every zone and its subzones, dungeon and raid (generated, don't edit)
   Data/Services.lua    Where the banks are (kept by hand)
+  Data/Farming.lua     Good zones for each ore and herb (kept by hand)
   Data/Changelog.lua   CHANGELOG.md for the game (generated, don't edit)
   App.lua              SND app, settings, skins, task commands
   Locator.lua          Reads the player's location and the maps (all C_Map calls)
   Tracker.lua          Location events -> popup
   Quests.lua           Quests as tasks (all C_QuestLog calls), and the quest log's button and menu
   Shopping.lua         Items in task boxes, and counting your bags (all C_Item calls)
+  Farming.lua          Farming spots: learns from loot, reads GatherMate2 (all its calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Kit.lua           Shared window/button/text/scroll helpers
   UI/ListWindow.lua    Task list window
@@ -385,6 +409,7 @@ Saved data:
 - `WanderlistDB` (account-wide): tasks. Each task belongs to one character
   (`Name-Realm`) or to all of them.
 - `WanderlistSettings` (account-wide): SND settings profiles (skin, fonts, popup options, window positions).
+- `WanderlistLoot` (account-wide): which zones you've looted materials in, for farming spots.
 
 ## Zone and subzone data
 

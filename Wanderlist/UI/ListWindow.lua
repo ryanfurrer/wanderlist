@@ -811,6 +811,28 @@ function List:AddLocationItems(root, owner, task)
     end
 end
 
+-- For a task about an item: zones to farm it in, each on or off the task.
+function List:AddFarmingItems(root, task)
+    if not task.item then return end
+    local id = task.id
+    local submenu = root:CreateButton('Farming spots')
+    local spots = ns.Farming.Spots(task.item.id)
+    for _, spot in ipairs(spots) do
+        local place = spot.place
+        local key = Places.Key(place)
+        local function chosen()
+            local current = ns.tasks:Get(id)
+            return current ~= nil and Places.Find(current, key) ~= nil
+        end
+        submenu:CreateCheckbox(Kit.Escape(string.format('%s (%s)', place.label, ns.Farming.Reason(spot))), chosen, function()
+            if chosen() then ns.Command('RemovePlace', id, key) else ns.Command('AddPlace', id, place) end
+        end)
+    end
+    if #spots == 0 then
+        submenu:CreateButton('None known yet. Loot one and that zone is listed here.'):SetEnabled(false)
+    end
+end
+
 function List:AddWaypointItems(root, task)
     local id = task.id
     if ns.Waypoints.Target(task) == 'quest' then
@@ -856,6 +878,7 @@ function List:OpenMenu(owner, id)
             root:CreateButton('Show in quest log', function() ns.Quests.Show(task.quest) end)
         end
         self:AddLocationItems(root, owner, task)
+        self:AddFarmingItems(root, task)
         self:AddWaypointItems(root, task)
         root:CreateDivider()
         root:CreateCheckbox('Shared by all characters', function()

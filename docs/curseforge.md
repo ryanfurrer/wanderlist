@@ -39,6 +39,9 @@ Made for **WoW Forever**.
 - **Select several** tasks to mark done, move, share or delete them together.
 - **Shopping lists.** Shift-click an item while typing a task: "Buy 20 Silk
   Cloth" shows how many you have and ticks itself off when your bags reach 20.
+- **Farming goals.** Type "Gather 40 Copper Ore" and pick from zones to try.
+  Wanderlist remembers where you've looted it, uses GatherMate2's nodes if you
+  have it, and starts you off with a short list for ores and herbs.
 - **Share with friends.** Export tasks as a code, send it on Discord, and
   anyone with Wanderlist can import them to their own list, locations included.
 - **Per character or shared.** Tasks belong to the character who made them, or

@@ -252,6 +252,14 @@ function Locator.ZonePlace(zone)
     return { kind = 'zone', mapID = zone.mapID, zone = zone.name, label = zone.name }
 end
 
+-- The zone place for a zone's map ID, named in the client's language, or nil
+-- when the game has no such map.
+function Locator.ZonePlaceFor(mapID)
+    local info = mapInfo(mapID)
+    local name = info and readableString(info.name) or ''
+    return name ~= '' and Locator.ZonePlace({ mapID = mapID, name = name }) or nil
+end
+
 local function copy(place)
     local result = {}
     for key, value in pairs(place) do result[key] = value end

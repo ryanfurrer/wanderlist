@@ -279,7 +279,8 @@ function ns.CaptureHere()
 end
 
 -- where: nil/false (no location), true (where the player is now) or a place table.
--- item: what the task is to buy, from Shopping.ItemIn, or nil.
+-- item: what the task is to buy or gather, from Shopping.ItemIn, or nil. A
+-- gathering goal with no location gets the best farming spots known.
 function ns.AddTask(text, where, item)
     local known, owner = ns.NewTaskOwner()
     if not known then
@@ -295,5 +296,15 @@ function ns.AddTask(text, where, item)
             return false, err
         end
     end
-    return ns.Command('Add', text, { place = place, owner = owner, item = item })
+    local spots = place and {} or ns.Farming.PlacesFor(text, item)
+    local ok, task = ns.Command('Add', text, { place = place or spots[1], owner = owner, item = item })
+    if not ok or #spots == 0 then return ok, task end
+    local names = { spots[1].label }
+    for index = 2, #spots do
+        ns.Command('AddPlace', task.id, spots[index])
+        names[index] = spots[index].label
+    end
+    ns.Notify(string.format('Farming spots added for %s: %s. Change them in the task\'s menu.',
+        item.name, table.concat(names, ', ')))
+    return true, ns.tasks:Get(task.id)
 end

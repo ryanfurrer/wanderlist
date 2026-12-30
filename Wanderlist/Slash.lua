@@ -23,9 +23,9 @@ local function handle(input)
     if command == '' then
         ns.List:Toggle()
     elseif command == 'add' then
-        ns.AddTask(rest, false)
+        ns.AddTask(rest, false, ns.Farming.ItemIn(rest))
     elseif command == 'here' and rest ~= '' then
-        ns.AddTask(rest, true)
+        ns.AddTask(rest, true, ns.Farming.ItemIn(rest))
     elseif command == 'here' then
         ns.Tracker.ToggleHere()
     elseif command == 'new' or command == 'changelog' then
