@@ -80,6 +80,15 @@ ns.options = app:Options({
                         },
                         { type = 'slider', key = 'spotRadius', label = 'Spot radius (yards)', step = 5, editable = true },
                         { type = 'checkbox', key = 'newTasksAllCharacters', label = 'New tasks are shared by all characters' },
+                        {
+                            type = 'button', label = 'Export tasks...', action = function() ns.ShareText:CopyAll() end,
+                            hint = 'Turns your open tasks into a code you can send to someone, such as on Discord. '
+                                .. 'To export only some, use Multi-select on the list, then Share.',
+                        },
+                        {
+                            type = 'button', label = 'Import tasks...', action = function() ns.ShareText:OpenAdd() end,
+                            hint = 'Paste a code someone exported to add their tasks to your list.',
+                        },
                         { type = 'button', label = 'Open task list', action = function() ns.List:Open() end },
                     },
                 },

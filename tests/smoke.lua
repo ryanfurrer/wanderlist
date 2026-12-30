@@ -14,6 +14,7 @@ function methods:GetCenter() return 640, 360 end
 function methods:GetMinMaxValues() return self.minimum or 0, self.maximum or 0 end
 function methods:SetColorTexture(...) self.color = { ... } end
 function methods:HighlightText() end
+function methods:SetCursorPosition() end
 function methods:SetAltArrowKeyMode() end
 function methods:IsMouseOver() return false end
 function methods:SetHighlightTexture(value) self.highlight = value end
@@ -2793,6 +2794,54 @@ step('any bank: listed once, pops up at the bank, waypoint to the nearest', func
     ns.List.frame:Hide()
     if popup():IsShown() then popup():Hide() end
     MAPS[1434], C_Map.GetWorldPosFromMapPos, UnitFactionGroup = nil, nil, nil
+    settle()
+end)
+
+step('export selected tasks, and import them', function()
+    ns.List:Open()
+    local _, herbs = ns.Command('Add', 'Sell herbs to share', { place = { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' } })
+    local _, fish = ns.Command('Add', 'Buy fish to share')
+    settle()
+    ns.List:SetSelecting(true, herbs.id)
+    ns.List.selected[fish.id] = true
+    ns.List:BulkShareMenu(ns.List.frame.selShare)
+    menuItem(lastMenu, 'Export...').choose()
+    local copy = ns.ShareText.copy
+    assert(copy:IsShown() and copy.title:GetText() == 'Export 2 tasks', copy.title:GetText())
+    local text = copy.box:GetText()
+    assert(copy.status:GetText() == #text .. ' characters. It fits in one Discord message.', copy.status:GetText())
+    copy.box:SetText('oops')
+    copy.box.scripts.OnTextChanged(copy.box, true)
+    assert(copy.box:GetText() == text, 'typing over it puts it back')
+    ns.List:SetSelecting(false)
+
+    ns.ShareText:OpenAdd()
+    local add = ns.ShareText.add
+    assert(add:IsShown() and not copy:IsShown() and not add.submit:IsEnabled(), 'nothing to add yet')
+    typeInto(add.box, 'not a list')
+    assert(add.status:GetText():find("isn't a Wanderlist code", 1, true) and not add.submit:IsEnabled())
+    typeInto(add.box, text)
+    assert(add.status:GetText() == 'Everything in it is already on your list.', add.status:GetText())
+    ns.Command('Remove', herbs.id)
+    typeInto(add.box, text)
+    assert(add.submit:IsEnabled() and add.submit.label:GetText() == 'Import 1 task')
+    assert(add.status:GetText():find("Sell herbs to share\n1 task already on your list", 1, true), add.status:GetText())
+    ns.Command('Remove', fish.id)
+    typeInto(add.box, text)
+    assert(add.status:GetText() == 'Sell herbs to share, Buy fish to share')
+    local before = #ns.tasks:All()
+    add.box.scripts.OnEnterPressed(add.box)
+    settle()
+    local all = ns.tasks:All()
+    assert(#all == before + 2 and not add:IsShown() and chat[#chat]:find('Imported 2 tasks.', 1, true))
+    assert(all[#all].text == 'Buy fish to share' and all[#all].owner == 'Tester-Realm')
+
+    ns.ShareText:CopyAll()
+    assert(copy:IsShown())
+    copy:Hide()
+    ns.Command('Remove', all[#all].id)
+    ns.Command('Remove', all[#all - 1].id)
+    ns.List.frame:Hide()
     settle()
 end)
 

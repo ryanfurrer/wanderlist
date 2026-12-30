@@ -37,6 +37,8 @@ Made for **WoW Forever**.
   task to open it in the quest log.
 - **Sections per zone** that expand and collapse; the zone you're in comes first.
 - **Select several** tasks to mark done, move, share or delete them together.
+- **Share with friends.** Export tasks as a code, send it on Discord, and
+  anyone with Wanderlist can import them to their own list, locations included.
 - **Per character or shared.** Tasks belong to the character who made them, or
   to all your characters.
 - **Eight skins:** Forever, with the game's own borders and buttons; Minimal,
@@ -56,6 +58,8 @@ Made for **WoW Forever**.
 - `/wanderlist here` - show or hide the popup for where you are
 - `/wanderlist here <task>` - add a task pinned to where you are
 - `/wanderlist quests` - add quests from your quest log
+- `/wanderlist export` - export your open tasks to share
+- `/wanderlist import` - add tasks someone exported
 - `/wanderlist new` - see what changed in this version
 - `/wanderlist options` - settings
 

@@ -8,6 +8,8 @@ local HELP = {
     '/wanderlist here - show or hide the tasks for where you are',
     '/wanderlist here <task> - add a task pinned to where you are',
     '/wanderlist quests - add quests from your quest log',
+    '/wanderlist export - export your open tasks to share',
+    '/wanderlist import - add tasks someone exported',
     '/wanderlist new - see what changed in this version',
     '/wanderlist options - open settings',
     '/wanderlist debug - show character details for bug reports',
@@ -30,6 +32,10 @@ local function handle(input)
         ns.WhatsNew:Open()
     elseif command == 'quests' then
         ns.QuestPicker:Toggle()
+    elseif command == 'export' then
+        ns.ShareText:CopyAll()
+    elseif command == 'import' then
+        ns.ShareText:OpenAdd()
     elseif command == 'check' then
         -- Older name for the same thing; always opens.
         ns.Tracker.ShowHere()

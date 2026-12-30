@@ -72,6 +72,7 @@ end
 local function keepsWaypoint(place)
     return place ~= nil and place.kind ~= 'spot' and place.kind ~= 'any'
 end
+Store.KeepsWaypoint = keepsWaypoint
 
 local function copyPlace(place)
     if not place then return nil end
@@ -223,6 +224,11 @@ local function cleanText(text)
     return text
 end
 
+function Store.ValidText(text)
+    local clean, err = cleanText(text)
+    return clean ~= nil, err
+end
+
 local function checkOwner(owner)
     if owner == nil or nonEmptyString(owner) then return true end
     return false, 'Invalid character.'
@@ -275,6 +281,43 @@ function Methods:Add(text, options)
     self.db.tasks[#self.db.tasks + 1] = task
     changed(self)
     return true, copyTask(task)
+end
+
+-- Adds several tasks at once, or none if any is invalid.
+-- tasks: { { text, locations = { { place, waypoint? }, ... } }, ... }
+-- Returns true and how many.
+function Methods:AddMany(tasks, owner)
+    local ownerOK, ownerErr = checkOwner(owner)
+    if not ownerOK then return false, ownerErr end
+    local added = {}
+    for index, new in ipairs(tasks) do
+        local text, err = cleanText(new.text)
+        if not text then return false, err end
+        local locations, known = {}, {}
+        for _, location in ipairs(new.locations) do
+            local ok, placeErr = Store.ValidPlace(location.place)
+            if not ok then return false, placeErr end
+            local point = location.waypoint
+            if point then
+                if not keepsWaypoint(location.place) then return false, "This location can't keep a waypoint." end
+                ok, placeErr = Store.ValidWaypoint(point)
+                if not ok then return false, placeErr end
+            end
+            local key = Places.Key(location.place)
+            if not known[key] then
+                known[key] = true
+                locations[#locations + 1] = { place = copyPlace(location.place), waypoint = copyWaypoint(point) }
+            end
+        end
+        local task = { id = self.db.nextID + index - 1, text = text, done = false, created = self.clock(), owner = owner }
+        setLocations(task, locations)
+        added[index] = task
+    end
+    if #added == 0 then return true, 0 end
+    for _, task in ipairs(added) do self.db.tasks[#self.db.tasks + 1] = task end
+    self.db.nextID = self.db.nextID + #added
+    changed(self)
+    return true, #added
 end
 
 -- An open copy of a task, with its locations and waypoints. keepQuest: false
