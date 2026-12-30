@@ -164,7 +164,7 @@ function QuestPicker:Open()
     f:SetScale(app:Get('scale'))
     self.entries = {}
     for _, entry in ipairs(ns.Quests.Log()) do
-        local onList = ns.Quests.TaskFor(entry.questID) ~= nil
+        local onList = ns.Quests.OnList(entry.questID)
         self.entries[#self.entries + 1] = {
             questID = entry.questID, title = entry.title, header = entry.header,
             onList = onList, picked = not onList,

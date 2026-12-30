@@ -16,6 +16,7 @@
 Libs\SomethingNeedDoing\Embed.xml
 
 # Plain-Lua domain: no WoW or SND calls, covered by tests\run.lua
+Core\Places.lua
 Core\TaskStore.lua
 Core\Match.lua
 Core\Search.lua

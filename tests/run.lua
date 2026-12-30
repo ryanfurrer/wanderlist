@@ -2,6 +2,7 @@
 --   lua tests/run.lua            (any Lua 5.1)
 --   python tools/test.py         (no Lua installed: uses the lupa package)
 local ns = {}
+assert(loadfile('Wanderlist/Core/Places.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
@@ -10,6 +11,7 @@ assert(loadfile('Wanderlist/Core/Pins.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Changelog.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Areas.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Changelog.lua'))('Wanderlist', ns)
+local Places = ns.Places
 local Store, Match, Search, Groups, Pins, Changelog = ns.TaskStore, ns.Match, ns.Search, ns.Groups, ns.Pins, ns.Changelog
 
 local total, failed = 0, 0
@@ -145,6 +147,69 @@ test('a zone or subzone task keeps a waypoint until its place changes', function
     assert(not store:SetWaypoint(nowhere.id, point), 'nor does a task with no location')
 end)
 
+test('locations: add, change and remove, each with its own waypoint', function()
+    local store = newStore()
+    local stormwind = { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' }
+    local point = { mapID = STORMWIND, x = 0.5, y = 0.5, label = 'Bank' }
+    local _, task = store:Add('Bank')
+    assert(store:AddPlace(task.id, zonePlace), 'the first one')
+    assert(store:AddPlace(task.id, stormwind))
+    local ok, err = store:AddPlace(task.id, stormwind)
+    assert(not ok and err == 'That task already has that location.')
+    assert(not store:AddPlace(task.id, { kind = 'nope' }))
+
+    assert(store:SetWaypoint(task.id, point, Places.Key(stormwind)))
+    local saved = store:Get(task.id)
+    assert(saved.waypoint == nil and saved.alsoAt[1].waypoint.label == 'Bank')
+    saved.alsoAt[1].place.label = 'changed'
+    assert(store:Get(task.id).alsoAt[1].place.label == 'Stormwind City', 'returned as a copy')
+
+    assert(store:ReplacePlace(task.id, Places.Key(zonePlace), subzonePlace))
+    saved = store:Get(task.id)
+    assert(saved.place.subzone == 'Goldshire' and saved.alsoAt[1].waypoint, 'the other location is untouched')
+    assert(not store:ReplacePlace(task.id, Places.Key(subzonePlace), stormwind), 'not the same place twice')
+    assert(not store:ReplacePlace(task.id, Places.Key(zonePlace), spotPlace), 'gone')
+
+    assert(store:RemovePlace(task.id, Places.Key(subzonePlace)))
+    saved = store:Get(task.id)
+    assert(saved.place.mapID == STORMWIND and saved.waypoint.label == 'Bank' and saved.alsoAt == nil, 'the next one takes over')
+    assert(store:RemovePlace(task.id, Places.Key(stormwind)) and store:Get(task.id).place == nil)
+
+    store:SetPlace(task.id, zonePlace)
+    store:AddPlace(task.id, stormwind)
+    assert(store:SetPlace(task.id, subzonePlace) and store:Get(task.id).alsoAt == nil, 'setting the location replaces them all')
+end)
+
+test('locations survive a save, and a broken one costs only itself', function()
+    local stormwind = { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' }
+    local db = Store.Normalize({ version = 1, nextID = 9, tasks = {
+        { id = 1, text = 'Fine', place = zonePlace, alsoAt = { { place = stormwind }, { place = zonePlace }, { place = { kind = 'x' } } } },
+        { id = 2, text = 'First is broken', place = { kind = 'x' }, alsoAt = { { place = stormwind } } },
+        { id = 3, text = 'Junk', place = zonePlace, alsoAt = 'x' },
+        { id = 4, text = 'Before several locations', place = zonePlace },
+    } })
+    assert(#Places.Of(db.tasks[1]) == 2 and db.tasks[1].alsoAt[1].place.mapID == STORMWIND)
+    assert(db.tasks[2].place.mapID == STORMWIND and db.tasks[2].alsoAt == nil)
+    assert(db.tasks[3].place and db.tasks[3].alsoAt == nil)
+    assert(db.tasks[4].place.mapID == ELWYNN and db.tasks[4].alsoAt == nil)
+    assert(#db.invalid == 2, 'both broken places are kept aside')
+end)
+
+test('a duplicate is open, separate, and keeps its quest only when asked', function()
+    local store = newStore()
+    local _, task = store:Add('Wolves', { place = zonePlace, owner = 'A-R', quest = 62 })
+    store:AddPlace(task.id, spotPlace)
+    store:SetDone(task.id, true)
+    local ok, copy = store:Duplicate(task.id, true)
+    assert(ok and copy.id ~= task.id and not copy.done and copy.completed == nil)
+    assert(copy.quest == 62 and copy.owner == 'A-R' and copy.text == 'Wolves' and #Places.Of(copy) == 2)
+    store:RemovePlace(copy.id, Places.Key(zonePlace))
+    assert(#Places.Of(store:Get(task.id)) == 2, 'changing the copy leaves the original alone')
+    local _, plain = store:Duplicate(task.id, false)
+    assert(plain.quest == nil)
+    assert(not store:Duplicate(999, true))
+end)
+
 test('normalize keeps valid waypoints and quarantines the rest', function()
     local point = { mapID = 1429, x = 0.42, y = 0.65, label = 'Elwynn Forest (42.0, 65.0)' }
     local db = Store.Normalize({ version = Store.VERSION, nextID = 4, tasks = {
@@ -204,15 +269,52 @@ test('tasks here skips done, unpinned and other characters', function()
 end)
 
 test('arrivals are tasks that were not here last time', function()
-    local present, arrived = Match.Arrivals(nil, { { id = 1 }, { id = 2 } })
-    assert(#arrived == 2)
-    present, arrived = Match.Arrivals(present, { { id = 2 }, { id = 3 } })
-    assert(#arrived == 1 and arrived[1] == 3 and present[2] and not present[1])
-    present, arrived = Match.Arrivals(present, {})
-    assert(#arrived == 0 and next(present) == nil)
-    -- Leaving and coming back counts as arriving again.
-    present, arrived = Match.Arrivals(present, { { id = 2 } })
-    assert(#arrived == 1 and arrived[1] == 2)
+    local one, two, three = { id = 1 }, { id = 2 }, { id = 3 }
+    local a, b = { a = true }, { b = true }
+    assert(#Match.Arrivals({ one, two }, { [1] = a, [2] = a }, {}) == 2)
+    local arrived = Match.Arrivals({ two, three }, { [2] = a, [3] = a }, { [1] = a, [2] = a })
+    assert(#arrived == 1 and arrived[1] == 3)
+    assert(#Match.Arrivals({}, {}, { [2] = a }) == 0)
+    assert(#Match.Arrivals({ two }, { [2] = a }, {}) == 1, 'leaving and coming back counts as arriving again')
+    assert(#Match.Arrivals({ two }, { [2] = b }, { [2] = a }) == 1, 'so does going straight to another location')
+    assert(#Match.Arrivals({ two }, { [2] = b }, { [2] = a }, { [2] = b }) == 0, 'known from either earlier check')
+end)
+
+test('a task with several locations is here at any of them', function()
+    local store = newStore()
+    local stormwind = { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' }
+    local _, task = store:Add('Bank', { place = subzonePlace })
+    assert(store:AddPlace(task.id, stormwind))
+    local inCity = here({ chain = { STORMWIND } })
+    inCity.zoneMapID = STORMWIND
+    local wild, goldshire = here(), here({ subzone = 'Goldshire' })
+    assert(#Match.TasksHere(store:All(), wild, 'Me-Realm') == 0)
+    assert(#Match.TasksHere(store:All(), goldshire, 'Me-Realm') == 1)
+    assert(#Match.TasksHere(store:All(), inCity, 'Me-Realm') == 1)
+
+    -- At one location in the zone with another elsewhere in it: here, not
+    -- nearby, and walking back out of the first doesn't count as arriving.
+    local _, present = Match.TasksHere(store:All(), goldshire, 'Me-Realm')
+    local nearby, inZone = Match.TasksNearby(store:All(), goldshire, 'Me-Realm', present)
+    assert(#nearby == 0)
+    local _, away = Match.TasksHere(store:All(), wild, 'Me-Realm', present)
+    local elsewhere, stillInZone = Match.TasksNearby(store:All(), wild, 'Me-Realm', away)
+    assert(#elsewhere == 1, 'one row, though both locations are in the zone')
+    assert(#Match.Arrivals(elsewhere, stillInZone, inZone, present) == 0)
+
+    assert(store:AddPlace(task.id, spotPlace))
+    assert(Match.NeedsPolling(store:All(), wild, 'Me-Realm'), 'a spot that is not the first location is polled')
+end)
+
+test('being at one spot does not widen another', function()
+    local store = newStore()
+    local far = { kind = 'spot', mapID = ELWYNN, zone = 'Elwynn Forest', x = 0.50, y = 0.65, radius = 40, label = 'Far' }
+    local _, task = store:Add('Buy thread', { place = spotPlace })
+    store:AddPlace(task.id, far)
+    local _, present = Match.TasksHere(store:All(), here({ x = 0.42, y = 0.65 }), 'Me-Realm')
+    assert(present[task.id][Places.Key(spotPlace)] and not present[task.id][Places.Key(far)])
+    -- 45 yards from the far one: inside only the leaving distance.
+    assert(#Match.TasksHere(store:All(), here({ x = 0.545, y = 0.65 }), 'Me-Realm', present) == 0)
 end)
 
 test('polling is only needed on a map with an open spot task', function()
@@ -243,7 +345,7 @@ test('nearby: the rest of the zone, and cities inside it', function()
     -- In Elwynn, away from Goldshire and the spot. The zone task is here, so
     -- it's left out; everything else in Elwynn (and Stormwind) is nearby.
     local at = here()
-    local present = Match.Arrivals(nil, Match.TasksHere(store:All(), at, 'Me-Realm'))
+    local _, present = Match.TasksHere(store:All(), at, 'Me-Realm')
     assert(present[zone.id])
     local ids = {}
     for _, task in ipairs(Match.TasksNearby(store:All(), at, 'Me-Realm', present)) do ids[#ids + 1] = task.id end
@@ -251,7 +353,7 @@ test('nearby: the rest of the zone, and cities inside it', function()
 
     -- In Goldshire, its task is here instead.
     at = here({ subzone = 'Goldshire' })
-    present = Match.Arrivals(nil, Match.TasksHere(store:All(), at, 'Me-Realm'))
+    _, present = Match.TasksHere(store:All(), at, 'Me-Realm')
     for _, task in ipairs(Match.TasksNearby(store:All(), at, 'Me-Realm', present)) do
         assert(task.id ~= sub.id, 'a task here is not also nearby')
     end
@@ -372,7 +474,7 @@ test('sections: zone you are in first, then A to Z, then no location', function(
     assert(sections[4].key == Groups.NONE)
     assert(#Groups.Build({}, 'Wetlands') == 0)
     -- A place without a zone name falls back to its label.
-    assert(Groups.KeyOf({ place = { kind = 'spot', label = 'Somewhere (1, 2)' } }) == 'Somewhere (1, 2)')
+    assert(Groups.KeyOfPlace({ kind = 'spot', label = 'Somewhere (1, 2)' }) == 'Somewhere (1, 2)')
 end)
 
 test('sections: the add button gets the section zone as a place', function()
@@ -395,7 +497,7 @@ test('sections: the add button gets the section zone as a place', function()
     assert(other.kind == 'spot' and other.label == 'Somewhere (10.0, 10.0)')
     other.label = 'changed'
     assert(byKey['Somewhere (10.0, 10.0)'].tasks[1].place.label == 'Somewhere (10.0, 10.0)', 'copied, not shared')
-    assert(Groups.KeyOf({ place = Groups.SectionPlace(byKey['Somewhere (10.0, 10.0)']) }) == 'Somewhere (10.0, 10.0)')
+    assert(Groups.KeyOfPlace(Groups.SectionPlace(byKey['Somewhere (10.0, 10.0)'])) == 'Somewhere (10.0, 10.0)')
     -- No location has none.
     assert(Groups.SectionPlace(byKey[Groups.NONE]) == nil)
     assert(Groups.SectionPlace(nil) == nil)
@@ -420,6 +522,36 @@ test('sections: the popup groups the rest of the zone by subzone and city', func
     assert(table.concat(names, ',') == 'Elwynn Forest:2,Goldshire:2,Northshire Valley:1,Stormwind City:1', table.concat(names, ','))
     assert(sections[1].tasks[1].id == 3 and sections[1].tasks[2].id == 5)
     assert(sections[2].tasks[1].id == 1 and sections[2].tasks[2].id == 6, 'order kept within a section')
+end)
+
+test('sections: a task is under every zone it has a location in', function()
+    local ironforge = { kind = 'zone', mapID = 1455, zone = 'Ironforge', label = 'Ironforge' }
+    local task = { id = 1, place = subzonePlace, alsoAt = { { place = spotPlace }, { place = ironforge } } }
+    local sections = Groups.Build({ task }, 'Ironforge')
+    assert(#sections == 2 and sections[1].key == 'Ironforge' and sections[2].key == 'Elwynn Forest')
+    assert(#sections[2].tasks == 1 and sections[2].open == 1, 'once per zone')
+    local inside, also = Groups.Detail(task, 'Elwynn Forest')
+    assert(inside == 'Goldshire, Goldshire (42.0, 65.0)' and also == 'Also in Ironforge')
+    inside, also = Groups.Detail(task, 'Ironforge')
+    assert(inside == nil and also == 'Also in Elwynn Forest')
+    for index, name in ipairs({ 'Darnassus', 'Stormwind City' }) do
+        task.alsoAt[#task.alsoAt + 1] = { place = { kind = 'zone', mapID = index, zone = name, label = name } }
+    end
+    assert(select(2, Groups.Detail(task, 'Ironforge')) == 'Also in 3 other zones')
+    -- The popup's sections go by the location that's in this zone.
+    local nearby = Groups.Nearby({ { id = 2, place = ironforge, alsoAt = { { place = subzonePlace } } } }, ELWYNN)
+    assert(#nearby == 1 and nearby[1].name == 'Goldshire')
+end)
+
+test('map pins: one at each location, and a zone counts a task once', function()
+    local function city(subzone)
+        return { kind = 'subzone', mapID = STORMWIND, zone = 'Stormwind City', subzone = subzone, label = subzone }
+    end
+    local task = { id = 7, place = city('Trade District'), alsoAt = { { place = city('Old Town') }, { place = zonePlace } } }
+    local pins = Pins.ForMap({ task }, nil, 13, { childCenter = function(mapID) return mapID / 10000, 0.5 end })
+    assert(#pins == 2 and #pins[1].ids == 1 and pins[1].section == 'Stormwind City' and pins[2].section == 'Elwynn Forest')
+    pins = Pins.ForMap({ task }, nil, STORMWIND, { subzoneCenter = function() return 0.5, 0.5 end })
+    assert(#pins == 2 and pins[1].label == 'Trade District' and pins[2].label == 'Old Town')
 end)
 
 test('sections: collapsed state round-trips through one string', function()
@@ -453,9 +585,9 @@ test('quest tasks keep their quest, one per character, and move to the turn-in o
     assert(ok and task.quest == 62 and not task.questTurnIn)
     assert(not store:Add('Bad', { quest = 1.5 }), 'whole quest IDs only')
     assert(not store:Add('Bad', { quest = -3 }))
-    assert(store:QuestTask(62, 'A-R').id == task.id)
-    assert(store:QuestTask(62, 'B-R') == nil, 'another character has their own')
-    assert(store:QuestTask(63, 'A-R') == nil)
+    assert(store:QuestTasks(62, 'A-R')[1].id == task.id)
+    assert(#store:QuestTasks(62, 'B-R') == 0, 'another character has their own')
+    assert(#store:QuestTasks(63, 'A-R') == 0)
     local revision = store:Revision()
     assert(store:SetQuestTurnIn(task.id, spotPlace))
     local moved = store:Get(task.id)

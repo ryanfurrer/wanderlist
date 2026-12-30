@@ -6,7 +6,7 @@
 -- Cancel, or closing the map, stops waiting. The task keeps its zone or
 -- subzone; the waypoint is saved with it (TaskStore SetWaypoint).
 local _, ns = ...
-local app, Kit = ns.app, ns.Kit
+local app, Kit, Places = ns.app, ns.Kit, ns.Places
 
 local Picker = {}
 ns.WaypointPicker = Picker
@@ -55,25 +55,27 @@ function Picker:IsWaiting()
     return self.taskID ~= nil
 end
 
--- Waits for a map pin for task id, with the map open at its zone.
-function Picker:Start(id)
+-- Waits for a map pin for one of task id's locations (key: Places.Key of its
+-- place), with the map open at its zone.
+function Picker:Start(id, key)
     local task = ns.tasks:Get(id)
-    if not (task and task.place) then return end
+    local location = Places.Find(task, key)
+    if not location then return end
     -- Opening game panels from an addon in combat can block your actions.
     if InCombatLockdown and InCombatLockdown() then
         return ns.Notify('You can pick a waypoint on the map after combat.')
     end
-    if not (WorldMapFrame and type(OpenWorldMap) == 'function' and pcall(OpenWorldMap, task.place.mapID)) then
+    if not (WorldMapFrame and type(OpenWorldMap) == 'function' and pcall(OpenWorldMap, location.place.mapID)) then
         return ns.Notify("Wanderlist couldn't open the world map.")
     end
-    self.taskID = id
+    self.taskID, self.placeKey = id, key
     local message = 'Ctrl-click where you want to go for ' .. Kit.Escape(shorten(task.text, NAME_LIMIT)) .. '.'
     ns.Notify('Ctrl-click the map where you want to go for ' .. Kit.Escape(task.text) .. '.')
     self:ShowBanner(message)
 end
 
 function Picker:Stop()
-    self.taskID = nil
+    self.taskID, self.placeKey = nil, nil
     if self.banner then self.banner:Hide() end
 end
 
@@ -83,10 +85,13 @@ function Picker:OnPin()
     if not self.taskID then return end
     local pin = ns.Locator.MapPin(app:Get('spotRadius'))
     if not pin then return end
-    local id = self.taskID
+    local id, key = self.taskID, self.placeKey
     self:Stop()
     local point = { mapID = pin.mapID, x = pin.x, y = pin.y, label = pin.label }
-    if ns.Command('SetWaypoint', id, point) then ns.Waypoints.Set(ns.tasks:Get(id)) end
+    if ns.Command('SetWaypoint', id, point, key) then
+        local task = ns.tasks:Get(id)
+        ns.Waypoints.Set(task, (Places.Find(task, key)))
+    end
 end
 
 local scope = app:Scope('waypoint-picker')

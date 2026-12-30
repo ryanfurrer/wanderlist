@@ -3,7 +3,7 @@
 --
 -- Current behavior (to be tuned during in-game testing):
 --   * A task is announced when it goes from "not here" to "here". Leaving and
---     coming back announces it again.
+--     coming back announces it again. So does reaching another of its locations.
 --   * Logging in or changing zones through a loading screen announces whatever
 --     is here; /reload does not.
 --   * Adding, pinning or reopening a task while standing in its place does not
@@ -33,7 +33,8 @@ ns.Tracker = Tracker
 
 local scope = app:Scope('tracker')
 local started = false        -- true after the first PLAYER_ENTERING_WORLD
-local present = {}           -- task id -> true for tasks matched last check
+local present = {}           -- task id -> the locations matched last check (Match.TasksHere)
+local inZone = {}            -- task id -> its locations in the zone last check (Match.TasksNearby)
 local nearby = {}            -- task id -> true for open tasks elsewhere in the zone
 local waitingForCombat = {}  -- task id -> true, announced after combat
 local hiddenForCombat        -- the popup's state when combat hid it
@@ -78,20 +79,20 @@ function Tracker.Check(announce)
     local here = ns.Locator.Here()
     local character = ns.CharacterKey()
     local tasks = ns.tasks:All()
-    local matched = Match.TasksHere(tasks, here, character, present)
-    local wasPresent, wasNearby = present, nearby
-    local arrived
-    present, arrived = Match.Arrivals(present, matched)
+    local wasPresent, wasInZone = present, inZone
+    local matched
+    matched, present = Match.TasksHere(tasks, here, character, wasPresent)
+    local arrived = Match.Arrivals(matched, present, wasPresent)
 
     local nearbyIDs, nearbyArrived = {}, {}
-    nearby = {}
+    nearby, inZone = {}, {}
     if app:Get('popupNearby') then
-        for _, task in ipairs(Match.TasksNearby(tasks, here, character, present)) do
+        local elsewhere
+        elsewhere, inZone = Match.TasksNearby(tasks, here, character, present)
+        nearbyArrived = Match.Arrivals(elsewhere, inZone, wasInZone, wasPresent)
+        for _, task in ipairs(elsewhere) do
             nearbyIDs[#nearbyIDs + 1] = task.id
             nearby[task.id] = true
-            if not wasNearby[task.id] and not wasPresent[task.id] then
-                nearbyArrived[#nearbyArrived + 1] = task.id
-            end
         end
     end
 

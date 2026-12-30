@@ -110,6 +110,8 @@ it follows the quest:
 - Objectives done: the task moves to where you turn the quest in, if the map
   marks it (a spot labeled "Turn in"). Once moved, it stays where you put it.
 - Turned in: ticked off. Abandoned: deleted.
+- Duplicated: every copy follows the quest. When the objectives are done, one
+  open copy moves to the turn-in and the other open ones are ticked off.
 - Turned in or abandoned while Wanderlist wasn't running: caught up on login
   (ticked if the game says it's completed, else deleted).
 
@@ -155,8 +157,19 @@ cursor in the task box (on "No location" it clears the location). Rows only name
 since the section names the zone.
 
 Right-click a task, or click its `...` button, to set or change its location
-(same choices), remove it, share the task across characters, edit it or delete
-it. Tasks for where you are now sort first in their section.
+(same choices), remove it, share the task across characters, edit it,
+duplicate it or delete it. Tasks for where you are now sort first in their section.
+
+**Several locations**: for something you can do in more than one place (a bank,
+a reagent vendor), pick **Add another location...** from the task's menu. The
+task shows in the section of every zone it has a location in ("Also in
+Ironforge"), has a map marker at each, and pops up at any of them. It's still
+one task: tick it once and it's done everywhere. With several, **Change
+location**, **Remove location** and **Set waypoint** ask which one. Setting the
+location of selected tasks replaces all the locations they had.
+
+**Duplicate** makes a separate copy, for work that needs doing in each place,
+and asks where the copy belongs (Escape leaves it where the original is).
 
 Every task with a location has **Set waypoint** in its menu. For a quest
 still in your log, the game tracks the quest, so it points you to the
@@ -223,6 +236,7 @@ part of any zone in the game's tables, so they're missing.
 Current behavior, open to change after in-game testing:
 
 - A task pops up when you arrive at its place. Leaving and coming back pops it up again.
+  So does going straight from one of its locations to another.
 - Logging in and zoning through a loading screen pop up whatever is here; `/reload` doesn't.
 - Adding, pinning or reopening a task where you're standing doesn't pop it up.
 - Below the tasks here, the popup lists open tasks elsewhere in the zone you're
@@ -280,6 +294,7 @@ artwork; recoloring or relabeling it makes it a flat theme. Its label (SND's
 ```
 Wanderlist/
   Wanderlist.toc
+  Core/Places.lua      A task's locations (plain Lua, unit tested)
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
   Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)

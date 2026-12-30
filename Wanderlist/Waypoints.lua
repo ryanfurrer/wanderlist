@@ -45,19 +45,21 @@ end
 -- or 'saved' (with the point: the task's spot, or the waypoint picked on the
 -- map for its zone or subzone), or 'pick' when a zone or subzone has none yet
 -- (UI/WaypointPicker.lua). nil for a task with no location.
-function Waypoints.Target(task)
+-- location: which of the task's (Places.Of; default: the first).
+function Waypoints.Target(task, location)
     if not task then return nil end
     if questInLog(task) then return 'quest' end
-    local place = task.place
+    location = location or task
+    local place = location.place
     if not place then return nil end
     if place.kind == 'spot' then return 'spot', place end
-    if task.waypoint then return 'saved', task.waypoint end
+    if location.waypoint then return 'saved', location.waypoint end
     return 'pick'
 end
 
 -- Returns true when at least one waypoint was set; reports in chat either way.
-function Waypoints.Set(task)
-    local target, point = Waypoints.Target(task)
+function Waypoints.Set(task, location)
+    local target, point = Waypoints.Target(task, location)
     local name = ns.Kit.Escape(task and task.text or '')
     if target == 'quest' then
         if ns.Quests.Track(task.quest) then
