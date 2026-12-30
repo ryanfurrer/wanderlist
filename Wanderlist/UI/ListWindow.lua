@@ -1062,7 +1062,7 @@ function List:BulkShareMenu(owner)
         root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
         root:CreateButton('This character only', function() self:BulkShare(false) end)
         root:CreateDivider()
-        root:CreateButton('Copy as text...', function() self:BulkCopy() end)
+        root:CreateButton('Export...', function() self:BulkCopy() end)
     end)
 end
 
@@ -1092,7 +1092,7 @@ function List:OpenBulkMenu(owner)
         root:CreateDivider()
         root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
         root:CreateButton('This character only', function() self:BulkShare(false) end)
-        root:CreateButton('Copy as text...', function() self:BulkCopy() end)
+        root:CreateButton('Export...', function() self:BulkCopy() end)
         root:CreateDivider()
         root:CreateButton(#ids == 1 and 'Delete 1 task...' or string.format('Delete %d tasks...', #ids),
             function() self:BulkDelete() end)

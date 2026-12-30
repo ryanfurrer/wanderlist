@@ -105,7 +105,7 @@ local WRITE = {
 -- belong: not whose they are, whether they're done, or the quest they follow.
 function Share.Encode(tasks)
     if #tasks > Share.MAX_TASKS then
-        return nil, 'You can copy up to ' .. Share.MAX_TASKS .. ' tasks at a time.'
+        return nil, 'You can export up to ' .. Share.MAX_TASKS .. ' tasks at a time.'
     end
     local lines = {}
     local function add(...)
@@ -174,17 +174,17 @@ end
 -- TaskStore's AddMany, and how many couldn't be read (made by a newer version,
 -- say). Or nil and what's wrong. Words around the text are ignored.
 function Share.Decode(text)
-    if #text > Share.MAX_LENGTH then return nil, 'That text is too long to be a Wanderlist list.' end
+    if #text > Share.MAX_LENGTH then return nil, "That's too long to be a Wanderlist code." end
     text = text:gsub('%s+', '')
     local format = text:match('WL(%d+):')
-    if not format then return nil, "That isn't a Wanderlist list. The text to paste starts with WL1:" end
+    if not format then return nil, "That isn't a Wanderlist code. They start with WL1:" end
     if tonumber(format) ~= Share.FORMAT then
-        return nil, 'That was copied from a newer version of Wanderlist. Update yours to add it.'
+        return nil, 'That was exported from a newer version of Wanderlist. Update yours to import it.'
     end
     local encoded, sum = text:match('WL%d+:([%w+/]*=*):(%x%x%x%x%x%x%x%x)')
     local data = encoded and decode64(encoded)
     if not data or checksum(data) ~= sum then
-        return nil, 'Some of the text is missing or changed. Copy all of it again.'
+        return nil, 'Some of the code is missing or changed. Copy all of it again.'
     end
 
     local tasks, unreadable, task = {}, 0, nil
@@ -198,7 +198,7 @@ function Share.Decode(text)
         if fields[1] == 't' then
             finish()
             if #tasks + unreadable >= Share.MAX_TASKS then
-                return nil, 'That has more than ' .. Share.MAX_TASKS .. ' tasks, the most you can add at once.'
+                return nil, 'That has more than ' .. Share.MAX_TASKS .. ' tasks, the most you can import at once.'
             end
             task = { text = fields[2] or '', locations = {} }
             task.bad = not Store.ValidText(task.text)
@@ -223,7 +223,7 @@ function Share.Decode(text)
         end
     end
     finish()
-    if #tasks == 0 then return nil, "Wanderlist can't read any of the tasks in that text. Try updating Wanderlist." end
+    if #tasks == 0 then return nil, "Wanderlist can't read any of the tasks in that code. Try updating Wanderlist." end
     return tasks, unreadable
 end
 
