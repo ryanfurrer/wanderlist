@@ -1,3 +1,30 @@
+# Wanderlist v0.5.0
+
+## New
+
+- **Window layouts:** choose how your list is arranged. **Here first**, the new default, starts with what you can do in the zone you're in. **Filter** shows the whole list by zone, **Side tabs** puts each kind of task on its own tab, and **Two pages** is a wide window with your places on the left. Switch from the **...** at the top of the list or in Settings > General.
+- **Kinds of task:** Wanderlist sorts tasks into Shopping, Farming, Quests and Repeating by itself, so you can look at one kind at a time.
+- **Shopping tasks:** Shift-click an item while typing a task. "Buy 20 Silk Cloth" shows how many are in your bags and ticks itself off when you reach 20.
+- **Farming goals:** type "Gather 40 Copper Ore" and it counts your bags the same way. **Farming spots** in its menu suggests zones, and Wanderlist remembers where you've looted things. It uses GatherMate2 too, if you have it.
+- **Recipe reagents:** track a recipe, then type `/wl reagents` to add everything you're short of.
+- **Any bank, auction house or reagent vendor:** pin a task to any of these. It pops up at whichever one you visit, and **Set waypoint** goes to the nearest one Wanderlist knows on your continent.
+- **Any vendor that sells it:** Wanderlist remembers what each vendor you open sells, so a task for an item can point you back to them.
+- **Due dates and repeating tasks:** give a task a due date, or have it come back every day or every week at the game's reset.
+- **Several places for one task:** choose **Add another place to this task...** in its menu. Tick it off once and it's done everywhere. You can also copy a task as a separate one.
+- **Dungeons and raids** are in the location search. The task pops up once you're inside.
+- **Export and import:** turn tasks into a code to send to a friend. They add them with `/wl import`.
+- **Titan Panel and ChocolateBar:** show how many tasks you have where you are, and how many are open in all.
+
+## Improved
+
+- **Keep**, which holds on to the location for your next task, is beside the location, and **Multi-select** is right above your tasks, so both are easier to find.
+- Escape goes back one step at a time while you type, instead of dropping everything at once.
+- Every skin except Forever fills the **Add** button with color, so it stands out.
+
+## Removed
+
+- **The Trail skin.** It didn't hold up well with the new layouts, so it's gone. If you used it, you'll be on Forever now, with your other settings unchanged.
+
 # Wanderlist v0.4.0
 
 ## New
