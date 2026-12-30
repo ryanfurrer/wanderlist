@@ -54,15 +54,19 @@ local function openCount()
     return count
 end
 
+local function fillTooltip(tooltip)
+    tooltip:SetText('Wanderlist')
+    local count = openCount()
+    tooltip:AddLine(count == 1 and '1 open task' or (count .. ' open tasks'), 1, 1, 1)
+    tooltip:AddLine('Left-click: task list', 0.7, 0.7, 0.7)
+    tooltip:AddLine('Shift-click: tasks here', 0.7, 0.7, 0.7)
+    tooltip:AddLine('Right-click: settings', 0.7, 0.7, 0.7)
+end
+
 local function showTooltip(owner, anchor)
     if not GameTooltip then return end
     GameTooltip:SetOwner(owner, anchor or 'ANCHOR_LEFT')
-    GameTooltip:SetText('Wanderlist')
-    local count = openCount()
-    GameTooltip:AddLine(count == 1 and '1 open task' or (count .. ' open tasks'), 1, 1, 1)
-    GameTooltip:AddLine('Left-click: task list', 0.7, 0.7, 0.7)
-    GameTooltip:AddLine('Shift-click: tasks here', 0.7, 0.7, 0.7)
-    GameTooltip:AddLine('Right-click: settings', 0.7, 0.7, 0.7)
+    fillTooltip(GameTooltip)
     GameTooltip:Show()
 end
 
@@ -147,3 +151,34 @@ end), function(values)
     Launcher.Place(button, values.angle)
     button:SetShown(values.shown)
 end)
+
+---------------------------------------------------------------- broker displays
+-- Titan Panel, ChocolateBar and the like show what's registered with
+-- LibDataBroker. They bring the library, so Wanderlist doesn't: without a
+-- display there's nothing to feed.
+
+local function feedText()
+    return string.format('%d here, %d open', #ns.hereState:Read().ids, openCount())
+end
+
+local function feed()
+    if Launcher.feed then return end
+    local ok, library = pcall(function() return LibStub('LibDataBroker-1.1', true) end)
+    if not (ok and library) then return end
+    local made, object = pcall(library.NewDataObject, library, 'Wanderlist', {
+        type = 'data source', label = 'Wanderlist', icon = ICON, text = feedText(),
+        OnClick = function(_, mouse) click(mouse) end,
+        OnTooltipShow = fillTooltip,
+    })
+    if not (made and object) then return end
+    Launcher.feed = object
+    local function update()
+        local text = feedText()
+        if object.text ~= text then object.text = text end
+    end
+    scope:Watch(ns.tasksState:Select(function(state) return state.revision end), update)
+    scope:Watch(ns.hereState:Select(function(state) return state.ids end), update)
+end
+
+-- By now every addon that loads with the game has loaded.
+app:OnReady(function() Kit.Check(scope:Event('PLAYER_ENTERING_WORLD', feed)) end)
