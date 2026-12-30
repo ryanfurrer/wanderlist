@@ -5,6 +5,7 @@ local ns = {}
 assert(loadfile('Wanderlist/Core/Places.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Items.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Farm.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Services.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
@@ -14,6 +15,7 @@ assert(loadfile('Wanderlist/Core/Changelog.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Share.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Areas.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Services.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Data/Farming.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Changelog.lua'))('Wanderlist', ns)
 local Places = ns.Places
 local Store, Match, Search, Groups, Pins, Changelog = ns.TaskStore, ns.Match, ns.Search, ns.Groups, ns.Pins, ns.Changelog
@@ -890,6 +892,70 @@ test('minimap offsets turn with the player and back', function()
         view.facing = facing
         local x, y = Pins.MinimapPoint(view, Pins.MinimapOffset(view, 0.61, 0.43))
         assert(math.abs(x - 0.61) < 1e-9 and math.abs(y - 0.43) < 1e-9, 'round trip at ' .. facing)
+    end
+end)
+
+local function zoneOf(mapID, name) return { kind = 'zone', mapID = mapID, zone = name, label = name } end
+
+test('farming: loot is remembered by place, and names the subzone most of it came from', function()
+    local Farm = ns.Farm
+    local db = Farm.Normalize(nil)
+    for _ = 1, 2 do assert(Farm.Learn(db, 2770, 'Copper Ore', zoneOf(1411, 'Durotar'), 'Razor Hill')) end
+    assert(Farm.Learned(db, 2770)[1].subzone == nil, 'too little loot to name a subzone')
+    Farm.Learn(db, 2770, 'Copper Ore', zoneOf(1411, 'Durotar'), '')
+    local spot = Farm.Learned(db, 2770)[1]
+    assert(spot.times == 3 and spot.subzone == 'Razor Hill')
+    for _ = 1, 3 do Farm.Learn(db, 2770, 'Copper Ore', zoneOf(1411, 'Durotar'), 'Sen\'jin Village') end
+    assert(Farm.Learned(db, 2770)[1].subzone == nil, 'no subzone has most of it')
+    assert(Farm.Learn(db, 2770, 'Copper Ore', { kind = 'instance', instanceID = 36, label = 'The Deadmines' }))
+    assert(not Farm.Learn(db, 2770, 'Copper Ore', spotPlace), 'only whole zones, dungeons and raids')
+    assert(#Farm.Learned(db, 2770) == 2 and #Farm.Learned(db, 1) == 0)
+end)
+
+test('farming: damaged loot data is dropped, and an unknown version is refused', function()
+    local Farm = ns.Farm
+    local db = Farm.Normalize(nil)
+    Farm.Learn(db, 2770, 'Copper Ore', zoneOf(1411, 'Durotar'), 'Razor Hill')
+    db.items[2771] = { name = 'Tin Ore', places = { { place = { kind = 'zone' }, times = 2 }, 'x' } }
+    db.items.junk = 5
+    local clean = Farm.Normalize(db)
+    assert(clean.items[2771] == nil and clean.items.junk == nil)
+    assert(clean.items[2770].places[1].subzones['Razor Hill'] == 1)
+    assert(Farm.Normalize({ version = 2, items = {} }) == nil)
+end)
+
+test('farming: your own loot comes first, then mapped nodes, then the built-in list, each place once', function()
+    local spots = ns.Farm.Suggest(
+        { { place = zoneOf(1, 'A'), times = 2 }, { place = zoneOf(2, 'B'), times = 9 } },
+        { { place = zoneOf(2, 'B'), nodes = 50 }, { place = zoneOf(3, 'C'), nodes = 5 }, { place = zoneOf(4, 'D'), nodes = 40 } },
+        { { place = zoneOf(3, 'C') }, { place = zoneOf(5, 'E') }, { place = zoneOf(6, 'F') } }, 5)
+    local order = {}
+    for index, spot in ipairs(spots) do order[index] = spot.place.label end
+    assert(table.concat(order) == 'BADCE', table.concat(order))
+    assert(spots[1].times == 9 and spots[1].nodes == nil)
+end)
+
+test('farming: a typed goal names its item only after a gathering word and a count', function()
+    local items = { { id = 1, name = 'Iron' }, { id = 2, name = 'Iron Ore' }, { id = 3, name = "Khadgar's Whisker" } }
+    local function goal(text) return ns.Farm.Goal(text, items) end
+    local item = goal('Gather 40 iron ore for Bob')
+    assert(item.id == 2 and item.count == 40, 'the longest name wins')
+    assert(goal("farm 5x Khadgar's Whisker").id == 3)
+    assert(goal('Mine 99999 Iron Ore').count == ns.Items.MAX_COUNT)
+    for _, text in ipairs({ 'Sell 20 Iron Ore', 'Gather Iron Ore', 'Gather 20 Ironwood', 'Gather 0 Iron Ore', 'Iron Ore' }) do
+        assert(goal(text) == nil, text)
+    end
+end)
+
+test('farming: every built-in zone is a real one, for an item listed once', function()
+    local zones, seen = {}, {}
+    for _, zone in ipairs(ns.AreaData.zones) do zones[zone.name] = true end
+    for name in pairs(ns.FarmingData.factions) do assert(zones[name], name) end
+    for _, item in ipairs(ns.FarmingData.items) do
+        assert(not seen[item.id], item.name)
+        seen[item.id] = true
+        assert(#item.nodes > 0, item.name)
+        for _, name in ipairs(item.zones) do assert(zones[name], item.name .. ': ' .. name) end
     end
 end)
 

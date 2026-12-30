@@ -12,6 +12,8 @@ ns.Shopping = Shopping
 -- then must not look like buying.
 local LOGIN_DELAY = 2
 
+local TRADE_GOODS = 7
+
 local scope = app:Scope('shopping')
 local boxes = {}
 local counts, ready = {}, false
@@ -68,14 +70,15 @@ function Shopping.Listen(box)
     end)
 end
 
--- The item the box's text is about, with its count, or nil.
+-- The item the box's text is about, with its count, or nil: one put in the
+-- box, or one named in a typed goal ("Gather 40 Copper Ore").
 function Shopping.ItemIn(box)
     local longest
     for _, item in pairs(box.items) do
         local named = Items.FromText(item, box:GetText())
         if named and (not longest or #named.name > #longest.name) then longest = named end
     end
-    return longest
+    return longest or ns.Farming.ItemIn(box:GetText())
 end
 
 local function linkClicked(link)
@@ -102,6 +105,17 @@ local function openTasks()
         if task.item and not task.done and Match.Visible(task, character) then tasks[#tasks + 1] = task end
     end
     return tasks
+end
+
+-- Whether to remember where an item was looted: materials (the game's "trade
+-- goods": ore, herbs, cloth, leather), and anything on an open task.
+function Shopping.Matters(itemID)
+    local ok, _, _, _, _, _, classID = pcall(C_Item.GetItemInfoInstant, itemID)
+    if ok and classID == TRADE_GOODS then return true end
+    for _, task in ipairs(openTasks()) do
+        if task.item.id == itemID then return true end
+    end
+    return false
 end
 
 -- Remembers the count of items not seen before, so a task added when you

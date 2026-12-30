@@ -2902,6 +2902,80 @@ step('shopping: add an item, watch the count, tick off when the bags have enough
     settle()
 end)
 
+step('farming: a typed goal, spots from loot and GatherMate2, and the count', function()
+    local ORE = '|cffffffff|Hitem:2770::::::::20:::::|h[Copper Ore]|h|r'
+    local CAP = '|cffffffff|Hitem:9999::::::::20:::::|h[Old Cap]|h|r'
+    local loot, source = {}, 'GameObject-0-1-0-1-1731-0000000001'
+    function GetNumLootItems() return #loot end
+    function GetLootSlotLink(slot) return loot[slot] end
+    function GetLootSourceInfo() return source, 1 end
+    C_Item.GetItemInfoInstant = function(itemID) return itemID, '', '', '', 1, itemID == 2770 and 7 or 4, 0 end
+    function UnitFactionGroup() return 'Alliance', 'Alliance' end
+    MAPS[1411] = { name = 'Durotar', mapType = 3, parentMapID = 13 }
+
+    ns.AddTask('Gather 4 Copper Ore', false, ns.Farming.ItemIn('Gather 4 Copper Ore'))
+    local function task() local all = ns.tasks:All(); return all[#all] end
+    local id = task().id
+    assert(task().item.id == 2770 and task().item.count == 4, 'named without a link')
+    local function spots()
+        ns.List:OpenMenu(UIParent, id)
+        return menuItem(lastMenu, 'Farming spots').rows
+    end
+    local function labels()
+        local result = {}
+        for index, row in ipairs(spots()) do result[index] = row.label end
+        return table.concat(result, '; ')
+    end
+    assert(labels() == 'Elwynn Forest (a good spot in original WoW)', labels())
+
+    moveTo(1437, 'Menethil Harbor', 0.5, 0.5)
+    loot = { ORE, CAP }
+    W.event('LOOT_OPENED', true, false)
+    W.event('LOOT_OPENED', true, false)
+    assert(labels() == 'Wetlands (looted once); Elwynn Forest (a good spot in original WoW)', 'reopening the same vein counts once: ' .. labels())
+    assert(WanderlistLoot.items[2770] and not WanderlistLoot.items[9999], 'gear is not remembered')
+    W.event('LOOT_OPENED', true, true)
+    source = 'Item-1-0-0000000002'
+    W.event('LOOT_OPENED', true, false)
+    assert(labels():find('looted once', 1, true), 'opening an item says nothing about the zone')
+    GetLootSourceInfo = nil
+    W.event('LOOT_OPENED', true, false)
+    W.event('LOOT_OPENED', true, false)
+    assert(labels():find('Wetlands (looted 3 times, mostly in Menethil Harbor)', 1, true), labels())
+
+    GatherMate2 = {
+        GetNodesForZone = function(_, zone, nodeType)
+            assert(nodeType == 'Mining')
+            return pairs(zone == 1429 and { [1] = 201, [2] = 201, [3] = 202 } or zone == 1411 and { [1] = 201 } or {})
+        end,
+    }
+    assert(labels():find('Elwynn Forest (2 nodes in GatherMate2)', 1, true), labels())
+    assert(not labels():find('Durotar', 1, true), 'not the other side\'s starting zones')
+    GatherMate2.GetNodesForZone = function() error('changed') end
+    assert(labels():find('Elwynn Forest (a good spot in original WoW)', 1, true), 'without GatherMate2\'s help it still works')
+    GatherMate2 = nil
+
+    spots()[1].choose()
+    spots()[2].choose()
+    assert(#ns.Places.Of(task()) == 2 and task().place.zone == 'Wetlands')
+    spots()[1].choose()
+    assert(#ns.Places.Of(task()) == 1 and task().place.zone == 'Elwynn Forest', 'picking a chosen spot takes it off')
+
+    bags[2770] = 4
+    W.event('BAG_UPDATE_DELAYED')
+    assert(task().done, 'reaching the number ticks the goal off')
+    ns.Command('Remove', id)
+
+    ns.AddTask('Get 1 Old Cap', false, { id = 9999, name = 'Old Cap', count = 1 })
+    id = task().id
+    assert(labels():find('None known yet', 1, true) and spots()[1].disabled)
+    W.event('LOOT_OPENED', true, false)
+    assert(labels() == 'Wetlands (looted once)', 'anything on an open task is remembered: ' .. labels())
+    ns.Command('Remove', id)
+    MAPS[1411], UnitFactionGroup, bags = nil, nil, {}
+    settle()
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do

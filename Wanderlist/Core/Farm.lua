@@ -1,0 +1,144 @@
+-- Where to farm an item: what was learned from looting, merged with what
+-- others know. Plain Lua only; Farming.lua reads the game.
+--
+-- Learned places are kept in WanderlistLoot, apart from the tasks:
+--   { version, items = { [itemID] = { name, places = { { place, times, subzones = { [name] = times } }, ... } } } }
+local _, ns = ...
+ns = ns or {}
+local Places, Store = ns.Places, ns.TaskStore
+
+local Farm = {}
+ns.Farm = Farm
+
+Farm.VERSION = 1
+
+-- A subzone is worth naming once most of a zone's loot came from it.
+local ENOUGH_TIMES, MOST = 3, 0.6
+
+local VERBS = { gather = true, farm = true, mine = true, collect = true, pick = true }
+
+local function whole(value)
+    return type(value) == 'number' and value >= 1 and value < math.huge and value == math.floor(value)
+end
+
+local function named(value) return type(value) == 'string' and value ~= '' end
+
+local function copyPlace(place)
+    return {
+        kind = place.kind, mapID = place.mapID, instanceID = place.instanceID,
+        zone = place.zone, label = place.label,
+    }
+end
+
+-- Only whole zones, dungeons and raids are learned.
+local function learnable(place)
+    return Store.ValidPlace(place) and (place.kind == 'zone' or place.kind == 'instance')
+end
+
+-- A clean copy of the saved table, without entries that make no sense; or nil
+-- and why when it's from an unknown version (leave the original untouched).
+function Farm.Normalize(saved)
+    local db = { version = Farm.VERSION, items = {} }
+    if saved == nil then return db end
+    if type(saved) ~= 'table' or saved.version ~= Farm.VERSION then
+        return nil, 'WanderlistLoot has an unknown version.'
+    end
+    for id, item in pairs(type(saved.items) == 'table' and saved.items or {}) do
+        if whole(id) and type(item) == 'table' and named(item.name) and type(item.places) == 'table' then
+            local places = {}
+            for _, entry in ipairs(item.places) do
+                if type(entry) == 'table' and whole(entry.times) and learnable(entry.place) then
+                    local subzones = {}
+                    for name, times in pairs(type(entry.subzones) == 'table' and entry.subzones or {}) do
+                        if named(name) and whole(times) then subzones[name] = times end
+                    end
+                    places[#places + 1] = { place = copyPlace(entry.place), times = entry.times, subzones = subzones }
+                end
+            end
+            if #places > 0 then db.items[id] = { name = item.name, places = places } end
+        end
+    end
+    return db
+end
+
+-- Remembers that an item was looted in a place, `subzone` being '' for none.
+function Farm.Learn(db, id, name, place, subzone)
+    if not (whole(id) and named(name) and learnable(place)) then return false end
+    local item = db.items[id] or { places = {} }
+    db.items[id], item.name = item, name
+    local key, entry = Places.Key(place), nil
+    for _, known in ipairs(item.places) do
+        if Places.Key(known.place) == key then entry = known end
+    end
+    if not entry then
+        entry = { place = copyPlace(place), times = 0, subzones = {} }
+        item.places[#item.places + 1] = entry
+    end
+    entry.times = entry.times + 1
+    if named(subzone) then entry.subzones[subzone] = (entry.subzones[subzone] or 0) + 1 end
+    return true
+end
+
+local function busiest(entry)
+    if entry.times < ENOUGH_TIMES then return nil end
+    for name, times in pairs(entry.subzones) do
+        if times / entry.times >= MOST then return name end
+    end
+end
+
+-- The places an item was looted in: { { place, times, subzone? }, ... }
+function Farm.Learned(db, id)
+    local result = {}
+    for index, entry in ipairs(db.items[id] and db.items[id].places or {}) do
+        result[index] = { place = copyPlace(entry.place), times = entry.times, subzone = busiest(entry) }
+    end
+    return result
+end
+
+local function ranked(list, field)
+    local result = {}
+    for index, entry in ipairs(list) do result[index] = entry end
+    table.sort(result, function(a, b)
+        if a[field] ~= b[field] then return a[field] > b[field] end
+        return a.place.label < b.place.label
+    end)
+    return result
+end
+
+-- The best `limit` places, each once, most trusted first: where you looted it
+-- (learned: by `times`), where a gathering addon has it (mapped: by `nodes`),
+-- then the built-in list (listed: { { place }, ... }, in its own order).
+function Farm.Suggest(learned, mapped, listed, limit)
+    local result, seen = {}, {}
+    for _, source in ipairs({ ranked(learned, 'times'), ranked(mapped, 'nodes'), listed }) do
+        for _, entry in ipairs(source) do
+            local key = Places.Key(entry.place)
+            if not seen[key] and #result < limit then
+                seen[key] = true
+                result[#result + 1] = entry
+            end
+        end
+    end
+    return result
+end
+
+-- The item a typed goal is about: 'Gather 40 Copper Ore' names it without a
+-- link. Only a gathering word, a count, then the item's name will do, so that
+-- 'Sell 20 Copper Ore' isn't ticked off by having them.
+-- items: { { id, name }, ... }
+function Farm.Goal(text, items)
+    local verb, count, rest = text:lower():match('^%s*(%a+)%s+(%d+)%s*x?%s+(.+)$')
+    count = tonumber(count)
+    if not (VERBS[verb] and count and count >= 1) then return nil end
+    local best
+    for _, item in ipairs(items) do
+        local size = #item.name
+        if rest:sub(1, size) == item.name:lower() and not rest:sub(size + 1, size + 1):match("[%w']")
+            and (not best or size > #best.name) then
+            best = item
+        end
+    end
+    return best and { id = best.id, name = best.name, count = math.min(count, ns.Items.MAX_COUNT) } or nil
+end
+
+return Farm
