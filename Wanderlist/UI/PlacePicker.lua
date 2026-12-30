@@ -290,6 +290,7 @@ function Picker:Deactivate()
         self.placement = nil
     end
     self.onChoose = nil
+    self.anchor = nil
 end
 
 -- options:
@@ -314,6 +315,7 @@ function Picker:Open(anchor, options)
     f:SetClampedToScreen(true)
     f:Show()
     self.onChoose = options.onChoose
+    self.anchor = anchor
 
     if self.dialog then
         -- Then move it beside the anchor, keeping it on screen.

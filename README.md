@@ -53,6 +53,8 @@ ready to type). **Key bindings** in Settings > General opens it there.
 
 The popup has a box at the bottom: type a task and press Enter to add it for
 where you are (pinned at your Settings' pin precision, the zone by default).
+Right-click a task in the popup, or click its `...` button, for the same menu as in the list (without
+**Select**, which is for the list). **Edit text** opens the list to edit it there.
 
 The list opens when you log in (or reload); turn off **Open the list at
 login** (Settings > General) to keep it closed until you open it. Escape
@@ -358,6 +360,8 @@ Current behavior, open to change after in-game testing:
 - Ticking off everything here closes the popup (or, if nothing was here,
   everything elsewhere in the zone), unless you're typing a new task in it.
   Tasks you tick stay listed, greyed out, until it closes.
+- Changing a task's location while the popup is open moves it to where it now
+  belongs in the popup, or takes it off if that's outside the zone.
 - You can open it yourself (Shift-click the minimap button, `/wl here`, or a key
   binding). Then it shows what's here even if that's nothing yet, so you can add
   the first task, and it stays open until you dismiss it. It doesn't take the

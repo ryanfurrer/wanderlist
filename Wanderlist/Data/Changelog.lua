@@ -4,6 +4,15 @@ ns = ns or {}
 
 ns.CHANGELOG = {
     {
+        version = "v0.5.1",
+        sections = {
+            { title = "Improved", items = {
+                "**Task menu in the popup:** right-click a task in the popup, or click its **...** button, for the same menu as in the list. Change its location, set a waypoint or delete it right there. **Edit text** opens the list.",
+                "**Moving tasks:** change a task's location while the popup is open and it moves to the right section, or leaves the popup if the new place is outside the zone.",
+            } },
+        },
+    },
+    {
         version = "v0.5.0",
         sections = {
             { title = "New", items = {
