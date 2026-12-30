@@ -4,12 +4,14 @@
 local ns = {}
 assert(loadfile('Wanderlist/Core/Places.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Services.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Groups.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Pins.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Changelog.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Areas.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Data/Services.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Changelog.lua'))('Wanderlist', ns)
 local Places = ns.Places
 local Store, Match, Search, Groups, Pins, Changelog = ns.TaskStore, ns.Match, ns.Search, ns.Groups, ns.Pins, ns.Changelog
@@ -601,6 +603,63 @@ test('generated area data has the dungeons and raids in WoW Forever', function()
     assert(byID[409].name == 'Molten Core' and byID[409].kind == 'raid')
     assert(byID[2999].name == 'Ruins of Lordaeron', 'new in Forever')
     assert(not byID[2784], 'Season of Discovery leftovers stay out')
+end)
+
+test('any bank: at each bank your faction can use, and nowhere else', function()
+    local store = newStore()
+    local bank = ns.Services.Place('bank')
+    local ok, task = store:Add('Deposit herbs', { place = bank })
+    assert(ok and Store.Normalize(store.db).tasks[1].place.service == 'bank', 'survives a save')
+    assert(not store:SetWaypoint(task.id, { mapID = 1453, x = 0.5, y = 0.5, label = 'x' }), 'the nearest bank is its waypoint')
+
+    local function at(mapID, x, y, faction)
+        return {
+            faction = faction, zoneMapID = mapID, inChain = { [mapID] = true },
+            positionOn = function() return x, y end, yardsBetween = here().yardsBetween,
+        }
+    end
+    assert(Match.IsAt(bank, at(1453, 0.64, 0.80, 'Alliance')), 'at the banker')
+    assert(not Match.IsAt(bank, at(1453, 0.3, 0.3, 'Alliance')), 'elsewhere in the city')
+    assert(not Match.IsAt(bank, at(1453, 0.64, 0.80, 'Horde')), "the other faction's bank")
+    assert(not Match.IsAt(bank, at(1453, 0.64, 0.80, nil)), 'faction not known yet')
+    assert(Match.IsAt(bank, at(1434, 0.265, 0.765, 'Horde')) and Match.IsAt(bank, at(1434, 0.265, 0.765, 'Alliance')))
+
+    local tasks = store:All()
+    assert(Match.NeedsPolling(tasks, at(1453, 0, 0, 'Alliance')) and not Match.NeedsPolling(tasks, at(1453, 0, 0, 'Horde')))
+    assert(#Match.TasksNearby(tasks, at(1453, 0.3, 0.3, 'Alliance'), nil, {}) == 1, 'nearby anywhere in the city')
+    assert(#Match.TasksNearby(tasks, at(ELWYNN, 0.3, 0.3, 'Alliance'), nil, {}) == 0, 'not in the zone around it')
+    assert(Groups.Nearby(tasks, 1453, 'Alliance')[1].name == 'Trade District')
+
+    local function pins(mapID, faction)
+        return Pins.ForMap(tasks, nil, mapID, { faction = faction, childCenter = function() return 0.5, 0.5 end })
+    end
+    assert(#pins(1453, 'Alliance') == 1 and #pins(1453, 'Horde') == 0 and #pins(13, 'Alliance') == 0)
+end)
+
+test('sections: any bank is listed once, under Anywhere, after the zone you are in', function()
+    local bank = ns.Services.Place('bank')
+    local tasks = {
+        { id = 1, place = { kind = 'zone', mapID = 1, zone = 'Ashenvale' } },
+        { id = 2, place = bank },
+        { id = 3, place = zonePlace, alsoAt = { { place = bank } } },
+        { id = 4 },
+    }
+    local list = {}
+    for _, section in ipairs(Groups.Build(tasks, 'Elwynn Forest')) do list[#list + 1] = section.name .. #section.tasks end
+    assert(table.concat(list, ', ') == 'Elwynn Forest1, Anywhere2, Ashenvale1, No location1', table.concat(list, ', '))
+    assert(Groups.Detail(tasks[2], Groups.ANYWHERE) == 'Any bank')
+    assert(select(2, Groups.Detail(tasks[3], 'Elwynn Forest')) == 'Also at any bank')
+    assert(select(2, Groups.Detail(tasks[3], Groups.ANYWHERE)) == 'Also in Elwynn Forest')
+end)
+
+test('every bank is in a zone the search knows, at a point on its map', function()
+    local zones = {}
+    for _, zone in ipairs(ns.AreaData.zones) do zones[zone.mapID] = zone.name end
+    for _, spot in ipairs(ns.ServiceData.bank.spots) do
+        assert(zones[spot.mapID], spot.name .. ' is on an unknown map')
+        assert(spot.x > 0 and spot.x < 1 and spot.y > 0 and spot.y < 1, spot.name)
+        assert(spot.faction == nil or spot.faction == 'Alliance' or spot.faction == 'Horde', spot.name)
+    end
 end)
 
 test('sections: collapsed state round-trips through one string', function()

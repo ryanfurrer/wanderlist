@@ -169,6 +169,7 @@ local function lookupFor(mapID, withChildren)
             if found then return found[1], found[2] end
         end,
         spotOn = function(place) return Locator.SpotOn(place, mapID) end,
+        faction = Locator.Faction(),
     }
 end
 
@@ -253,13 +254,16 @@ function MapPins.StitchedPins(host, map)
     local data, zones, seen, overview, placed = {}, {}, {}, {}, {}
     local report = { host = host, view = view, scale = map and map:GetCanvasScale(), zones = {} }
     MapPins._stitched = report
+    local function addZone(mapID)
+        if mapID and not seen[mapID] then
+            seen[mapID] = true
+            zones[#zones + 1] = mapID
+        end
+    end
     for _, task in ipairs(tasks) do
         for _, location in ipairs(task.done and {} or Places.Of(task)) do
-            local mapID = location.place.mapID
-            if mapID and not seen[mapID] then
-                seen[mapID] = true
-                zones[#zones + 1] = mapID
-            end
+            addZone(location.place.mapID)
+            for _, spot in ipairs(ns.Services.Spots(location.place, Locator.Faction())) do addZone(spot.mapID) end
         end
     end
     for _, mapID in ipairs(zones) do

@@ -4,14 +4,19 @@ ns = ns or {}
 
 local Groups = {}
 ns.Groups = Groups
-local Places = ns.Places
+local Places, Services = ns.Places, ns.Services
 
 -- Key of the "No location" section. Zone names never look like this.
 Groups.NONE = '#none'
+-- Key of the "Anywhere" section: tasks for any bank.
+Groups.ANYWHERE = '#anywhere'
+
+local NAMES = { [Groups.NONE] = 'No location', [Groups.ANYWHERE] = 'Anywhere' }
 
 -- The section a place belongs to: its zone's name, or the dungeon's or raid's.
 function Groups.KeyOfPlace(place)
     if type(place) ~= 'table' then return Groups.NONE end
+    if place.kind == 'any' then return Groups.ANYWHERE end
     local zone = place.zone
     if type(zone) ~= 'string' or zone == '' then zone = place.label end
     if type(zone) ~= 'string' or zone == '' then return Groups.NONE end
@@ -36,17 +41,21 @@ end
 -- What a task's row says about its places in the section `key`, which already
 -- names the zone: the subzones and spots there, then where else it can be done.
 --   'Trade District, Old Town'   'Also in Ironforge and Orgrimmar'
+--   'Any bank'                   'Also in Ironforge and at any bank'
 -- Either is nil when there's nothing to say.
 function Groups.Detail(task, key)
-    local inside, elsewhere = {}, {}
+    local inside, elsewhere, anywhere = {}, {}, {}
     for _, location in ipairs(Places.Of(task)) do
         local place = location.place
         if (place.kind == 'subzone' or place.kind == 'spot') and Groups.KeyOfPlace(place) == key then
             inside[#inside + 1] = place.kind == 'subzone' and place.subzone or place.label
+        elseif place.kind == 'any' then
+            local list = key == Groups.ANYWHERE and inside or anywhere
+            list[#list + 1] = place.label
         end
     end
     for _, other in ipairs(Groups.KeysOf(task)) do
-        if other ~= key then elsewhere[#elsewhere + 1] = other end
+        if other ~= key and other ~= Groups.ANYWHERE then elsewhere[#elsewhere + 1] = other end
     end
     local also
     if #elsewhere > 2 then
@@ -54,14 +63,17 @@ function Groups.Detail(task, key)
     elseif #elsewhere > 0 then
         also = 'Also in ' .. table.concat(elsewhere, ' and ')
     end
+    for _, label in ipairs(anywhere) do
+        also = (also and also .. ' and at ' or 'Also at ') .. label:sub(1, 1):lower() .. label:sub(2)
+    end
     return #inside > 0 and table.concat(inside, ', ') or nil, also
 end
 
 -- tasks: the tasks to show, already in display order (kept within a section).
 -- A task with locations in several zones is in each of their sections.
 -- hereZone: the zone the player is in, or ''.
--- Returns sections in display order: the zone you're in, then A to Z, then
--- "No location":
+-- Returns sections in display order: the zone you're in, then "Anywhere", then
+-- A to Z, then "No location":
 --   { { key, name, here, open = count of unfinished tasks, tasks = { ... } }, ... }
 function Groups.Build(tasks, hereZone)
     local byKey, list = {}, {}
@@ -69,10 +81,9 @@ function Groups.Build(tasks, hereZone)
         for _, key in ipairs(Groups.KeysOf(task)) do
             local group = byKey[key]
             if not group then
-                local none = key == Groups.NONE
                 group = {
-                    key = key, name = none and 'No location' or key,
-                    here = not none and key == hereZone, open = 0, tasks = {},
+                    key = key, name = NAMES[key] or key,
+                    here = not NAMES[key] and key == hereZone, open = 0, tasks = {},
                 }
                 byKey[key] = group
                 list[#list + 1] = group
@@ -83,6 +94,8 @@ function Groups.Build(tasks, hereZone)
     end
     table.sort(list, function(a, b)
         if a.here ~= b.here then return a.here end
+        local aAny, bAny = a.key == Groups.ANYWHERE, b.key == Groups.ANYWHERE
+        if aAny ~= bAny then return aAny end
         local aNone, bNone = a.key == Groups.NONE, b.key == Groups.NONE
         if aNone ~= bNone then return bNone end
         local aName, bName = a.name:lower(), b.name:lower()
@@ -122,13 +135,13 @@ end
 -- task, under the zone's name). A task with several locations in the zone goes
 -- by its first one there. A to Z, tasks kept in the order given:
 --   { { key, name, tasks = { ... } }, ... }
-function Groups.Nearby(tasks, zoneMapID)
+function Groups.Nearby(tasks, zoneMapID, faction)
     local byKey, list = {}, {}
     for _, task in ipairs(tasks) do
         local place = {}
         for _, location in ipairs(Places.Of(task)) do
-            if ns.Match.InZone(location.place, zoneMapID) then
-                place = location.place
+            if ns.Match.InZone(location.place, zoneMapID, faction) then
+                place = Services.InZone(location.place, zoneMapID, faction) or location.place
                 break
             end
         end
@@ -138,7 +151,7 @@ function Groups.Nearby(tasks, zoneMapID)
         end
         local group = byKey[name]
         if not group then
-            group = { key = name, name = name == Groups.NONE and 'No location' or name, tasks = {} }
+            group = { key = name, name = NAMES[name] or name, tasks = {} }
             byKey[name] = group
             list[#list + 1] = group
         end

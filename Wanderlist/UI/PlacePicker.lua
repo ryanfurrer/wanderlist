@@ -109,7 +109,7 @@ function Picker:Row(index)
     return row
 end
 
--- Items shown before anything is typed: no location, where you are, map pin.
+-- Items shown before anything is typed: no location, where you are, any bank, map pin.
 function Picker:QuickItems()
     local items = {}
     if self.allowNone then
@@ -126,6 +126,11 @@ function Picker:QuickItems()
         items[#items + 1] = {
             name = 'This spot', detail = string.format('Where you are: within %d yards', app:Get('spotRadius')),
             capture = 'spot',
+        }
+    end
+    for service, data in pairs(ns.ServiceData) do
+        items[#items + 1] = {
+            name = data.label, detail = ns.Locator.ServiceDetail(service), place = ns.Services.Place(service),
         }
     end
     local pin = ns.Locator.MapPin(app:Get('spotRadius'))

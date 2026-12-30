@@ -5,7 +5,7 @@ ns = ns or {}
 
 local Pins = {}
 ns.Pins = Pins
-local Places, Groups = ns.Places, ns.Groups
+local Places, Groups, Services = ns.Places, ns.Groups, ns.Services
 
 local function visible(task, character)
     return task.owner == nil or task.owner == character
@@ -23,8 +23,10 @@ end
 --   childCenter(zoneMapID) -> x, y | nil   the middle of that zone on this map
 --   subzoneCenter(subzone) -> x, y | nil   the middle of a subzone of this map
 --   spotOn(place) -> x, y | nil            a spot's point on this map
+--   faction                                the player's, for banks and such
 -- A task with several locations has an icon at each. Dungeons and raids aren't
--- on any map, so they have none.
+-- on any map, so they have none. "Any bank" has one at each bank on a zone's
+-- own map, and none on a continent: it would fill it.
 -- Returns { { key, kind, x, y, label, section, ids = { taskID, ... },
 -- shows = { [task id] = { [place key] = true } } }, ... }, in the order the
 -- tasks come. section: the list section (Groups.KeyOfPlace) of its places.
@@ -49,6 +51,11 @@ function Pins.ForMap(tasks, character, mapID, lookup)
     end
     local function addPlace(task, place)
         if place.kind == 'instance' then return end
+        if place.kind == 'any' then
+            local spot = Services.InZone(place, mapID, lookup.faction)
+            if spot then add(Places.Key(place), 'spot', spot.x, spot.y, spot.label, task, place) end
+            return
+        end
         if place.mapID == mapID then
             if place.kind == 'subzone' and lookup.subzoneCenter then
                 local x, y = lookup.subzoneCenter(place.subzone)

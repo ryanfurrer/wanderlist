@@ -13,6 +13,8 @@ Made for **WoW Forever**.
   Menethil Harbor", "Meet at the dock" (pinned to an exact spot).
 - **Plan from anywhere.** Type to search every zone, subzone, dungeon and raid in the game, or
   pick where you're standing or your world map pin.
+- **Any bank.** Pin a task to "Any bank" and it comes up at whichever bank you
+  visit next, in either faction's cities or the neutral towns.
 - **A popup when you arrive** listing what you wanted to do there. Tick tasks off
   right in the popup, or add another task for where you are. It also lists
   what's left elsewhere in the zone, including the city inside it (Stormwind
