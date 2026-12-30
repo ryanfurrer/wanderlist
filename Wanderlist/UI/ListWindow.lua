@@ -1037,10 +1037,27 @@ function List:BulkShare(shared)
     for _, id in ipairs(self:SelectedIDs()) do ns.Command('SetOwner', id, owner) end
 end
 
+-- Copies the selected tasks in the order they're listed.
+function List:BulkCopy()
+    local tasks, seen = {}, {}
+    for _, id in ipairs(self:ShownIDs()) do
+        if self.selected[id] and not seen[id] then
+            seen[id] = true
+            tasks[#tasks + 1] = ns.tasks:Get(id)
+        end
+    end
+    for _, id in ipairs(self:SelectedIDs()) do
+        if not seen[id] then tasks[#tasks + 1] = ns.tasks:Get(id) end
+    end
+    ns.ShareText:OpenCopy(tasks)
+end
+
 function List:BulkShareMenu(owner)
     Kit.Menu(owner, function(root)
         root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
         root:CreateButton('This character only', function() self:BulkShare(false) end)
+        root:CreateDivider()
+        root:CreateButton('Copy as text...', function() self:BulkCopy() end)
     end)
 end
 
@@ -1070,6 +1087,7 @@ function List:OpenBulkMenu(owner)
         root:CreateDivider()
         root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
         root:CreateButton('This character only', function() self:BulkShare(false) end)
+        root:CreateButton('Copy as text...', function() self:BulkCopy() end)
         root:CreateDivider()
         root:CreateButton(#ids == 1 and 'Delete 1 task...' or string.format('Delete %d tasks...', #ids),
             function() self:BulkDelete() end)

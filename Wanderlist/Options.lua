@@ -80,6 +80,15 @@ ns.options = app:Options({
                         },
                         { type = 'slider', key = 'spotRadius', label = 'Spot radius (yards)', step = 5, editable = true },
                         { type = 'checkbox', key = 'newTasksAllCharacters', label = 'New tasks are shared by all characters' },
+                        {
+                            type = 'button', label = 'Copy tasks as text...', action = function() ns.ShareText:CopyAll() end,
+                            hint = 'Turns your open tasks into text you can send to someone, such as on Discord. '
+                                .. 'To copy only some, use Multi-select on the list, then Share.',
+                        },
+                        {
+                            type = 'button', label = 'Add tasks from text...', action = function() ns.ShareText:OpenAdd() end,
+                            hint = 'Paste text someone copied from Wanderlist to add their tasks to your list.',
+                        },
                         { type = 'button', label = 'Open task list', action = function() ns.List:Open() end },
                     },
                 },

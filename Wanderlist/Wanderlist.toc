@@ -24,6 +24,7 @@ Core\Search.lua
 Core\Groups.lua
 Core\Pins.lua
 Core\Changelog.lua
+Core\Share.lua
 
 # Generated: zones and subzones (tools\build-areas.py), release notes (tools\build-changelog.py)
 Data\Areas.lua
@@ -52,6 +53,7 @@ UI\WaypointPicker.lua
 UI\MapPins.lua
 UI\Gallery.lua
 UI\WhatsNew.lua
+UI\ShareText.lua
 Options.lua
 Slash.lua
 Launcher.lua

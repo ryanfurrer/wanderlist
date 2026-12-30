@@ -10,6 +10,7 @@ assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Groups.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Pins.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Changelog.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Share.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Areas.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Services.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Data/Changelog.lua'))('Wanderlist', ns)
@@ -660,6 +661,84 @@ test('every bank is in a zone the search knows, at a point on its map', function
         assert(spot.x > 0 and spot.x < 1 and spot.y > 0 and spot.y < 1, spot.name)
         assert(spot.faction == nil or spot.faction == 'Alliance' or spot.faction == 'Horde', spot.name)
     end
+end)
+
+local function sharedTasks()
+    return {
+        { text = 'Sell herbs', place = zonePlace, waypoint = { mapID = ELWYNN, x = 0.25, y = 0.5, label = 'The mill' },
+            alsoAt = { { place = subzonePlace }, { place = spotPlace } }, quest = 12, owner = 'Me-Realm', done = true },
+        { text = 'Köpa fisk', place = { kind = 'instance', instanceID = 34, label = 'The Stockade' }, alsoAt = { { place = ns.Services.Place('bank') } } },
+        { text = 'No place\t|Hlink|h' },
+    }
+end
+
+test('share: tasks survive the trip as text, without what is personal', function()
+    local tasks, unreadable = ns.Share.Decode('Here you go:  ' .. assert(ns.Share.Encode(sharedTasks())) .. ' enjoy!')
+    assert(tasks and #tasks == 3 and unreadable == 0, tostring(unreadable))
+    local store = newStore()
+    assert(store:AddMany(tasks, 'You-Realm'))
+    local first, second, third = store:Get(1), store:Get(2), store:Get(3)
+    assert(first.text == 'Sell herbs' and first.owner == 'You-Realm' and not first.done and first.quest == nil)
+    assert(first.waypoint.label == 'The mill' and first.waypoint.x == 0.25)
+    for index, place in ipairs({ zonePlace, subzonePlace, spotPlace }) do
+        local got = Places.Of(first)[index].place
+        assert(Places.Key(got) == Places.Key(place) and got.label == place.label and got.zone == place.zone)
+    end
+    assert(second.text == 'Köpa fisk' and second.place.instanceID == 34 and second.alsoAt[1].place.service == 'bank')
+    assert(third.text == 'No place /Hlink/h' and third.place == nil, 'no game text codes')
+    assert(store.revision == 1 and store.db.nextID == 4)
+    assert(#Store.Normalize(store.db).tasks == 3 and not Store.Normalize(store.db).invalid)
+end)
+
+test('share: text of every length encodes, and line breaks are ignored', function()
+    for length = 1, 12 do
+        local name = ('x'):rep(length)
+        local text = ns.Share.Encode({ { text = name } })
+        assert(ns.Share.Decode((text:gsub('(....)', '%1\n')))[1].text == name)
+    end
+end)
+
+test('share: damaged, foreign and newer text is refused with the reason', function()
+    local text = ns.Share.Encode(sharedTasks())
+    local function why(input) local tasks, err = ns.Share.Decode(input); assert(tasks == nil); return err end
+    assert(why('hello'):find("isn't a Wanderlist list"))
+    assert(why(text:sub(1, -20)):find('missing or changed'))
+    assert(why((text:gsub('^WL1:(.)', function(c) return 'WL1:' .. (c == 'A' and 'B' or 'A') end))):find('missing or changed'))
+    assert(why((text:gsub('^WL1', 'WL2'))):find('newer version'))
+    assert(why(('x'):rep(ns.Share.MAX_LENGTH + 1)):find('too long'))
+end)
+
+test('share: a crafted task is left out, the rest are kept', function()
+    local bad = {
+        { kind = 'spot', mapID = 1, x = 0 / 0, y = 0.5, radius = 40, label = 'x' },
+        { kind = 'spot', mapID = 1, x = 7, y = 0.5, radius = 40, label = 'x' },
+        { kind = 'spot', mapID = 1, x = 0.5, y = 0.5, radius = 1e9, label = 'x' },
+        { kind = 'zone', mapID = -4, zone = 'x', label = 'x' },
+        { kind = 'zone', mapID = 4, label = ('x'):rep(500) },
+        { kind = 'any', service = 'nothing', label = 'x' },
+    }
+    local tasks = { { text = 'good' }, { text = ('x'):rep(Store.MAX_TEXT + 1) } }
+    for _, place in ipairs(bad) do tasks[#tasks + 1] = { text = 'bad', place = place } end
+    local read, unreadable = ns.Share.Decode(ns.Share.Encode(tasks))
+    assert(#read == 1 and read[1].text == 'good' and unreadable == #bad + 1, tostring(unreadable))
+    local many = {}
+    for index = 1, ns.Share.MAX_TASKS + 1 do many[index] = { text = 'x' } end
+    assert(ns.Share.Encode(many) == nil)
+end)
+
+test('share: tasks already open on the list are not added twice', function()
+    local store = newStore()
+    local tasks = ns.Share.Decode(ns.Share.Encode(sharedTasks()))
+    store:AddMany({ tasks[1], tasks[2] })
+    store:SetDone(2, true)
+    local new, already = ns.Share.New(tasks, store:All())
+    assert(#new == 2 and already == 1 and new[1].text == 'Köpa fisk', 'a finished one can be added again')
+end)
+
+test('add many: all or nothing', function()
+    local store = newStore()
+    assert(not store:AddMany({ { text = 'ok', locations = {} }, { text = ' ', locations = {} } }))
+    assert(#store:All() == 0 and store.revision == 0)
 end)
 
 test('sections: collapsed state round-trips through one string', function()
