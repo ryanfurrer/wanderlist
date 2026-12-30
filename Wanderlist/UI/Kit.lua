@@ -196,7 +196,7 @@ end
 --     variant = 'ghost', size = 'icon-sm',
 --     width = 64,              -- optional; otherwise it fits the content
 --     primary = true,          -- optional; the window's main action (Add), which
---                              -- some skins fill (SKIN_STYLES)
+--                              -- every skin but Forever fills (PRIMARY)
 --     tooltip = { 'Title', 'Body or function' },
 --     onClick = function(button) end,
 -- })
@@ -303,23 +303,16 @@ STYLES.trail = {
     destructive = { color = Kit.DANGER, underline = true },
     link = { color = 'accent', hoverColor = 'text', underline = true },
 }
--- Skins drawn like Minimal can change a variant's look (by theme id), and
--- give buttons made with `primary = true` a look of their own. In Wayfarer
--- and Sea glass the primary buttons (Add) are filled with the accent, their
--- text in the panel's dark green (theme colors must exist in every theme, so
--- it's RGBA here).
-local function filled(text)
-    return {
-        color = text, fill = 'accent', rest = 0.88, hover = 1, pressed = 0.75, shadow = false,
-        -- Disabled (Add with nothing typed): a faint fill and cream text, still
-        -- readable, rather than the solid fill faded out.
-        disabled = { fill = 0.16, color = 'accent', content = 1 },
-    }
-end
+-- Buttons made with `primary = true` (Add) are filled with the accent in every
+-- skin but Forever, which keeps the game's red button.
+local PRIMARY = {
+    color = { 0.05, 0.06, 0.07, 1 }, fill = 'accent', rest = 0.80, hover = 1, pressed = 0.66, shadow = false,
+    disabled = { fill = 0.10, color = 'accent', content = 1 },
+}
 -- Disabled buttons stay readable (Add and Clear completed are disabled
 -- much of the time): the text in a quieter color at (nearly) full strength,
 -- while the box, border or fill around it fades. Per look and variant; a
--- style with its own `disabled` (the filled Add) keeps that.
+-- style with its own `disabled` (PRIMARY) keeps that.
 local GREY_TEXT = { 0.75, 0.75, 0.75, 1 }      -- on the game's grey disabled button
 local quiet = { color = 'muted', content = 0.85, alpha = 1, frame = 0.45 }
 local DISABLED_STYLES = {
@@ -343,39 +336,6 @@ local DISABLED_STYLES = {
 -- Sea glass is the lightest panel, so its disabled text needs a little more
 -- strength to stay readable (by theme id; the least content alpha).
 local DISABLED_CONTENT = { seaglass = 0.95 }
-local SKIN_STYLES = {
-    wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
-    seaglass = { primary = filled({ 0.07, 0.2, 0.18, 1 }) },
-}
--- Looks to choose between for the primary button in every skin but Forever,
--- tried out from /wanderlist buttons until the next reload. The one that's
--- picked becomes the primary style above, and the rest goes.
-local INK = { 0.05, 0.06, 0.07, 1 }
-Kit.MAIN_LOOKS = {
-    { id = 'now', label = 'As it is' },
-    {
-        id = 'solid', label = 'Solid',
-        style = {
-            color = INK, fill = 'accent', rest = 0.80, hover = 1, pressed = 0.66, shadow = false,
-            disabled = { fill = 0.10, color = 'accent', content = 0.9 },
-        },
-    },
-    {
-        id = 'tint', label = 'Tint',
-        style = {
-            color = 'accent', hoverColor = 'text', fill = 'accent', rest = 0.18, hover = 0.32, pressed = 0.10, border = 'accent',
-            disabled = { fill = 0.04, color = 'muted', content = 0.95, frame = 0.3 },
-        },
-    },
-    {
-        id = 'line', label = 'Line',
-        style = {
-            color = 'accent', hoverColor = 'text', underline = 'always',
-            disabled = { color = 'muted', content = 0.95 },
-        },
-    },
-}
-local mainLook
 
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
@@ -489,7 +449,7 @@ local function paint(button)
             button:SetBackdropColor(surface[1], surface[2], surface[3], (surface[4] or 1) * frame)
         end
     end
-    if button.underline then button.underline:SetShown(style.underline == 'always' or style.underline == true and lit) end
+    if button.underline then button.underline:SetShown(style.underline == true and lit) end
     if button.edges and style.border then
         local edge, frame = themeColor(style.border), off and off.frame or 1
         for _, texture in ipairs(button.edges) do
@@ -546,13 +506,7 @@ local function skin(button)
         if type(fallback) == 'string' then fallback = STYLES.forever[fallback] end
         if fallback then style = fallback else theme, style = 'minimal', STYLES.minimal[button.variant] end
     end
-    local own = theme == 'minimal' and SKIN_STYLES[app:Get('theme')]
-    if own and button.primary and own.primary then
-        style = own.primary
-    elseif own and own[button.variant] then
-        style = own[button.variant]
-    end
-    if theme ~= 'forever' and button.primary and mainLook then style = mainLook end
+    if theme ~= 'forever' and button.primary then style = PRIMARY end
     local quieter = DISABLED_STYLES[theme] and DISABLED_STYLES[theme][button.variant]
     local least = DISABLED_CONTENT[app:Get('theme')]
     if quieter and least and (quieter.content or 1) < least then
@@ -657,16 +611,6 @@ function Kit.Button(parent, spec)
     button:SetScript('OnClick', spec.onClick)
     if spec.tooltip then Kit.Tooltip(button, spec.tooltip[1], spec.tooltip[2]) end
     return button
-end
-
--- id: one of Kit.MAIN_LOOKS.
-function Kit.SetMainLook(id)
-    for _, look in ipairs(Kit.MAIN_LOOKS) do
-        if look.id == id then mainLook = look.style end
-    end
-    for button in pairs(buttons) do
-        if button.primary then skin(button) end
-    end
 end
 
 -- Skin changes restyle drawn buttons and restore tints; font changes refit
