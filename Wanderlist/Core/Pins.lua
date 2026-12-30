@@ -52,8 +52,9 @@ function Pins.ForMap(tasks, character, mapID, lookup)
     local function addPlace(task, place)
         if place.kind == 'instance' then return end
         if place.kind == 'any' then
-            local spot = Services.InZone(place, mapID, lookup.faction)
-            if spot then add(Places.Key(place), 'spot', spot.x, spot.y, spot.label, task, place) end
+            for index, spot in ipairs(Services.AllInZone(place, mapID, lookup.faction)) do
+                add(Places.Key(place) .. ':' .. index, 'spot', spot.x, spot.y, spot.label, task, place)
+            end
             return
         end
         if place.mapID == mapID then

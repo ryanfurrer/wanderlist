@@ -49,9 +49,9 @@ Made for **WoW Forever**.
   anyone with Wanderlist can import them to their own list, locations included.
 - **Per character or shared.** Tasks belong to the character who made them, or
   to all your characters.
-- **Eight skins:** Forever, with the game's own borders and buttons; Minimal,
-  clean and flat; Veil and Wayfarer, lighter see-through glass; Frost, Mist and
-  Sea glass, frosted glass; and Trail, no window at all, like the quest tracker.
+- **Seven skins:** Forever, with the game's own borders and buttons; Minimal,
+  clean and flat; Veil and Wayfarer, lighter see-through glass; and Frost, Mist
+  and Sea glass, frosted glass.
 - **Keyboard friendly.** Tab between fields, arrow keys through location
   results, Enter to add.
 - **Resizable list.** Drag its corner; double-click the corner to reset it.

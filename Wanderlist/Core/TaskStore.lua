@@ -30,13 +30,15 @@ end
 --   subzone: { kind, mapID, zone, subzone, label }  (mapID is the zone's map)
 --   spot:    { kind, mapID, zone, subzone?, x, y, radius, label }  (x/y in 0..1, radius in yards)
 --   instance: { kind, instanceID, label }  (a dungeon or raid; it has no map)
---   any:     { kind, service, label }  (wherever that service is, see Core/Services.lua)
+--   any:     { kind, service, item?, label }  (wherever that service is, see
+--            Core/Services.lua; item: what a vendor must sell, the task's own item)
 function Store.ValidPlace(place)
     if type(place) ~= 'table' or not Store.KINDS[place.kind] then return false, 'Unknown place type.' end
     if place.kind == 'instance' then
         if not finite(place.instanceID) then return false, 'A dungeon or raid needs an ID.' end
     elseif place.kind == 'any' then
         if not nonEmptyString(place.service) then return false, 'A place found anywhere needs a service.' end
+        if place.item ~= nil and not finite(place.item) then return false, 'Invalid item.' end
     elseif not finite(place.mapID) then
         return false, 'A place needs a map.'
     end
@@ -77,7 +79,8 @@ Store.KeepsWaypoint = keepsWaypoint
 local function copyPlace(place)
     if not place then return nil end
     return {
-        kind = place.kind, mapID = place.mapID, instanceID = place.instanceID, service = place.service, label = place.label,
+        kind = place.kind, mapID = place.mapID, instanceID = place.instanceID, service = place.service, item = place.item,
+        label = place.label,
         zone = nonEmptyString(place.zone) and place.zone or nil,
         subzone = nonEmptyString(place.subzone) and place.subzone or nil,
         x = place.x, y = place.y, radius = place.radius,
@@ -114,6 +117,22 @@ local function setLocations(task, locations)
             task.alsoAt[index - 1] = { place = locations[index].place, waypoint = locations[index].waypoint }
         end
     end
+end
+
+-- "Any vendor that sells it" follows the task's item, and goes when the text no
+-- longer names one.
+local function fitItem(task)
+    local kept, changed = {}, false
+    for _, location in ipairs(Places.Of(task)) do
+        local id = task.item and task.item.id
+        if location.place.item == nil or id then
+            kept[#kept + 1] = location
+            if location.place.item then location.place.item = id end
+        else
+            changed = true
+        end
+    end
+    if changed then setLocations(task, kept) end
 end
 
 -- Whether a task can have this date and repeat (either may be nil, not both set).
@@ -299,6 +318,7 @@ function Methods:Add(text, options)
         owner = options.owner, place = copyPlace(options.place), quest = options.quest,
         item = Items.Copy(options.item),
     }
+    fitItem(task)
     self.db.nextID = self.db.nextID + 1
     self.db.tasks[#self.db.tasks + 1] = task
     changed(self)
@@ -339,6 +359,7 @@ function Methods:AddMany(tasks, owner)
             item = Items.Copy(new.item), due = new.due, repeats = new.repeats,
         }
         setLocations(task, locations)
+        fitItem(task)
         added[index] = task
     end
     if #added == 0 then return true, 0 end
@@ -384,6 +405,7 @@ function Methods:SetText(id, text, item)
     if task.text == clean and item == nil then return true end
     task.text = clean
     task.item = Items.Copy(item) or task.item and Items.FromText(task.item, clean)
+    fitItem(task)
     return changed(self)
 end
 

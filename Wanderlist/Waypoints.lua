@@ -43,7 +43,7 @@ end
 
 -- Where Set waypoint goes for a task: 'quest' (the game tracks it), 'spot'
 -- or 'saved' (with the point: the task's spot, or the waypoint picked on the
--- map for its zone or subzone), 'nearest' for any bank (with the nearest one,
+-- map for its zone or subzone), 'nearest' for any bank or such (with the nearest one,
 -- or no point when none is on this continent), or 'pick' when it has none yet
 -- (UI/WaypointPicker.lua). nil for a task with no location.
 -- location: which of the task's (Places.Of; default: the first).
@@ -75,7 +75,12 @@ function Waypoints.Set(task, location)
     end
     if not point then
         if target == 'nearest' then
-            local service = ns.ServiceData[(location or task).place.service]
+            local place = (location or task).place
+            local service = ns.ServiceData[place.service]
+            if service.learned and #ns.Services.Spots(place, ns.Locator.Faction()) == 0 then
+                ns.Notify("You haven't opened a vendor that sells it yet. Once you do, Wanderlist remembers where that vendor is.")
+                return false
+            end
             ns.Notify("Couldn't tell which " .. service.spotLabel:lower() .. ' is nearest from here. Try again outdoors.')
         end
         return false

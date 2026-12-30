@@ -12,7 +12,9 @@ ns.Shopping = Shopping
 -- then must not look like buying.
 local LOGIN_DELAY = 2
 
-local TRADE_GOODS = 7
+local REAGENTS, TRADE_GOODS, MISCELLANEOUS = 5, 7, 15
+local MISCELLANEOUS_REAGENT = 1
+local FLASH_POWDER, BLINDING_POWDER = 5140, 5530
 
 local scope = app:Scope('shopping')
 local boxes = {}
@@ -36,9 +38,14 @@ function Shopping.Name(itemID)
     return nil
 end
 
+-- How many of a task's item you have, or nil for a task without one (or done).
+function Shopping.Have(task)
+    return task.item and not task.done and Shopping.Count(task.item.id) or nil
+end
+
 -- '12 of 20 in your bags', or nil for a task without an item (or done).
 function Shopping.Progress(task)
-    local count = task.item and not task.done and Shopping.Count(task.item.id)
+    local count = Shopping.Have(task)
     return count and string.format('%d of %d in your bags', count, task.item.count) or nil
 end
 
@@ -113,6 +120,15 @@ local function openTasks()
         if task.item and not task.done and Match.Visible(task, character) then tasks[#tasks + 1] = task end
     end
     return tasks
+end
+
+-- Whether an item is a spell reagent that a reagent vendor sells. The rogue
+-- powders are sold by other vendors, who have none of the rest.
+function Shopping.IsClassReagent(itemID)
+    if itemID == FLASH_POWDER or itemID == BLINDING_POWDER then return false end
+    local ok, _, _, _, _, _, classID, subclassID = pcall(C_Item.GetItemInfoInstant, itemID)
+    return ok and (classID == REAGENTS
+        or classID == MISCELLANEOUS and subclassID == MISCELLANEOUS_REAGENT)
 end
 
 -- Whether to remember where an item was looted: materials (the game's "trade

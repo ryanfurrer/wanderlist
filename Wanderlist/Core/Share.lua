@@ -12,7 +12,7 @@
 --   s  mapID  zone  subzone  label
 --   p  mapID  zone  subzone  x  y  radius  label
 --   i  instanceID  label
---   a  service  label
+--   a  service  label  itemID   (the item only for a vendor that must sell it)
 --   w  mapID  x  y  label
 -- An empty label is the usual one (Share.USUAL). The text comes from other
 -- people: Decode checks its size, its checksum and every field.
@@ -100,7 +100,7 @@ local WRITE = {
             string.format('%.4f', place.x), string.format('%.4f', place.y), place.radius, place.label
     end,
     instance = function(place) return 'i', place.instanceID, place.label end,
-    any = function(place) return 'a', place.service, place.label end,
+    any = function(place) return 'a', place.service, place.label, place.item end,
 }
 
 -- The tasks as text, or nil and why not. Only what they say and where they
@@ -153,7 +153,12 @@ local READ = {
         }
     end,
     i = function(f) return { kind = 'instance', instanceID = id(f[2]), label = name(f[3]) } end,
-    a = function(f) return { kind = 'any', service = ns.ServiceData[f[2]] and f[2], label = name(f[3]) } end,
+    a = function(f)
+        local service = ns.ServiceData[f[2]]
+        local item = service and service.forItem and id(f[4]) or nil
+        local known = service and (item or not service.forItem)
+        return { kind = 'any', service = known and f[2] or nil, item = item, label = name(f[3]) }
+    end,
 }
 
 local function readPlace(fields)

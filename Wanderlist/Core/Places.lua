@@ -24,7 +24,9 @@ function Places.Key(place)
     if place.kind == 'spot' then
         return string.format('spot:%s:%.4f:%.4f:%s', place.mapID, place.x, place.y, place.radius)
     end
-    if place.kind == 'any' then return string.format('any:%s', place.service) end
+    if place.kind == 'any' then
+        return 'any:' .. place.service .. (place.item and ':' .. place.item or '')
+    end
     if place.kind == 'instance' then return string.format('instance:%s', place.instanceID) end
     return string.format('%s:%s', tostring(place.kind), tostring(place.mapID))
 end

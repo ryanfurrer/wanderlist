@@ -452,6 +452,9 @@ step('enter the world', function()
     assert(app:Get('openAtLogin') == true, 'on by default')
     assert(ns.List.frame and ns.List.frame:IsShown(), 'the list opened at login')
     ns.List.frame:Hide()
+    -- The steps up to 'window layouts' want every section open.
+    assert(app:Get('windowLayout') == 'here', 'the default')
+    assert(app:Set('windowLayout', 'filter'))
 end)
 
 step('add here pins to the subzone without announcing', function()
@@ -1019,7 +1022,9 @@ step('keyboard only: tab through the new-task form like a web form', function()
     press(f.input, 'TAB')
     assert(add:HasFocus(), 'Tab skips the hidden Location field')
     press(add, 'TAB')
-    assert(f.input:HasFocus(), 'and the hidden toggle')
+    assert(f.cancel.focus:HasFocus(), 'on to Cancel, past the hidden toggle')
+    press(f.cancel.focus, 'TAB')
+    assert(f.input:HasFocus())
     ns.List:CancelEdit()
     press(f.input, 'TAB', true)
     f:Hide()
@@ -1299,12 +1304,12 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(missing.icon.atlas == nil and missing.label:IsShown() and missing.width > 24)
     missing:Hide()
     -- Default buttons are SND's themed control, sized to fit unless given a width.
-    assert(f.add.variant == 'default' and f.add.width == 64 and f.add.label.text == 'Add')
+    assert(f.add.variant == 'default' and f.add.width >= 64 and f.add.label.text == 'Add')
     assert(f.clear.variant == 'destructive' and f.clear.width == f.clear.label:GetStringWidth() + 24)
 
     -- The grid: form controls at 0; arrows and checkboxes 8 in; names and
     -- task text 34 in; + and ... in one column on the right.
-    assert(at(f.keep, 'TOPLEFT')[4] == 0, 'Keep location lines up with the inputs')
+    assert(f.cancel.width == f.add.width, 'Save and Cancel share a column')
     -- The form hangs off the title and "You are in" line, so they get sizes
     -- of their own (a font not ready at login left them unsized).
     assert(f.title:GetHeight() > 0 and f.here:GetHeight() > 0 and at(f.title, 'RIGHT'), 'the header has a size')
@@ -1464,7 +1469,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS + 1, 'every variant, then primary')
     assert(#ns.Gallery.rows[1].buttons == #Kit.BUTTON_SIZES + 2)
     local sample = ns.Gallery.rows[#ns.Gallery.rows].buttons[3]
-    for _, theme in ipairs({ 'minimal', 'trail', 'wayfarer', 'seaglass' }) do
+    for _, theme in ipairs({ 'minimal', 'wayfarer', 'seaglass' }) do
         assert(app:Set('theme', theme))
         settle()
         assert(sample.style.fill == 'accent', theme .. ' fills the main button')
@@ -1486,7 +1491,7 @@ step('the list resizes from its corner, and resets to its default size', functio
     local list = ns.List.frame
     local grip = list.grip
     assert(list.resizable and grip and grip:IsShown(), 'a grip in the corner')
-    assert(list.width == 380 and list.height == 480)
+    assert(list.width == 380 and list.height == 540)
     assert(list.resizeBounds[1] == 300 and list.resizeBounds[2] == 340, 'not smaller than the content needs')
 
     -- Drag the corner out: the game resizes the frame, Wanderlist saves it.
@@ -1517,14 +1522,14 @@ step('the list resizes from its corner, and resets to its default size', functio
     -- Double-click the grip, or Settings > Reset list size.
     grip.scripts.OnDoubleClick(grip)
     settle()
-    assert(app:Get('listWidth') == 380 and app:Get('listHeight') == 480 and list.width == 380, 'double-click resets')
+    assert(app:Get('listWidth') == 380 and app:Get('listHeight') == 540 and list.width == 380, 'double-click resets')
     assert(header.width <= 380 - 2 * 16, 'laid out for the default width again')
     assert(app:SetMany({ listWidth = 600, listHeight = 700 }))
     settle()
     assert(list.width == 600)
     ns.List:ResetSize()
     settle()
-    assert(list.width == 380 and list.height == 480, 'Reset list size')
+    assert(list.width == 380 and list.height == 540, 'Reset list size')
     list:Hide()
 end)
 
@@ -1678,7 +1683,7 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
     -- The Skin list: Forever first, then A-Z.
     local labels = {}
     for _, choice in ipairs(ns.SkinChoices()) do labels[#labels + 1] = choice.label end
-    assert(table.concat(labels, ',') == 'Forever,Frost,Minimal,Mist,Sea glass,Trail,Veil,Wayfarer',
+    assert(table.concat(labels, ',') == 'Forever,Frost,Minimal,Mist,Sea glass,Veil,Wayfarer',
         table.concat(labels, ','))
     f:Hide()
 end)
@@ -1718,37 +1723,10 @@ step('Frost, Mist and Sea glass: drawn frost', function()
     f:Hide()
 end)
 
-step('Trail: no window, like the quest tracker', function()
-    local list = ns.List
-    list:Open()
-    settle()
-    local f = list.frame
+step('a saved Trail skin, which is gone, becomes Forever', function()
     assert(app:Set('theme', 'trail'))
     settle()
-    assert(select(4, f:GetBackdropColor()) == 0 and select(4, f:GetBackdropBorderColor()) == 0, 'no panel or border')
-    assert(f.shade:IsShown() and f.shade.texture:find('Shade'), 'a soft shade behind the text instead')
-    -- Inputs are an underline, and stay one after SND repaints on hover.
-    local input = f.input
-    assert(input.underline:IsShown() and select(4, input:GetBackdropBorderColor()) == 0)
-    input.scripts.OnEnter(input)
-    assert(select(4, input:GetBackdropBorderColor()) == 0, 'still no box when pointed at')
-    input.scripts.OnLeave(input)
-    -- Buttons are text, except the filled Add; section bands fade.
-    local dismiss = popup().dismiss
-    assert(dismiss.theme == 'trail' and dismiss.style.underline and not dismiss.style.fill)
-    assert(f.add.theme == 'trail' and f.add.style.fill == 'accent' and not f.add.style.underline)
-    local header = list.headers[1]
-    local fade = header and header.band.gradient
-    assert(fade and math.abs(fade[2].a - 0.16) < 1e-9 and fade[3].a == 0, 'the band fades out from its tint')
-    header.scripts.OnEnter(header)
-    assert(math.abs(header.band.gradient[2].a - 0.288) < 1e-9, 'brighter when pointed at')
-    header.scripts.OnLeave(header)
-    -- Back to WoW Forever: all of it goes.
-    assert(app:Set('theme', 'forever'))
-    settle()
-    assert(not f.shade:IsShown() and not input.underline:IsShown() and f.add.theme == 'forever')
-    assert(select(4, f:GetBackdropColor()) > 0, 'the panel is back')
-    f:Hide()
+    assert(app:Get('theme') == 'forever')
 end)
 
 step('Escape leaves the list open unless the setting says so', function()
@@ -2258,7 +2236,7 @@ step('select several tasks and change them together', function()
     row.scripts.OnClick(row, 'LeftButton')
     ctrlDown = false
     assert(list.selecting and list.selected[first.id], 'started with the task clicked')
-    assert(f.actions:IsShown() and f.showDone:IsShown() and f.selAll.label:GetText() == '1 selected')
+    assert(f.actions:IsShown() and not f.showDone:IsShown() and f.selAll.label:GetText() == '1 selected')
     assert(row.picked.alpha > 0 and row.check:GetChecked() and not row.more:IsShown())
     -- Shift-click: everything between.
     local third = elwynn.tasks[3]
@@ -2580,18 +2558,21 @@ step('several locations: add them from the menu, arrive at any, tick once', func
     local _, task = ns.AddTask('Deposit gold', { kind = 'zone', mapID = 1453, zone = 'Stormwind City', label = 'Stormwind City' })
     ns.List:Open()
     settle()
-    menuItem(openTaskMenu(task.id), 'Add another location...').choose()
-    assert(ns.PlacePicker.frame.title:GetText() == 'Add a location')
+    menuItem(openTaskMenu(task.id), 'Add another place to this task...').choose()
+    assert(ns.PlacePicker.frame.title:GetText() == 'Add another place')
     pickPlace('Elwynn Forest')
     assert(#ns.Places.Of(ns.tasks:Get(task.id)) == 2)
 
     local shown = {}
     for _, row in ipairs(ns.List.rows) do
-        if row:IsShown() and row.taskID == task.id then shown[#shown + 1] = row.meta:GetText() end
+        if row:IsShown() and row.taskID == task.id then
+            assert(row.meta:GetText() == '+1 place', row.meta:GetText())
+            shown[#shown + 1] = row.others[1]
+        end
     end
     table.sort(shown)
-    assert(#shown == 2 and shown[1] == 'Also in Elwynn Forest' and shown[2] == 'Also in Stormwind City',
-        'a row in each zone: ' .. table.concat(shown, ' | '))
+    assert(#shown == 2 and shown[1] == 'Elwynn Forest' and shown[2] == 'Stormwind City',
+        'a row in each zone, naming the other: ' .. table.concat(shown, ' | '))
 
     -- Straight from one to the other: it comes up in both.
     local function announced()
@@ -2682,7 +2663,7 @@ step('duplicate a quest: each copy has its place, and all follow the quest', fun
     ns.List:Open()
     settle()
     local first = questTask(600)
-    menuItem(openTaskMenu(first.id), 'Duplicate').choose()
+    menuItem(openTaskMenu(first.id), 'Copy as a separate task...').choose()
     assert(ns.PlacePicker.frame.title:GetText() == 'Location for the copy')
     pickPlace('Wetlands')
     local copies = Quests.TasksFor(600)
@@ -2892,16 +2873,16 @@ step('shopping: add an item, watch the count, tick off when the bags have enough
     local function task() local all = ns.tasks:All(); return all[#all] end
     local id = task().id
     assert(task().item.count == 20)
-    local function meta()
-        for _, row in ipairs(ns.List.rows) do if row:IsShown() and row.taskID == id then return row.meta:GetText() end end
+    local function count()
+        for _, row in ipairs(ns.List.rows) do if row:IsShown() and row.taskID == id then return (row.count:GetText():gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')) end end
     end
-    assert(meta():find('30 of 20 in your bags', 1, true), meta())
+    assert(count() == '30 / 20', count())
     W.event('BAG_UPDATE_DELAYED')
     assert(not task().done, 'already having enough does not tick it off')
     bags[4306] = 5
     W.event('BAG_UPDATE_DELAYED')
     settle()
-    assert(not task().done and meta():find('5 of 20 in your bags', 1, true), meta())
+    assert(not task().done and count() == '5 / 20', count())
     bags[4306] = 20
     W.event('BAG_UPDATE_DELAYED')
     settle()
@@ -3153,6 +3134,253 @@ step('broker feed: counts for Titan Panel and the like, only when one is there',
     local all = ns.tasks:All()
     ns.Command('Remove', all[#all].id)
     LibStub = real
+    settle()
+end)
+
+step('vendors: opening one remembers it, for the task menu, the search and the popup', function()
+    local VIAL = { id = 3371, name = 'Empty Vial', count = 10 }
+    local stock, vendorName = { 3371, 17020 }, 'Ada'
+    function UnitFactionGroup() return 'Alliance', 'Alliance' end
+    local unitName = UnitName
+    function UnitName(unit) return unit == 'npc' and vendorName or 'Tester' end
+    function GetMerchantNumItems() return #stock end
+    function GetMerchantItemID(index) return stock[index] end
+    C_Item.GetItemInfoInstant = function(itemID) return itemID, '', '', '', 1, itemID == 3371 and 7 or (itemID == 17020 or itemID == 5140) and 5 or 4, 0 end
+    moveTo(1437, 'Menethil Harbor', 0.9, 0.9)
+    zone()
+    popup():Hide()
+    ns.List:Open()
+    local _, task = ns.AddTask('Buy 10 Empty Vial', false, VIAL)
+    settle()
+    local buy = menuLabel(openTaskMenu(task.id), 'Where to buy it')
+    assert(buy.rows[1].label == 'Any auction house' and buy.rows[2].label == 'Any vendor that sells it (none found yet)')
+    buy.rows[2].choose()
+    settle()
+    ns.Waypoints.Set(ns.tasks:Get(task.id))
+    assert(chat[#chat]:find("You haven't opened a vendor that sells it yet", 1, true), chat[#chat])
+
+    moveTo(1453, 'Trade District', 0.3, 0.3)
+    W.event('MERCHANT_SHOW')
+    settle()
+    assert(WanderlistVendors.vendors['1453:Ada'].classReagents and not popup():IsShown(), 'learned, without a popup')
+    vendorName, stock = 'Bo the Smith', { 25, 5140, 3371 + 1 }
+    W.event('MERCHANT_SHOW')
+    settle()
+    buy = menuLabel(openTaskMenu(task.id), 'Where to buy it')
+    assert(buy.rows[2].label == 'Any vendor that sells it (1 found)', buy.rows[2].label)
+    local found = ns.Locator.Search('reagent', 5)[1]
+    assert(found.name == 'Any reagent vendor' and found.detail:find('and any you open', 1, true), found.detail)
+    assert(not WanderlistVendors.vendors['1453:Bo the Smith'].classReagents, 'rogue powders are not enough')
+
+    ns.PlacePicker:Open(ns.List.frame.add, { onChoose = function() end })
+    ns.PlacePicker:SetQuery('any vendor')
+    assert(ns.PlacePicker.items[1] == nil or ns.PlacePicker.items[1].name ~= 'Any vendor that sells it', 'needs an item')
+    ns.PlacePicker:Open(ns.List.frame.add, { item = 3371, onChoose = function() end })
+    ns.PlacePicker:SetQuery('any vendor')
+    assert(ns.PlacePicker.items[1].name == 'Any vendor that sells it' and ns.PlacePicker.items[1].place.item == 3371)
+    ns.PlacePicker:Close()
+
+    moveTo(1437, 'Menethil Harbor', 0.9, 0.9)
+    zone()
+    popup():Hide()
+    moveTo(1453, 'Trade District', 0.3, 0.31)
+    zone()
+    assert(popup():IsShown() and (',' .. popupIDs() .. ','):find(',' .. task.id .. ',', 1, true), 'pops up at the vendor')
+    popup():Hide()
+    ns.Waypoints.Set(ns.tasks:Get(task.id))
+    assert(mapPin.mapID == 1453 and mapPin.x == 0.3 and chat[#chat]:find('Ada, Trade District', 1, true), chat[#chat])
+
+    ns.Command('Remove', task.id)
+    ns.List.frame:Hide()
+    UnitName, UnitFactionGroup, GetMerchantNumItems, GetMerchantItemID = unitName, nil, nil, nil
+    settle()
+end)
+
+step('window layouts: every one shows, filters and adds tasks, in every skin', function()
+    function UnitFactionGroup() return 'Alliance', 'Alliance' end
+    local List = ns.List
+    local before = {}
+    for _, task in ipairs(ns.tasks:All()) do before[task.id] = true end
+    local STORMWIND = { kind = 'zone', mapID = 1453, zone = 'Stormwind City', label = 'Stormwind City' }
+    local WETLANDS = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    local SILK, ORE = { id = 4306, name = 'Silk Cloth', count = 20 }, { id = 2770, name = 'Copper Ore', count = 40 }
+    local function add(text, place, item) return select(2, ns.AddTask(text, place, item)).id end
+    local silk = add('Buy 20 Silk Cloth', ns.Services.Place('auction'), SILK)
+    local ore = add('Gather 40 Copper Ore', WETLANDS, ORE)
+    local mail = add('Collect mail', ns.Services.Place('bank'))
+    local maces = add('Train maces', STORMWIND)
+    ns.Command('AddPlace', maces, WETLANDS)
+    ns.Command('SetWhen', mail, nil, 'daily')
+    bags = { [4306] = 12, [2770] = 10 }
+    moveTo(1453, 'Trade District', 0.3, 0.3)
+    zone()
+    popup():Hide()
+
+    List:Open()
+    settle()
+    local f = List.frame
+    local function use(layout)
+        List:OpenWindowMenu(f.more)
+        menuLabel(lastMenu, layout).choose()
+        settle()
+    end
+    local function rowOf(id)
+        for _, row in ipairs(List.rows) do if row:IsShown() and row.taskID == id then return row end end
+    end
+    local function headers()
+        local names = {}
+        for _, header in ipairs(List.headers) do if header:IsShown() then names[#names + 1] = header.name:GetText() end end
+        return table.concat(names, ',')
+    end
+    local function controlsShown()
+        for _, name in ipairs({ 'input', 'add', 'location', 'keep', 'selMode', 'showDone', 'clear' }) do
+            assert(f[name]:IsVisible(), name .. ' is hidden in ' .. List.layoutID)
+        end
+    end
+
+    use('Filter')
+    assert(app:Get('windowLayout') == 'filter' and f.filters:IsShown())
+    List.words[2].scripts.OnClick(List.words[2])
+    assert(rowOf(silk) and not rowOf(ore) and not rowOf(maces), 'only shopping')
+    assert(rowOf(silk).count:GetText():find('12', 1, true) and rowOf(silk).count:GetText():find('/ 20', 1, true))
+    assert(rowOf(silk).meta:GetText() == 'Any auction house', rowOf(silk).meta:GetText())
+    assert(not rowOf(silk).more:IsShown(), 'the ... waits for the mouse')
+    rowOf(silk).scripts.OnEnter(rowOf(silk))
+    assert(rowOf(silk).more:IsShown())
+    rowOf(silk).scripts.OnLeave(rowOf(silk))
+    typeInto(f.input, 'Call mom')
+    assert(f.location:IsEnabled() and f.add:IsEnabled())
+    List:Submit(false)
+    settle()
+    assert(List.kind == 'all', 'the new task is on show')
+    local all = ns.tasks:All()
+    local mom = all[#all].id
+    assert(rowOf(mom))
+    local top = f.toolbar.anchors.TOPLEFT
+    f.selMode.scripts.OnClick(f.selMode, 'LeftButton')
+    assert(List.selecting and f.actions:IsShown() and not f.clear:IsShown() and not f.tally:IsShown())
+    assert(f.toolbar.anchors.TOPLEFT == top, 'nothing moves')
+    List:SetSelecting(false)
+    assert(f.clear:IsShown() and f.tally:IsShown() and not f.actions:IsShown())
+    List:SetKind('farming')
+    ns.Command('SetDone', ore, true)
+    assert(app:Set('showCompleted', false))
+    settle()
+    assert(f.empty:IsShown() and f.empty:GetText():find('Nothing to farm', 1, true), f.empty:GetText())
+    assert(app:Set('showCompleted', true))
+    ns.Command('SetDone', ore, false)
+    settle()
+
+    use('Here first')
+    assert(f.title:GetText() == 'Stormwind City' and f.here:GetText() == 'Trade District')
+    assert(rowOf(silk) and rowOf(mail) and rowOf(maces) and not rowOf(ore), 'its auction house and bank count')
+    assert(f.tally:GetText():find('to do here', 1, true) and f.elsewhere:IsShown())
+    assert(rowOf(maces).meta:GetText() == '+1 place' and rowOf(maces).others[1] == 'Wetlands')
+    assert(rowOf(silk).check.anchors.TOPLEFT[2] == 0, 'nothing to sit inside, so rows start at the edge')
+    local wetlands = List.headerByKey['Wetlands']
+    wetlands.scripts.OnClick(wetlands)
+    settle()
+    assert(rowOf(ore) and app:Get('openedZones') == 'Wetlands')
+    List:ToggleSection('Wetlands')
+    settle()
+    assert(not rowOf(ore) and app:Get('openedZones') == '')
+    List:Reveal({ ore }, 'Wetlands')
+    settle()
+    assert(rowOf(ore), 'a map marker still finds its task')
+
+    use('Side tabs')
+    assert(f.tabs:IsShown() and #List.tabs == 5 and List.tabs[1].selected and f.title:GetText() == 'All tasks')
+    List.tabs[2].scripts.OnClick(List.tabs[2])
+    assert(List.tabs[2].selected and not List.tabs[1].selected and f.title:GetText() == 'Shopping')
+    assert(headers():find('Any auction house', 1, true) and rowOf(silk).meta:GetText() == '', headers())
+    assert(List.headerByKey['any:auction'].add.scripts.OnClick)
+    List:AddToSection('any:auction')
+    assert(List.draftPlace.service == 'auction')
+    List:SetDraftPlace(nil)
+    List:SetKind('farming')
+    assert(rowOf(ore).track:IsShown() and rowOf(ore).progress.width == rowOf(ore).track.width / 4, 'a quarter of the way')
+    resets.daily = 3600
+    List:SetKind('repeating')
+    assert(headers() == 'Every day' and List.headers[1].hereLabel:GetText() == 'Resets in 1 hour', List.headers[1].hereLabel:GetText())
+    assert(not List.headers[1].add:IsShown(), 'nowhere to add to')
+
+    use('Two pages')
+    assert(f.nav:IsShown() and f.width == 720 and f.widthKey == 'pagesWidth')
+    assert(f.title:GetText() == 'Stormwind City' and rowOf(silk) and not rowOf(ore))
+    local function open(name)
+        for _, row in ipairs(List.navRows) do
+            if row:IsShown() and row.label:GetText() == name then row.scripts.OnClick(row) return row end
+        end
+        error('no page ' .. name)
+    end
+    assert(open('Wetlands').count:GetText() ~= '' and rowOf(ore) and rowOf(maces) and not rowOf(silk))
+    typeInto(f.input, 'Fish')
+    assert(List.draftPlace.zone == 'Wetlands' and f.location:GetText() == 'Wetlands', 'a new task starts with the page\'s place')
+    List:Submit(false)
+    settle()
+    all = ns.tasks:All()
+    local fish = all[#all].id
+    assert(rowOf(fish) and List.page == 'place:Wetlands')
+    open('Farming')
+    assert(rowOf(ore).track:IsShown() and not rowOf(fish))
+    List:Reveal({ silk }, '#anywhere')
+    assert(f.title:GetText() == 'Anywhere' and rowOf(silk))
+    ns.Command('Remove', silk)
+    ns.Command('Remove', mail)
+    for _, task in ipairs(ns.tasks:All()) do
+        if not before[task.id] and task.id ~= ore and task.id ~= maces then ns.Command('Remove', task.id) end
+    end
+    settle()
+
+    for _, choice in ipairs(List.LAYOUT_CHOICES) do
+        use(choice.label)
+        for _, theme in ipairs({ 'forever', 'seaglass', 'minimal' }) do
+            assert(app:Set('theme', theme))
+            settle()
+        end
+        f:Hide()
+        List:Open()
+        settle()
+        assert(List.layoutID == choice.value)
+        controlsShown()
+    end
+    use('Filter')
+    assert(f.width == 380 and f.filters:IsShown() and not (f.nav:IsShown() or f.tabs:IsShown()))
+    ns.Command('Remove', ore)
+    ns.Command('Remove', maces)
+    f:Hide()
+    if popup():IsShown() then popup():Hide() end
+    bags, UnitFactionGroup = {}, nil
+    settle()
+end)
+
+step('Escape goes back a step at a time: locations, task, then nothing typed', function()
+    local List, count = ns.List, #ns.tasks:All()
+    List:Open()
+    settle()
+    local f = List.frame
+    typeInto(f.input, 'Sell the ore')
+    press(f.input, 'TAB')
+    typeInto(field(), 'wetl')
+    press(field(), 'ESCAPE')
+    assert(not ns.PlaceDropdown:IsOpen() and field():HasFocus() and field():GetText() == '')
+    press(field(), 'ESCAPE')
+    assert(f.input:HasFocus() and f.input:GetText() == 'Sell the ore', 'back to the task')
+    press(f.input, 'ESCAPE')
+    assert(f.input:GetText() == '' and not f.input:HasFocus() and not f.add:IsEnabled())
+    assert(#ns.tasks:All() == count and f:IsShown())
+
+    local id = select(2, ns.AddTask('Feed the cat')).id
+    settle()
+    List:BeginEdit(id)
+    assert(f.editing:IsShown() and f.cancel:IsShown() and f.add.label:GetText() == 'Save')
+    assert(not f.location:IsShown() and not f.keep:IsShown())
+    typeInto(f.input, 'Feed the dog')
+    f.cancel.scripts.OnClick(f.cancel, 'LeftButton')
+    assert(ns.tasks:Get(id).text == 'Feed the cat' and f.input:GetText() == '' and f.location:IsShown() and f.keep:IsShown())
+    assert(not f.cancel:IsShown() and f.add.label:GetText() == 'Add')
+    ns.Command('Remove', id)
+    f:Hide()
     settle()
 end)
 
