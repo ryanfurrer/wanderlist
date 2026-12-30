@@ -48,6 +48,13 @@ app:Settings({
         keepLocation = { type = 'boolean', default = false, label = 'Keep location for the next task' },
         -- Collapsed task list sections: zone names, one per line (Core/Groups.lua).
         collapsedZones = { type = 'string', default = '', maxLength = 4000 },
+        -- How the list window is laid out (UI/ListLayouts.lua).
+        windowLayout = {
+            type = 'enum', default = 'here', values = { 'here', 'filter', 'tabs', 'pages' },
+            label = 'Window layout',
+        },
+        -- The places opened under "Elsewhere" in Here first, where they start closed.
+        openedZones = { type = 'string', default = '', maxLength = 4000 },
 
         -- Off: Escape leaves the list open (close it with its X, the minimap
         -- button or a key binding).
@@ -82,7 +89,10 @@ app:Settings({
         -- The list's size, dragged from its bottom-right corner. Defaults and
         -- limits match WIDTH/HEIGHT and the bounds in UI/ListWindow.lua.
         listWidth = { type = 'number', default = 380, min = 300, max = 900 },
-        listHeight = { type = 'number', default = 480, min = 340, max = 1200 },
+        listHeight = { type = 'number', default = 540, min = 340, max = 1200 },
+        -- The same for Two pages, which needs more width.
+        pagesWidth = { type = 'number', default = 720, min = 520, max = 1200 },
+        pagesHeight = { type = 'number', default = 540, min = 340, max = 1200 },
         popupX = { type = 'number', default = 0, min = -5000, max = 5000 },
         popupY = { type = 'number', default = 0, min = -5000, max = 5000 },
         popupMoved = { type = 'boolean', default = false },

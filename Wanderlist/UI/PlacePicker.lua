@@ -109,7 +109,15 @@ function Picker:Row(index)
     return row
 end
 
--- Items shown before anything is typed: no location, where you are, any bank, map pin.
+function Picker:ServiceItem(service)
+    local data = ns.ServiceData[service]
+    local item = data.forItem and self.item or nil
+    return {
+        name = data.label, detail = ns.Locator.ServiceDetail(service, item), place = ns.Services.Place(service, item),
+    }
+end
+
+-- Items shown before anything is typed: no location, where you are, any bank and such, map pin.
 function Picker:QuickItems()
     local items = {}
     if self.allowNone then
@@ -128,11 +136,7 @@ function Picker:QuickItems()
             capture = 'spot',
         }
     end
-    for service, data in pairs(ns.ServiceData) do
-        items[#items + 1] = {
-            name = data.label, detail = ns.Locator.ServiceDetail(service), place = ns.Services.Place(service),
-        }
-    end
+    for _, service in ipairs(ns.Services.List(self.item)) do items[#items + 1] = self:ServiceItem(service) end
     local pin = ns.Locator.MapPin(app:Get('spotRadius'))
     if pin then
         items[#items + 1] = { name = pin.label, detail = 'Your map pin', mapPin = true }
@@ -155,6 +159,13 @@ function Picker:Refresh()
     local items
     if self.query:match('%S') then
         items = {}
+        local wanted = ns.Search.Normalize(self.query)
+        for _, service in ipairs(self.item and ns.Services.List(self.item) or {}) do
+            local data = ns.ServiceData[service]
+            if data.forItem and ns.Search.Normalize(data.label):find(wanted, 1, true) then
+                items[#items + 1] = self:ServiceItem(service)
+            end
+        end
         for _, entry in ipairs(ns.Locator.Search(self.query, LIMIT)) do
             items[#items + 1] = {
                 name = entry.name,
@@ -284,6 +295,7 @@ end
 -- options:
 --   title      dialog only: its heading (default: "Choose a location")
 --   allowNone  offer "No location"
+--   item       the ID of the task's item, to offer any vendor that sells it
 --   onChoose   function(place|nil), called after the picker closes
 --   right      dropdown only: frame whose right edge the list stretches to
 --   query      dropdown only: initial search text
@@ -291,6 +303,7 @@ function Picker:Open(anchor, options)
     local f = self:Build()
     if f:IsShown() then f:Hide() end
     self.allowNone = options.allowNone == true
+    self.item = options.item
     f:SetScale(app:Get('scale'))
     -- Start below the anchor. A frame with no anchor point has no position, and
     -- PlacePopup measures the frame itself, so without this it silently leaves

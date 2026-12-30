@@ -8,9 +8,11 @@ assert(loadfile('Wanderlist/Core/Due.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Farm.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Services.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Vendors.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Search.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Groups.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Views.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Pins.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Changelog.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Share.lua'))('Wanderlist', ns)
@@ -537,14 +539,10 @@ test('sections: a task is under every zone it has a location in', function()
     local sections = Groups.Build({ task }, 'Ironforge')
     assert(#sections == 2 and sections[1].key == 'Ironforge' and sections[2].key == 'Elwynn Forest')
     assert(#sections[2].tasks == 1 and sections[2].open == 1, 'once per zone')
-    local inside, also = Groups.Detail(task, 'Elwynn Forest')
-    assert(inside == 'Goldshire, Goldshire (42.0, 65.0)' and also == 'Also in Ironforge')
-    inside, also = Groups.Detail(task, 'Ironforge')
-    assert(inside == nil and also == 'Also in Elwynn Forest')
-    for index, name in ipairs({ 'Darnassus', 'Stormwind City' }) do
-        task.alsoAt[#task.alsoAt + 1] = { place = { kind = 'zone', mapID = index, zone = name, label = name } }
-    end
-    assert(select(2, Groups.Detail(task, 'Ironforge')) == 'Also in 3 other places')
+    local inside, others = Groups.Detail(task, { key = 'Elwynn Forest' })
+    assert(inside == 'Goldshire, Goldshire (42.0, 65.0)' and table.concat(others, '; ') == 'Ironforge')
+    inside, others = Groups.Detail(task, { key = 'Ironforge' })
+    assert(inside == nil and table.concat(others, '; ') == 'Goldshire, Elwynn Forest; Goldshire (42.0, 65.0)')
     -- The popup's sections go by the location that's in this zone.
     local nearby = Groups.Nearby({ { id = 2, place = ironforge, alsoAt = { { place = subzonePlace } } } }, ELWYNN)
     assert(#nearby == 1 and nearby[1].name == 'Goldshire')
@@ -581,8 +579,8 @@ test('a dungeon place: saved, matched only inside, and its own section', functio
     local section = Groups.Build({ saved }, 'The Stockade')[1]
     assert(section.name == 'The Stockade' and section.here)
     assert(Groups.SectionPlace(section).instanceID == 34, 'the + button adds to the dungeon')
-    local inSection, also = Groups.Detail(saved, 'The Stockade')
-    assert(inSection == nil and also == 'Also in Elwynn Forest')
+    local inSection, others = Groups.Detail(saved, { key = 'The Stockade' })
+    assert(inSection == nil and others[1] == 'Elwynn Forest')
 
     local pins = Pins.ForMap({ saved }, nil, 13, { childCenter = function() return 0.5, 0.5 end })
     assert(#pins == 1 and pins[1].key == 'zone:' .. ELWYNN, 'only the zone is on the map')
@@ -652,19 +650,122 @@ test('sections: any bank is listed once, under Anywhere, after the zone you are 
     local list = {}
     for _, section in ipairs(Groups.Build(tasks, 'Elwynn Forest')) do list[#list + 1] = section.name .. #section.tasks end
     assert(table.concat(list, ', ') == 'Elwynn Forest1, Anywhere2, Ashenvale1, No location1', table.concat(list, ', '))
-    assert(Groups.Detail(tasks[2], Groups.ANYWHERE) == 'Any bank')
-    assert(select(2, Groups.Detail(tasks[3], 'Elwynn Forest')) == 'Also at any bank')
-    assert(select(2, Groups.Detail(tasks[3], Groups.ANYWHERE)) == 'Also in Elwynn Forest')
+    assert(Groups.Detail(tasks[2], { key = Groups.ANYWHERE }) == 'Any bank')
+    local inside, others = Groups.Detail(tasks[3], { key = 'Elwynn Forest' })
+    assert(inside == nil and #others == 1 and others[1] == 'Any bank')
+    inside, others = Groups.Detail(tasks[3], { key = Groups.ANYWHERE })
+    assert(inside == 'Any bank' and #others == 1 and others[1] == 'Elwynn Forest')
 end)
 
-test('every bank is in a zone the search knows, at a point on its map', function()
+test('every bank, auction house and reagent vendor is in a zone the search knows, at a point on its map', function()
     local zones = {}
     for _, zone in ipairs(ns.AreaData.zones) do zones[zone.mapID] = zone.name end
-    for _, spot in ipairs(ns.ServiceData.bank.spots) do
-        assert(zones[spot.mapID], spot.name .. ' is on an unknown map')
-        assert(spot.x > 0 and spot.x < 1 and spot.y > 0 and spot.y < 1, spot.name)
-        assert(spot.faction == nil or spot.faction == 'Alliance' or spot.faction == 'Horde', spot.name)
+    for _, service in ipairs({ 'bank', 'auction', 'reagents' }) do
+        for _, spot in ipairs(ns.ServiceData[service].spots) do
+            assert(zones[spot.mapID], spot.name .. ' is on an unknown map')
+            assert(spot.x > 0 and spot.x < 1 and spot.y > 0 and spot.y < 1, spot.name)
+            assert(spot.faction == nil or spot.faction == 'Alliance' or spot.faction == 'Horde', spot.name)
+        end
     end
+end)
+
+local function vendor(name, items, options)
+    options = options or {}
+    local sold = {}
+    for _, id in ipairs(items) do sold[id] = true end
+    return {
+        name = name, mapID = options.mapID or STORMWIND, x = 0.5, y = 0.5, subzone = 'Trade District',
+        faction = options.faction, classReagents = options.reagents, items = sold,
+    }
+end
+
+test('vendors: remembers who sells what, and drops saved entries that make no sense', function()
+    local Book = ns.VendorBook
+    local db = Book.Normalize(nil)
+    assert(Book.Learn(db, vendor('Ada', { 3371 }, { reagents = true })), 'a new vendor is news')
+    assert(not Book.Learn(db, vendor('Ada', { 3371 })), 'the same again is not')
+    assert(Book.Learn(db, vendor('Ada', { 2880 })), 'something new it sells is')
+    assert(not Book.Learn(db, vendor('Ben', {})) and not Book.Learn(db, vendor(nil, { 1 })), 'nothing for sale, or no name')
+    db.vendors.broken = { name = 'Cid', items = { [1] = true } }
+    db = assert(Book.Normalize(db))
+    assert(db.vendors.broken == nil)
+    local spots = Book.Spots(db, { item = 3371 })
+    assert(#spots == 1 and spots[1].label == 'Ada', 'still sells what it sold before')
+    assert(#Book.Spots(db, {}) == 1 and #Book.Spots(db, { item = 99 }) == 0)
+    assert(Book.Normalize({ version = 99 }) == nil, 'a newer version is left alone')
+end)
+
+test('any vendor that sells it: follows the task\'s item, wherever one is known', function()
+    local Book, Services = ns.VendorBook, ns.Services
+    local db, usual = Book.Normalize(nil), Services.Learned
+    Services.Learned = function(place) return Book.Spots(db, place) end
+    Book.Learn(db, vendor('Ada', { 3371 }, { reagents = true, faction = 'Alliance' }))
+    Book.Learn(db, vendor('Ben', { 3371 }))
+    local place = Services.Place('vendor', 3371)
+    assert(#Services.Spots(place, 'Alliance') == 2 and #Services.Spots(place, 'Horde') == 1)
+    local reagents = Services.Place('reagents')
+    local builtIn = #Services.Spots(reagents, 'Alliance')
+    assert(builtIn > 1 and Services.InZone(reagents, STORMWIND, 'Alliance').label == 'Ada, Trade District')
+    Book.Learn(db, vendor('Owen Vaughn', { 17020 }, { reagents = true, faction = 'Alliance' }))
+    assert(#Services.Spots(reagents, 'Alliance') == builtIn, 'a built-in vendor you open is not listed twice')
+    for _, spot in ipairs(Services.AllInZone(reagents, STORMWIND, 'Alliance')) do
+        assert(spot.label ~= 'Owen Vaughn, Trade District' or spot.x == 0.5, 'where you found it wins')
+    end
+
+    local store = newStore()
+    local vial = { id = 3371, name = 'Empty Vial', count = 10 }
+    local _, task = store:Add('Buy 10 Empty Vial', { place = place, item = vial })
+    assert(#Pins.ForMap(store:All(), nil, STORMWIND, { faction = 'Alliance' }) == 2, 'a marker at each')
+    assert(Store.Normalize(store.db).tasks[1].place.item == 3371, 'survives a save')
+    local text = assert(ns.Share.Encode(store:All()))
+    assert(ns.Share.Decode(text)[1].locations[1].place.item == 3371, 'and an export')
+
+    store:SetText(task.id, 'Buy 5 Fishing Bait', { id = 6530, name = 'Fishing Bait', count = 5 })
+    assert(store:Get(task.id).place.item == 6530, 'a different item, a different vendor')
+    store:AddPlace(task.id, zonePlace)
+    store:SetText(task.id, 'Buy lunch')
+    assert(store:Get(task.id).place.kind == 'zone' and store:Get(task.id).alsoAt == nil, 'no item, no vendor')
+    Services.Learned = usual
+end)
+
+test('views: kinds of task, what you can do here, and resets', function()
+    local Views = ns.Views
+    local cloth = { id = 2589, name = 'Linen Cloth', count = 20 }
+    local tasks = {
+        { id = 1, text = 'Buy 20 Linen Cloth', item = cloth, place = ns.Services.Place('auction') },
+        { id = 2, text = 'Gather 20 Linen Cloth', item = cloth, place = zonePlace },
+        { id = 3, text = 'Gather Rot Blossoms', quest = 156, place = subzonePlace },
+        { id = 4, text = 'buy a fishing pole', repeats = 'daily', done = true },
+        { id = 5, text = 'Collect mail', repeats = 'weekly', place = subzonePlace, alsoAt = { { place = ns.Services.Place('bank') } } },
+    }
+    local function ids(list)
+        local result = {}
+        for index, task in ipairs(list) do result[index] = task.id end
+        return table.concat(result, ',')
+    end
+    assert(ids(Views.OfKind(tasks, 'shopping')) == '1,4' and ids(Views.OfKind(tasks, 'farming')) == '2')
+    assert(ids(Views.OfKind(tasks, 'quests')) == '3' and ids(Views.OfKind(tasks, 'repeating')) == '4,5')
+    assert(#Views.OfKind(tasks, 'all') == 5 and Views.Open(tasks) == 4)
+
+    local city = { zone = 'Stormwind City', zoneMapID = STORMWIND, faction = 'Alliance', ids = {} }
+    local now, rest = Views.Here(tasks, city)
+    assert(ids(now.tasks) == '1,5' and ids(rest) == '2,3,4', 'its auction house and bank count: ' .. ids(now.tasks))
+    local inside, others = Groups.Detail(tasks[5], now)
+    assert(inside == 'Any bank' and others[1] == 'Goldshire, Elwynn Forest')
+    assert(Groups.Detail(tasks[1], now) == 'Any auction house')
+    now = Views.Here(tasks, { zone = 'Elwynn Forest', zoneMapID = ELWYNN, faction = 'Alliance', ids = {} })
+    assert(ids(now.tasks) == '2,3,5' and Groups.Detail(tasks[3], now) == 'Goldshire' and Groups.Detail(tasks[2], now) == nil)
+
+    local shops = Groups.Build(Views.OfKind(tasks, 'shopping'), '', true)
+    assert(shops[1].name == 'Any auction house' and shops[1].any and shops[2].key == Groups.NONE)
+    assert(Groups.Detail(tasks[1], shops[1]) == nil, 'the header says it')
+    assert(Groups.SectionPlace(shops[1]).service == 'auction')
+
+    local resets = Views.Resets(Views.OfKind(tasks, 'repeating'))
+    assert(resets[1].repeats == 'daily' and resets[1].open == 0 and resets[2].name == 'Every week')
+    inside, others = Groups.Detail(tasks[5], resets[2])
+    assert(inside == 'Goldshire, Elwynn Forest' and #others == 1)
+    assert(ids(Views.Place(tasks, 'Elwynn Forest').tasks) == '2,3,5' and Views.Place(tasks, 'Durotar') == nil)
 end)
 
 local function sharedTasks()

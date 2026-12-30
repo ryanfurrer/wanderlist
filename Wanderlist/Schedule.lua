@@ -29,6 +29,19 @@ end
 -- Whether the game says when this reset is.
 function Schedule.Knows(kind) return secondsUntil(kind) ~= nil end
 
+-- 'Resets in 5 hours', or nil while the game hasn't said.
+function Schedule.ResetsIn(kind)
+    local seconds = secondsUntil(kind)
+    if not seconds then return nil end
+    local amount, unit = math.ceil(seconds / 60), 'minute'
+    if seconds > DAY then
+        amount, unit = math.floor(seconds / DAY + 0.5), 'day'
+    elseif amount >= 60 then
+        amount, unit = math.floor(seconds / 3600 + 0.5), 'hour'
+    end
+    return string.format('Resets in %d %s%s', amount, unit, amount == 1 and '' or 's')
+end
+
 local function reopen()
     local since, soonest = {}, nil
     for kind, length in pairs(LENGTHS) do

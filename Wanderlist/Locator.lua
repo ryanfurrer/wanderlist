@@ -271,8 +271,17 @@ end
 -- zones via C_Map.GetMapInfo, subzones via C_Map.GetAreaInfo. City districts
 -- have no area ID and keep their English name. Built once per session.
 --   { name, detail, zone = true|nil, instance = true|nil, service = true|nil, aliases, place }
-function Locator.ServiceDetail(service)
-    return 'Reminds you at every ' .. ns.ServiceData[service].spotLabel:lower() .. ' you can use'
+-- What a service's place does, for the location search. item: for a vendor
+-- that must sell it.
+function Locator.ServiceDetail(service, item)
+    local data = ns.ServiceData[service]
+    if not data.learned then return 'Reminds you at every ' .. data.spotLabel:lower() .. ' you can use' end
+    local known = #ns.Services.Spots(ns.Services.Place(service, item), Locator.Faction())
+    if data.spots then return string.format('Reminds you at the %d Wanderlist knows, and any you open', known) end
+    if known == 0 then
+        return "No vendor you've opened sells it. Open one that does, and Wanderlist remembers it."
+    end
+    return known == 1 and "Reminds you at the one you've opened" or string.format("Reminds you at the %d you've opened", known)
 end
 
 local placeIndex
@@ -329,9 +338,10 @@ function Locator.Places()
             place = instancePlace(instance.instanceID, name),
         }
     end
-    for service, data in pairs(ns.ServiceData) do
+    for _, service in ipairs(ns.Services.List()) do
+        local data = ns.ServiceData[service]
         entries[#entries + 1] = {
-            name = data.label, detail = Locator.ServiceDetail(service), service = true,
+            name = data.label, detail = '', service = true,
             aliases = data.aliases, place = ns.Services.Place(service),
         }
     end
@@ -356,7 +366,8 @@ end
 function Locator.Search(query, limit)
     local result = {}
     for index, entry in ipairs(ns.Search.Find(Locator.Places(), query, limit)) do
-        result[index] = { name = entry.name, detail = entry.detail, zone = entry.zone, place = copy(entry.place) }
+        local detail = entry.service and Locator.ServiceDetail(entry.place.service) or entry.detail
+        result[index] = { name = entry.name, detail = detail, zone = entry.zone, place = copy(entry.place) }
     end
     return result
 end

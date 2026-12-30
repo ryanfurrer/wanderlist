@@ -91,8 +91,8 @@ end
 ---------------------------------------------------------------- icons
 -- Line icons from the client's own UI art (the "uitools" set, plus older
 -- look-alikes), desaturated and tinted to a theme color so they suit both
--- skins. Each entry lists atlases to try in order; a client with none of them
--- shows the button's text instead.
+-- skins. Each entry lists atlases to try in order, or names one of our own
+-- files; a client with none of the atlases shows the button's text instead.
 Kit.ICONS = {
     settings = { 'uitools-icon-settings', 'questlog-icon-setting', 'gm-icon-settings' },
     quests = { 'questnormal' },
@@ -100,6 +100,12 @@ Kit.ICONS = {
     plus = { 'uitools-icon-plus' },
     expanded = { 'uitools-icon-chevron-down' },
     collapsed = { 'uitools-icon-chevron-right' },
+    -- Ours (tools/make-tab-icons.py): the client has no such set.
+    here = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabHere' },
+    list = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabList' },
+    shopping = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabShopping' },
+    farming = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabFarming' },
+    repeating = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabRepeating' },
 }
 
 local function firstAtlas(names)
@@ -138,6 +144,10 @@ function Kit.Icon(parent, size, color)
     function icon:Set(names, fallback)
         local atlas = firstAtlas(names)
         if atlas and not pcall(self.texture.SetAtlas, self.texture, atlas) then atlas = nil end
+        if names and names.file then
+            self.texture:SetTexture(names.file)
+            atlas = names.file
+        end
         self.atlas = atlas
         self.texture:SetShown(atlas ~= nil)
         self.label:SetShown(atlas == nil)
@@ -162,8 +172,10 @@ end
 --            'link'         Clickable text.
 --   In the Forever skin each is built from the game's own pieces (see
 --   STYLES below), so they feel like WoW; Minimal keeps them flat.
+--            'tab'          On the outside of a window, so it has the window's
+--                           fill and a border. Kit.SelectButton lights one up.
 --   size     'xs' 18, 'sm' 20, 'default' 24, 'lg' 28 tall;
---            'icon-xs', 'icon-sm', 'icon', 'icon-lg': square, icon only.
+--            'icon-xs', 'icon-sm', 'icon', 'icon-lg', 'icon-xl': square, icon only.
 --
 -- Kit.Button(parent, {
 --     label = 'Add',           -- text; for icon sizes, shown only if the art is missing
@@ -186,8 +198,9 @@ local SIZES = {
     ['icon-sm'] = { height = 20, pad = 6, icon = 14, square = true },
     icon = { height = 24, pad = 8, icon = 16, square = true },
     ['icon-lg'] = { height = 28, pad = 8, icon = 18, square = true },
+    ['icon-xl'] = { height = 36, pad = 8, icon = 20, square = true },
 }
-Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg' }
+Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg', 'icon-xl' }
 
 -- Colors outside the themes. The Forever skin must stay identical to
 -- SND's preset (that's what turns on the game's dialog art), so it can't gain
@@ -238,6 +251,7 @@ local STYLES = {
         ghost = { color = 'text', fill = 'text', rest = 0, hover = 0.14, pressed = 0.20, dim = 0.75 },
         destructive = { color = DANGER_TEXT, fill = Kit.DANGER, rest = 0.10, hover = 0.16, pressed = 0.22 },
         link = { color = 'accent', underline = true },
+        tab = { color = 'muted', hoverColor = 'text', backdrop = 'thin' },
     },
     forever = {
         -- The game's red button, white text (the dialog box button).
@@ -266,6 +280,7 @@ local STYLES = {
         },
         -- Clickable text in the game: gold, lighter when pointed at.
         link = { color = 'accent', hoverColor = 'text' },
+        tab = { color = 'muted', hoverColor = 'text', backdrop = 'game' },
     },
 }
 -- Buttons made with `primary = true` (Add) are filled with the accent in every
@@ -284,10 +299,10 @@ local DISABLED_STYLES = {
     forever = {
         default = { color = GREY_TEXT, content = 1, alpha = 1, frame = 0.45 },
         destructive = { color = GREY_TEXT, content = 1, alpha = 1, frame = 0.45 },
-        secondary = quiet, outline = quiet, ghost = quiet, link = quiet,
+        secondary = quiet, outline = quiet, ghost = quiet, link = quiet, tab = quiet,
     },
     minimal = {
-        default = quiet, outline = quiet, ghost = quiet, link = quiet,
+        default = quiet, outline = quiet, ghost = quiet, link = quiet, tab = quiet,
         secondary = { color = 'muted', content = 0.95, fill = 0.04 },
         destructive = { color = DANGER_TEXT, content = 0.85, fill = 0.04 },
     },
@@ -296,7 +311,7 @@ local DISABLED_STYLES = {
 -- strength to stay readable (by theme id; the least content alpha).
 local DISABLED_CONTENT = { seaglass = 0.95 }
 
-Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
+Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link', 'tab' }
 local ICON_GAP = 6
 local DISABLED = 0.35
 -- SND's control backdrops (UI.lua), so these match its other controls.
@@ -378,7 +393,7 @@ end
 local function state(button)
     if not button:IsEnabled() then return 'disabled' end
     if button.pressed then return 'pressed' end
-    if button.hovered then return 'hover' end
+    if button.hovered or button.selected then return 'hover' end
     return 'rest'
 end
 
@@ -416,7 +431,7 @@ local function paint(button)
         end
     end
 
-    local color = (off and off.color) or (lit and style.hoverColor) or style.color
+    local color = (off and off.color) or (button.selected and 'accent') or (lit and style.hoverColor) or style.color
     Kit.Paint(button.label, color)
     if button.label.SetShadowColor then
         button.label:SetShadowColor(0, 0, 0, (style.shadow == false and not off) and 0 or 1)
@@ -435,6 +450,12 @@ local function paint(button)
     button.content:ClearAllPoints()
     button.content:SetPoint('TOPLEFT', push, -push)
     button.content:SetPoint('BOTTOMRIGHT', push, -push)
+end
+
+-- Marks a button as the one chosen of several: lit, in the accent color.
+function Kit.SelectButton(button, selected)
+    button.selected = selected == true
+    paint(button)
 end
 
 -- A 1-pixel outline in a theme color, inside the frame's edges.
@@ -1089,6 +1110,24 @@ function Kit.CloseButton(frame)
     })
     button:SetPoint('TOPRIGHT', -Kit.CORNER, -Kit.CORNER)
     return button
+end
+
+-- Gives a window other size settings, for a layout that needs its own size.
+-- size: { width = settingKey, height = settingKey, default = { w, h }, min = { w, h }, max = { w, h } }
+function Kit.UseSize(frame, size)
+    frame.widthKey, frame.heightKey, frame.defaultSize = size.width, size.height, size.default
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(size.min[1], size.min[2], size.max[1], size.max[2])
+    elseif frame.SetMinResize then
+        frame:SetMinResize(size.min[1], size.min[2])
+        frame:SetMaxResize(size.max[1], size.max[2])
+    end
+    Kit.ApplyPlacement(frame, setmetatable({}, { __index = function(_, key) return app:Get(key) end }))
+end
+
+-- How far a window's border reaches in, for content that runs up to it.
+function Kit.BorderInset()
+    return SOLID_INSET[Kit.Look() == 'forever' and 'forever' or 'minimal']
 end
 
 -- Applies scale and saved position. Call when the window opens and on changes.

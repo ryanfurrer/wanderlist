@@ -133,31 +133,32 @@ is a combobox:
 - **Type in it to search** every zone, subzone, dungeon and raid in the game, from anywhere
   ("gold" finds Goldshire, "menethil" finds Menethil Harbor and Menethil Keep).
 - **Click it or press Down** for the quick choices: **where you are** (zone,
-  subzone, or this exact spot), **Any bank**, and your **map pin** (the waypoint
+  subzone, or this exact spot), **Any bank**, **Any auction house**, **Any
+  reagent vendor**, and your **map pin** (the waypoint
   placed by Ctrl-clicking the world map, as an exact spot anywhere).
 
 The form works from the keyboard like one on the web:
 
-| Key | Task box | Location field | Add button | Keep location |
+| Key | Task box | Location field | Add button | Keep |
 | --- | --- | --- | --- | --- |
 | Tab / Shift+Tab | Next / previous (wraps around) | Next / previous; keeps the highlighted match if you typed or arrowed | Next / previous | Next / previous |
 | Up / Down | | Open the list, then move through it | | |
 | Enter | Add the task | Pick the highlighted match (list open), or add the task (list closed) | Add the task | Add the task |
 | Space | | | Add the task | Turn on or off |
-| Escape | Stop typing (cancels an edit) | Close the list and put back the previous choice; again to stop typing | Stop typing | Stop typing |
+| Escape | Drop the task (cancels an edit) | Close the list and put back the previous choice; again to go back to the task | Stop typing | Stop typing |
 
 Tab skips Location and Add while they're disabled. The focused field has an accent outline. While any of them has focus, your
 movement and keybinds are paused, as in chat; Escape gives them back. Adding a
 task puts you back in the task box for the next one.
 
-After you add a task the Location field clears, unless **Keep location** is
+After you add a task the Location field clears, unless **Keep** beside it is
 switched on: then it stays filled in (even after closing the list)
 for jotting down several errands for the same place. **Shift+Enter** ignores
 it and pins the task to where you are (precision set in settings).
 
 The list has a **section per zone**, plus "No location" at the bottom. The zone
 you're in comes first and says "You are here", then **Anywhere** (tasks for any
-bank, listed once), and the rest are A to Z. Click a
+bank, auction house or vendor, listed once), and the rest are A to Z. Click a
 section's header to collapse or expand it (remembered across sessions); adding
 a task to a collapsed section opens it. The **+** button on the right of a
 header starts a new task in that zone: it fills in the location and puts the
@@ -166,17 +167,17 @@ since the section names the zone.
 
 Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it,
-duplicate it or delete it. Tasks for where you are now sort first in their section.
+copy it or delete it. Tasks for where you are now sort first in their section.
 
 **Several locations**: for something you can do in more than one place (a
-reagent vendor, say), pick **Add another location...** from the task's menu. The
-task shows in the section of every zone it has a location in ("Also in
-Ironforge"), has a map marker at each, and pops up at any of them. It's still
+reagent vendor, say), pick **Add another place to this task...** from its menu. The
+task shows in the section of every zone it has a location in ("+1 place"; point
+at the task to see which), has a map marker at each, and pops up at any of them. It's still
 one task: tick it once and it's done everywhere. With several, **Change
 location**, **Remove location** and **Set waypoint** ask which one. Setting the
 location of selected tasks replaces all the locations they had.
 
-**Duplicate** makes a separate copy, for work that needs doing in each place,
+**Copy as a separate task...** makes a separate copy, for work that needs doing in each place,
 and asks where the copy belongs (Escape leaves it where the original is).
 
 Every task with a location has **Set waypoint** in its menu. For a quest
@@ -188,7 +189,7 @@ chat and a banner on the map ask you to Ctrl-click where you want to go
 (Cancel, or closing the map, stops). That point is saved with the task, which
 keeps its zone or subzone; after that, **Set waypoint** goes straight there,
 and **Change waypoint...** and **Remove waypoint** sit beside it. Changing the
-task's location forgets its waypoint. For any bank, it's the nearest bank on
+task's location forgets its waypoint. For any bank, auction house or vendor, it's the nearest one on
 your continent that your faction can use. WoW Forever shows the game's waypoint only on
 the world map and minimap, with no marker on screen. With **WaypointUI**
 installed, WaypointUI shows the way on screen instead, named after the task
@@ -209,7 +210,7 @@ reads **Cancel**), Ctrl-click
 or Shift-click a task, or choose **Select** in a task's menu. Then click tasks
 (or their boxes) to pick them, Shift-click to pick everything between, tick a
 section's box for all of it, or **Select all** for every task shown (again for
-none); it shows how many are picked. A row of buttons appears under it:
+none); it shows how many are picked. The buttons at the bottom become:
 **Mark done** (or **Not done** when they all are), **Location...**,
 **Share...** and **Delete** (which asks first). Right-click any task for the
 same choices. **Cancel**, or closing the list, stops selecting.
@@ -217,10 +218,18 @@ same choices. **Cancel**, or closing the list, stops selecting.
 **Shopping tasks**: while typing a task, Shift-click an item (in the Auction
 House, a recipe, your bags or chat) or drop one on the box. An empty box becomes
 "Buy 1 Silk Cloth" with the 1 selected, so you can type how many. The task shows
-"12 of 20 in your bags" and ticks itself off when your bags go up to that many.
+"12 / 20" and ticks itself off when your bags go up to that many.
 The bank doesn't count, and if you already have enough when you add it, it
 waits until you get more. The number in the text is the count: edit the text to
 change it, and take the item's name out to make it an ordinary task.
+
+**Vendors**: Wanderlist remembers each vendor you open: where it stands and
+what it sells. **Any reagent vendor** is a built-in list of the
+vendors who sell spell reagents, plus any others you've opened. For a task about an item, **Any vendor that sells it** is in the
+location list too, and **Where to buy it** in its menu turns that and **Any
+auction house** on or off. A vendor counts from the first time you open it, so
+the more you shop, the more it knows. It's shared by your characters and never
+leaves your computer.
 
 **When**: a task's menu (or the menu for several selected tasks) can give it a
 due date, or make it repeat; not both.
@@ -239,7 +248,7 @@ material you've looted; for anything else, Shift-click the item as above. It
 counts your bags and ticks itself off like a shopping task. **Farming spots**
 in its menu lists up to five zones to try; tick the ones you want and they
 become the task's locations, so it pops up there. Add your own with **Add
-another location...**. The zones come from, in this order:
+another place to this task...**. The zones come from, in this order:
 
 1. Where you've looted it. Wanderlist remembers the zone (and the subzone, once
    most of it came from one) of every material you loot, and of anything on an
@@ -270,6 +279,29 @@ and the quest it follows stay behind, so a quest arrives as a plain task.
 Nothing stays linked: it's a copy. A checksum catches text that was cut off,
 and every field is checked before it's added (`Core/Share.lua`).
 
+### Window layouts
+
+Settings > General > Window layout, or the **...** at the top of the list:
+
+- **Here first** (the default): what you can do in your zone, with its banks, auction
+  house and the vendors you know, then everywhere else, folded. Words above the list
+  show one kind of task: Shopping, Farming, Quests or Repeating.
+- **Filter**: the same words over the whole list, by zone.
+- **Side tabs**: the same kinds as icons down the window's side. Shopping goes by
+  where to buy it, farming goals have progress bars, and repeating tasks go by their reset.
+- **Two pages**: a wide window with the views and your places on the left. It keeps
+  its own size. A task typed on a place's page starts with that place.
+
+A task's kind comes from the task: a quest, a repeat, a farming goal (or a text
+starting with "farm", "gather" or "mine"), or an item (or a text starting with "buy").
+Every layout has the same form at the top, Multi-select above the tasks, and Show
+completed and Clear completed at the bottom. While you select tasks, what you can do
+with them takes the bottom's place. The `...` and `+` buttons show when you point at
+a task or section.
+
+**Escape** goes back a step at a time: it closes the locations, returns to the task,
+then drops what you typed. While you edit a task, it cancels the edit.
+
 Drag the list's bottom-right corner to **resize** it; it keeps that size.
 Double-click the corner, or use Settings > General > Reset list size, to put
 it back to the default size. When the list is too long to fit, the rows
@@ -288,7 +320,9 @@ the task isn't added (you get a chat message) rather than being shared by mistak
 | Subzone | You're in that named subzone (e.g. Goldshire, or a city district like Trade District) of that zone | Stored by name. Subzone names come from the client in your language; city district names are English only for now |
 | Spot | You're within the radius (default 40 yards) of a point | From where you stand or from your map pin. Checked once a second, only while you're on a map with a spot task. Not available in instances |
 | Dungeon or raid | You're inside it, at any difficulty | Stored by instance ID, so it works in any game language. Being at the entrance doesn't count |
-| Any bank | You're within 40 yards of a bank your faction can use | Bank positions are kept by hand in `Data/Services.lua`. Each has a marker on its own zone's map, none on continents |
+| Any bank, any auction house | You're within 40 yards of one your faction can use | Positions are kept by hand in `Data/Services.lua`. Each has a marker on its own zone's map, none on continents |
+| Any reagent vendor | You're within 40 yards of one your faction can use | Built in (`Data/Services.lua`), plus the ones you open |
+| Any vendor that sells it | You're within 40 yards of one you've opened before | Learned as you play (`Vendors.lua`), so none until you've opened one |
 
 Shift+Enter and `/wanderlist here` use the precision chosen in settings (default:
 the whole zone; Subzone falls back to the zone when you aren't in a named subzone).
@@ -369,14 +403,16 @@ Wanderlist/
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
   Core/Farm.lua        Where to farm an item: learning, ranking, typed goals (plain Lua, unit tested)
   Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
+  Core/Vendors.lua     The vendors you've opened and what they sell (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
   Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)
   Core/Groups.lua      Task list sections per zone (plain Lua, unit tested)
+  Core/Views.lua       Kinds of task, what you can do here, resets (plain Lua, unit tested)
   Core/Pins.lua        Map icons per place, and the minimap's math (plain Lua, unit tested)
   Core/Changelog.lua   Which release notes to show after an update (plain Lua, unit tested)
   Core/Share.lua       Tasks as text, and back (plain Lua, unit tested)
   Data/Areas.lua       Every zone and its subzones, dungeon and raid (generated, don't edit)
-  Data/Services.lua    Where the banks are (kept by hand)
+  Data/Services.lua    Where the banks and auction houses are (kept by hand)
   Data/Farming.lua     Good zones for each ore and herb (kept by hand)
   Data/Changelog.lua   CHANGELOG.md for the game (generated, don't edit)
   App.lua              SND app, settings, skins, task commands
@@ -386,10 +422,12 @@ Wanderlist/
   Schedule.lua         Midnight, the daily and weekly resets, the login reminder (all C_DateAndTime calls)
   Shopping.lua         Items in task boxes, and counting your bags (all C_Item calls)
   Farming.lua          Farming spots: learns from loot, reads GatherMate2 (all its calls)
+  Vendors.lua          Remembers the vendors you open (all merchant calls)
   Recipes.lua          Tracked recipes' missing reagents (all C_TradeSkillUI calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Kit.lua           Shared window/button/text/scroll helpers
-  UI/ListWindow.lua    Task list window
+  UI/ListWindow.lua    Task list window: its parts, rows, menus and form
+  UI/ListLayouts.lua   The window's layouts, and which tasks each shows
   UI/Popup.lua         Arrival popup
   UI/PlacePicker.lua   Location search: the dialog and the Location dropdown
   OpenMap.lua          OpenMap's stitched world map (all OpenMapAPI calls)
@@ -418,6 +456,7 @@ tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tools/test.py          Runs the tests without a Lua install (via lupa)
 tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill, Shade, Grain and Glint.tga (needs Pillow)
+tools/make-tab-icons.py  Draws Media/Tab*.tga, the icons for views of the list
 tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
 tools/build-changelog.py  Regenerates Data/Changelog.lua from CHANGELOG.md
 tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)

@@ -6,7 +6,7 @@
 ## X-License: MIT
 ## X-Curse-Project-ID: 1884499
 ## IconTexture: Interface\AddOns\Wanderlist\Media\Icon
-## SavedVariables: WanderlistDB, WanderlistSettings, WanderlistLastVersion, WanderlistLoot
+## SavedVariables: WanderlistDB, WanderlistSettings, WanderlistLastVersion, WanderlistLoot, WanderlistVendors
 ## OptionalDeps: GatherMate2, OpenMap, TomTom, WaypointUI
 ## AddonCompartmentFunc: Wanderlist_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Wanderlist_OnAddonCompartmentEnter
@@ -22,9 +22,11 @@ Core\Due.lua
 Core\TaskStore.lua
 Core\Farm.lua
 Core\Services.lua
+Core\Vendors.lua
 Core\Match.lua
 Core\Search.lua
 Core\Groups.lua
+Core\Views.lua
 Core\Pins.lua
 Core\Changelog.lua
 Core\Share.lua
@@ -33,7 +35,7 @@ Core\Share.lua
 Data\Areas.lua
 Data\Changelog.lua
 
-# Kept by hand: where banks are, and where ore and herbs grow
+# Kept by hand: where banks and auction houses are, and where ore and herbs grow
 Data\Services.lua
 Data\Farming.lua
 
@@ -50,10 +52,12 @@ UI\Kit.lua
 Schedule.lua
 Shopping.lua
 Farming.lua
+Vendors.lua
 Recipes.lua
 UI\PlacePicker.lua
 UI\Confirm.lua
 UI\ListWindow.lua
+UI\ListLayouts.lua
 UI\Popup.lua
 UI\QuickAdd.lua
 UI\QuestPicker.lua

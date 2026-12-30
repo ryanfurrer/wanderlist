@@ -36,6 +36,10 @@ ns.options = app:Options({
                         { type = 'slider', key = 'fontSize', label = 'Text size', step = 1, editable = true },
                         { type = 'slider', key = 'scale', label = 'Window scale', format = 'percent', step = 0.05 },
                         {
+                            type = 'select', key = 'windowLayout', label = 'Window layout', choices = ns.List.LAYOUT_CHOICES,
+                            hint = 'How the list window is arranged. You can also change it with the ... button at the top of the list.',
+                        },
+                        {
                             type = 'checkbox', key = 'listScrollFade', label = 'List scroll fade',
                             hint = 'When the list is too long to fit, the rows nearest its top or bottom edge '
                                 .. 'fade out, so you can tell there is more to scroll to.',
