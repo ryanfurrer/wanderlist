@@ -2,8 +2,7 @@
 # gold rim like the game's quest markers, and the mark (docs/logo-mark.png) in
 # the middle. 64x64, drawn at 8x and scaled down. Also Media/Circle.tga and
 # Media/Pill.tga, a white disc and pill the Keep location switch (Kit.Switch)
-# is drawn from, and Media/Shade.tga, the Trail skin's soft shade behind a
-# window (Kit.Dialog), and Media/Grain.tga and Glint.tga, the frosted skins'
+# is drawn from, and Media/Grain.tga and Glint.tga, the frosted skins'
 # tiled grain and corner glint. Needs Pillow.
 # Run from the repository root: python tools/make-map-pin.py
 import os
@@ -78,32 +77,6 @@ track = Image.new('RGBA', (PW, PH), (255, 255, 255, 0))
 track.putalpha(pill.resize((PW, PH), Image.LANCZOS))
 track.save(os.path.join(out, 'Pill.tga'))
 
-# Trail's shade: black, darkest on the left, easing to nothing at the right,
-# with soft top, bottom and left edges so it reads as a shadow, not a box.
-# The edges ease in along a gaussian's curve (a blurred edge), which starts
-# and ends gently; Kit lets them spill past the window (SHADE_SPILL).
-import math
-SW, SH = 256, 256
-def smooth(t):
-    t = max(0.0, min(1.0, t))
-    return t * t * (3 - 2 * t)
-def soft(t):
-    # 0 at 0, 1 at 1, like a blurred edge: erf scaled to meet both ends.
-    t = max(0.0, min(1.0, t))
-    k = 1.8
-    return (math.erf(k * (2 * t - 1)) / math.erf(k) + 1) / 2
-shade = Image.new('RGBA', (SW, SH), (0, 0, 0, 0))
-px = shade.load()
-for x in range(SW):
-    u = (x + 0.5) / SW
-    across = 1 - 0.3 * smooth(u / 0.6) if u < 0.6 else 0.7 * (1 - soft((u - 0.6) / 0.4))
-    across *= soft(u / 0.22)
-    for y in range(SH):
-        v = (y + 0.5) / SH
-        down = soft(v / 0.14) * soft((1 - v) / 0.14)
-        px[x, y] = (0, 0, 0, int(round(255 * across * down)))
-shade.save(os.path.join(out, 'Shade.tga'))
-
 # The frosted skins' grain: fine, dense white noise on transparent, 64x64,
 # tiled across a window and tinted faint in the game. Fixed seed, so it's the
 # same each run.
@@ -118,6 +91,9 @@ grain.save(os.path.join(out, 'Grain.tga'))
 
 # Their glint: white, brightest in the top-left corner, fading along the
 # diagonal and gone a little past the middle. Stretched over a window.
+def smooth(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
 GW = 128
 glint = Image.new('RGBA', (GW, GW), (255, 255, 255, 0))
 lp = glint.load()

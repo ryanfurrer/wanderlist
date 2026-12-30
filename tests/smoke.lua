@@ -1464,7 +1464,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS + 1, 'every variant, then primary')
     assert(#ns.Gallery.rows[1].buttons == #Kit.BUTTON_SIZES + 2)
     local sample = ns.Gallery.rows[#ns.Gallery.rows].buttons[3]
-    for _, theme in ipairs({ 'minimal', 'trail', 'wayfarer', 'seaglass' }) do
+    for _, theme in ipairs({ 'minimal', 'wayfarer', 'seaglass' }) do
         assert(app:Set('theme', theme))
         settle()
         assert(sample.style.fill == 'accent', theme .. ' fills the main button')
@@ -1678,7 +1678,7 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
     -- The Skin list: Forever first, then A-Z.
     local labels = {}
     for _, choice in ipairs(ns.SkinChoices()) do labels[#labels + 1] = choice.label end
-    assert(table.concat(labels, ',') == 'Forever,Frost,Minimal,Mist,Sea glass,Trail,Veil,Wayfarer',
+    assert(table.concat(labels, ',') == 'Forever,Frost,Minimal,Mist,Sea glass,Veil,Wayfarer',
         table.concat(labels, ','))
     f:Hide()
 end)
@@ -1718,37 +1718,10 @@ step('Frost, Mist and Sea glass: drawn frost', function()
     f:Hide()
 end)
 
-step('Trail: no window, like the quest tracker', function()
-    local list = ns.List
-    list:Open()
-    settle()
-    local f = list.frame
+step('a saved Trail skin, which is gone, becomes Forever', function()
     assert(app:Set('theme', 'trail'))
     settle()
-    assert(select(4, f:GetBackdropColor()) == 0 and select(4, f:GetBackdropBorderColor()) == 0, 'no panel or border')
-    assert(f.shade:IsShown() and f.shade.texture:find('Shade'), 'a soft shade behind the text instead')
-    -- Inputs are an underline, and stay one after SND repaints on hover.
-    local input = f.input
-    assert(input.underline:IsShown() and select(4, input:GetBackdropBorderColor()) == 0)
-    input.scripts.OnEnter(input)
-    assert(select(4, input:GetBackdropBorderColor()) == 0, 'still no box when pointed at')
-    input.scripts.OnLeave(input)
-    -- Buttons are text, except the filled Add; section bands fade.
-    local dismiss = popup().dismiss
-    assert(dismiss.theme == 'trail' and dismiss.style.underline and not dismiss.style.fill)
-    assert(f.add.theme == 'trail' and f.add.style.fill == 'accent' and not f.add.style.underline)
-    local header = list.headers[1]
-    local fade = header and header.band.gradient
-    assert(fade and math.abs(fade[2].a - 0.16) < 1e-9 and fade[3].a == 0, 'the band fades out from its tint')
-    header.scripts.OnEnter(header)
-    assert(math.abs(header.band.gradient[2].a - 0.288) < 1e-9, 'brighter when pointed at')
-    header.scripts.OnLeave(header)
-    -- Back to WoW Forever: all of it goes.
-    assert(app:Set('theme', 'forever'))
-    settle()
-    assert(not f.shade:IsShown() and not input.underline:IsShown() and f.add.theme == 'forever')
-    assert(select(4, f:GetBackdropColor()) > 0, 'the panel is back')
-    f:Hide()
+    assert(app:Get('theme') == 'forever')
 end)
 
 step('Escape leaves the list open unless the setting says so', function()

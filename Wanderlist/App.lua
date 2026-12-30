@@ -32,6 +32,8 @@ end
 app:Settings({
     savedVariables = { 'WanderlistSettings' },
     fields = {
+        -- 'trail' was a skin in v0.3 and v0.4. A saved value that isn't listed here
+        -- stops every setting from loading, so it stays, and is replaced below.
         theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'frost', 'mist', 'wayfarer', 'seaglass', 'trail' }, label = 'Skin' },
         font = { type = 'font', default = 'Game tooltip', label = 'Font' },
         fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
@@ -93,12 +95,8 @@ app:Settings({
 -- Skin list in Options.lua shows it as "Forever", not SND's "WoW Forever"). "Veil"
 -- and "Wayfarer" are lighter takes on Minimal: see-through
 -- windows with a faint hairline border, Veil in dark glass, Wayfarer in
--- Wanderlist's own green with cream instead of gold. "Trail"
--- has no window at all, like the game's quest tracker: Kit drops our windows'
--- panel and border for a shade that fades out to the right, inputs become an
--- underline and buttons gold text (Kit.Look() == 'trail'). Its surface stays
--- a dark see-through panel for SND's own windows (the settings panel), which
--- Kit doesn't restyle. Other skins draw like Minimal; only the colors differ.
+-- Wanderlist's own green with cream instead of gold. Every
+-- skin but Forever draws like Minimal; only the colors differ.
 local minimal = {}
 for key, value in pairs(SND.Themes.modern) do minimal[key] = value end
 minimal.label = 'Minimal'
@@ -165,21 +163,21 @@ ns.FROST = {
         edges = { top = 0.26, left = 0.26, bottom = -0.40, right = -0.40 }, edgeColor = { 0.82, 0.96, 0.91 },
     },
 }
-local trail = {
-    label = 'Trail', border = 'thin',
-    colors = {
-        surface = { 0, 0, 0, 0.6 }, border = { 1, 1, 1, 0.35 },
-        accent = { 1, 0.82, 0, 1 }, text = { 0.96, 0.95, 0.91, 1 }, muted = { 0.82, 0.79, 0.71, 1 },
-    },
-}
 ns.THEMES = {
     minimal = minimal, forever = SND.Themes.forever, veil = veil, frost = frost, mist = mist,
-    wayfarer = wayfarer, seaglass = seaglass, trail = trail,
+    wayfarer = wayfarer, seaglass = seaglass,
 }
 app:Appearance({
     defaultTheme = 'forever',
     themes = ns.THEMES,
 })
+app:OnReady(function()
+    local scope = app:Scope('retired-skin')
+    scope:Watch(app:SelectSettings(function(values) return values.theme end), function(theme)
+        if theme ~= 'trail' then return end
+        scope:After(0, 'replace', function() app:Set('theme', 'forever') end)
+    end)
+end)
 
 -- Small read-only projections for views. TaskStore stays the source of truth.
 ns.tasksState = app:State({ revision = 0 })

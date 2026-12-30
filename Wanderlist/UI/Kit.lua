@@ -37,7 +37,6 @@ end
 -- is faint), which setting the alpha would otherwise replace.
 local tinted = setmetatable({}, { __mode = 'k' })
 local tintRoles = setmetatable({}, { __mode = 'k' })
-local fades = setmetatable({}, { __mode = 'k' })
 local function tintAlpha(texture)
     local role, theme = tintRoles[texture], ns.THEMES and ns.THEMES[app:Get('theme')]
     local color = role and theme and theme.colors[role]
@@ -46,7 +45,6 @@ end
 Kit.TintAlpha = tintAlpha
 function Kit.SetTint(texture, alpha)
     tinted[texture] = alpha
-    if fades[texture] and Kit.PaintFade(texture) then return end
     texture:SetAlpha(tintAlpha(texture))
 end
 function Kit.Tint(texture, role, alpha)
@@ -56,33 +54,10 @@ function Kit.Tint(texture, role, alpha)
     Kit.SetTint(texture, alpha)
 end
 
--- How the skin draws Kit's pieces: 'forever' (the game's art), 'trail' (no
--- window, like the quest tracker) or 'minimal' (flat; Minimal, Veil and
--- Wayfarer, each in its own colors).
+-- How the skin draws Kit's pieces: 'forever' (the game's art) or 'minimal'
+-- (flat; every other skin, each in its own colors).
 function Kit.Look()
-    local theme = app:Get('theme')
-    if theme == 'forever' or theme == 'trail' then return theme end
-    return 'minimal'
-end
-
--- A band that fades out to the right in Trail (like the quest tracker's
--- headers), and is flat in the other skins. Use after Kit.Tint; its tint
--- (Kit.SetTint) is the left end's alpha, times boost. A gradient sets the
--- texture's color and alpha at its corners, so the tint goes into it.
--- Returns whether it drew the fade.
-function Kit.PaintFade(texture)
-    local fade = fades[texture]
-    if Kit.Look() ~= 'trail' or not texture.SetGradient or not CreateColor then return false end
-    local color = ns.THEMES.trail.colors[fade.role] or Kit.WHITE
-    local r, g, b = color[1], color[2], color[3]
-    local alpha = math.min(1, tintAlpha(texture) * fade.boost)
-    texture:SetAlpha(1)
-    texture:SetGradient('HORIZONTAL', CreateColor(r, g, b, alpha), CreateColor(r, g, b, 0))
-    return true
-end
-function Kit.Fade(texture, role, boost)
-    fades[texture] = { role = role, boost = boost or 1 }
-    Kit.PaintFade(texture)
+    return app:Get('theme') == 'forever' and 'forever' or 'minimal'
 end
 
 function Kit.Text(parent, role, color)
@@ -293,16 +268,6 @@ local STYLES = {
         link = { color = 'accent', hoverColor = 'text' },
     },
 }
--- Trail: buttons are text, as in the quest tracker, underlined when pointed
--- at; the icon buttons keep Minimal's soft fill.
-STYLES.trail = {
-    default = { color = 'accent', hoverColor = 'text', underline = true },
-    outline = { color = 'accent', hoverColor = 'text', underline = true },
-    secondary = { color = 'text', underline = true },
-    ghost = STYLES.minimal.ghost,
-    destructive = { color = Kit.DANGER, underline = true },
-    link = { color = 'accent', hoverColor = 'text', underline = true },
-}
 -- Buttons made with `primary = true` (Add) are filled with the accent in every
 -- skin but Forever, which keeps the game's red button.
 local PRIMARY = {
@@ -325,12 +290,6 @@ local DISABLED_STYLES = {
         default = quiet, outline = quiet, ghost = quiet, link = quiet,
         secondary = { color = 'muted', content = 0.95, fill = 0.04 },
         destructive = { color = DANGER_TEXT, content = 0.85, fill = 0.04 },
-    },
-    trail = {
-        default = { color = 'muted', content = 0.8 }, outline = { color = 'muted', content = 0.8 },
-        secondary = { color = 'muted', content = 0.8 }, link = { color = 'muted', content = 0.8 },
-        ghost = { color = 'muted', content = 0.8 },
-        destructive = { color = Kit.DANGER, content = 0.85 },
     },
 }
 -- Sea glass is the lightest panel, so its disabled text needs a little more
@@ -621,9 +580,6 @@ buttonScope:Watch(app:SelectAppearance(function(value) return value end), functi
     for texture in pairs(tinted) do texture:SetAlpha(tintAlpha(texture)) end
     for switch in pairs(switches) do Kit.PaintSwitchColors(switch) end
     for frame in pairs(Kit.dialogs) do Kit.PaintDialog(frame) end
-    for input in pairs(Kit.inputs) do Kit.PaintInput(input) end
-    -- SND has just repainted these flat in the new skin.
-    for texture in pairs(fades) do Kit.PaintFade(texture) end
     for frame in pairs(Kit.solids) do Kit.PlaceSolid(frame) end
     for button in pairs(buttons) do
         skin(button)
@@ -788,32 +744,8 @@ function Kit.Placeholder(input, text)
     return input.placeholder
 end
 
--- In Trail an input is an underline: SND's box is cleared after each of its
--- repaints (on hover too), and a line drawn under the text.
-Kit.inputs = setmetatable({}, { __mode = 'k' })
-function Kit.PaintInput(input)
-    local trail = Kit.Look() == 'trail'
-    input.underline:SetShown(trail)
-    if not trail then return end
-    input:SetBackdropColor(0, 0, 0, 0)
-    input:SetBackdropBorderColor(0, 0, 0, 0)
-    local hovered = input:IsMouseOver() or input:HasFocus()
-    input.underline:SetVertexColor(unpack(themeColor(hovered and 'accent' or 'border')))
-end
-
 function Kit.Input(parent, id, maxLetters)
     local input = control(parent, id, 'input')
-    input.underline = input:CreateTexture(nil, 'BORDER')
-    input.underline:SetColorTexture(1, 1, 1, 1)
-    input.underline:SetHeight(1)
-    input.underline:SetPoint('BOTTOMLEFT', 0, 1)
-    input.underline:SetPoint('BOTTOMRIGHT', 0, 1)
-    -- After SND's own hooks, so this runs after its repaint.
-    for _, event in ipairs({ 'OnEnter', 'OnLeave', 'OnShow', 'OnEnable', 'OnDisable', 'OnEditFocusGained', 'OnEditFocusLost' }) do
-        input:HookScript(event, Kit.PaintInput)
-    end
-    Kit.inputs[input] = true
-    Kit.PaintInput(input)
     input:SetHeight(24)
     input:SetMaxLetters(maxLetters or 0)
     -- Plain arrow keys reach OnArrowPressed (Up/Down move through lists).
@@ -980,22 +912,15 @@ local windowScope = app:Scope('kit-windows')
 --   center at `default` (fractions of the screen) until the player drags it.
 --   With width/height the window gets a resize grip in its bottom-right
 --   corner (double-click it, or call Kit.ResetSize, for the default size).
--- A window's look: SND's dialog style, and in Trail no panel or border but a
--- soft shade behind the text (Media/Shade): darkest on the left, gone by the
--- right edge, feathered at the top, bottom and left, which reach a little
--- past the window so the text sits on the dark part.
+-- A window's look: SND's dialog style, plus the frost of the frosted skins.
 Kit.dialogs = setmetatable({}, { __mode = 'k' })
-local SHADE = 'Interface\\AddOns\\Wanderlist\\Media\\Shade'
--- It reaches past the window (further on the left, where it fades in over a
--- longer way) so its soft edges fall mostly outside, not under the text.
-local SHADE_ALPHA, SHADE_SPILL, SHADE_LEFT = 0.75, 44, 72
 local GRAIN = 'Interface\\AddOns\\Wanderlist\\Media\\Grain'
 local GLINT = 'Interface\\AddOns\\Wanderlist\\Media\\Glint'
 -- The frosted skins' drawn frost (ns.FROST), inside the window's 1-pixel
 -- border: a fine tiled grain, a sheen (down from the top, or a diagonal glint
 -- from the top-left corner, Media/Glint) and lit or shaded inner edges.
 local EDGES = { 'top', 'left', 'bottom', 'right' }
-local function paintFrost(frame)
+function Kit.PaintDialog(frame)
     local spec = ns.FROST and ns.FROST[app:Get('theme')]
     local layers = frame.frost
     layers.grain:SetShown(spec ~= nil)
@@ -1058,22 +983,8 @@ local function makeFrost(frame)
     edge('right', { 'TOPRIGHT', -1, -2 }, { 'BOTTOMRIGHT', -1, 2 }, false)
 end
 
-function Kit.PaintDialog(frame)
-    paintFrost(frame)
-    local trail = Kit.Look() == 'trail'
-    frame.shade:SetShown(trail)
-    if not trail then return end
-    frame:SetBackdropColor(0, 0, 0, 0)
-    frame:SetBackdropBorderColor(0, 0, 0, 0)
-end
 function Kit.Dialog(frame)
     Kit.Check(app.ui:Style(frame, 'dialog'))
-    local shade = frame:CreateTexture(nil, 'BACKGROUND', nil, -7)
-    shade:SetTexture(SHADE)
-    shade:SetVertexColor(0, 0, 0, SHADE_ALPHA)
-    shade:SetPoint('TOPLEFT', -SHADE_LEFT, SHADE_SPILL)
-    shade:SetPoint('BOTTOMRIGHT', 0, -SHADE_SPILL)
-    frame.shade = shade
     makeFrost(frame)
     -- The sheen's depth follows the window's height.
     frame:HookScript('OnSizeChanged', Kit.PaintDialog)

@@ -344,18 +344,17 @@ Settings > General > Skin (Forever first, then A-Z):
 - **Veil**: Minimal made lighter: see-through dark glass with a faint hairline border.
 - **Frost**, **Mist** and **Sea glass**: frosted glass, drawn (addons can't blur what's behind a window): a fine grain, a sheen and lit or shaded inner edges, over glass opaque enough to soften the world behind. Frost is icy dark glass with a bevel, a glint from the corner and ice-blue headers; Mist is slate glass with a lit top edge; Sea glass is Wayfarer's green as frosted glass.
 - **Wayfarer**: like Veil, see-through with a hairline border, in Wanderlist's own green with cream accents. Wayfarer and Sea glass fill the Add buttons with the accent.
-- **Trail**: no window at all, like the game's quest tracker: a soft shade behind the text that fades out to the right, gold zone names on fading bands, underlined inputs and gold text buttons. Settings and menus keep a dark see-through panel.
 
 Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
 add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
-setting's values; every skin but Forever and Trail draws like Minimal, in
+setting's values; every skin but Forever draws like Minimal, in
 its own colors (`Kit.Look()`). Buttons made with `primary = true` (Add) are
 filled with the accent (Kit's `PRIMARY`), except in Forever.
 Disabled buttons stay readable (Kit's `DISABLED_STYLES`): quieter text at
 nearly full strength while the box, border or fill fades, not the whole
 button faded out. Windows go through `Kit.Dialog` (not
-`ui:Style(frame, 'dialog')`) so Trail can take their panel away. Note that only SND's untouched Forever preset gets the game
+`ui:Style(frame, 'dialog')`) so the frosted skins can draw on them. Note that only SND's untouched Forever preset gets the game
 artwork; recoloring or relabeling it makes it a flat theme. Its label (SND's
 "WoW Forever") is changed only in the Skin list (`Options.lua`).
 
@@ -406,7 +405,6 @@ Wanderlist/
   Launcher.lua         Minimap button, addon-menu entry and LibDataBroker feed
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
                        MapPin.tga: map marker; Circle/Pill.tga: switch parts;
-                       Shade.tga: Trail's shade behind a window;
                        Grain.tga, Glint.tga: the frosted skins' grain and glint;
                        both from tools/make-map-pin.py)
   Libs/SomethingNeedDoing/   Vendored framework (don't edit; replace to upgrade)
