@@ -11,9 +11,9 @@
 --   | Stormwind City      |
 --   [ ] Visit the bank
 local _, ns = ...
-local app, Kit, Groups = ns.app, ns.Kit, ns.Groups
+local app, Kit, Groups, Places = ns.app, ns.Kit, ns.Groups, ns.Places
 
-local Popup = { ids = {}, rows = {}, headers = {}, nearbyIDs = {} }
+local Popup = { ids = {}, rows = {}, headers = {}, nearbyIDs = {}, placed = {} }
 ns.Popup = Popup
 
 local WIDTH = 320
@@ -23,6 +23,7 @@ local MAX_HERE, MAX_ROWS = 6, 10 -- rows for tasks here; rows in all
 -- names INDENT in, task text at TEXT_X.
 local INDENT, CHECK, GAP = 8, 18, 8
 local TEXT_X = INDENT + CHECK + GAP
+local MORE_COLUMN = Kit.MORE_WIDTH + Kit.MORE_INSET * 2
 local HEADER, HEADER_GAP = 20, 6
 local BAND_ALPHA = 0.10
 local INPUT, BUTTON, GAP = 24, 24, 8
@@ -101,12 +102,24 @@ end
 function Popup:Row(index)
     local row = self.rows[index]
     if row then return row end
-    row = CreateFrame('Frame', nil, self.frame.body)
+    row = CreateFrame('Button', nil, self.frame.body)
+    row:RegisterForClicks('RightButtonUp')
+    row:SetScript('OnClick', function(button) ns.List:OpenMenu(button, button.taskID, self) end)
+    Kit.DragWindow(row, self.frame)
+    row.more = Kit.MoreButton(row, function(button) ns.List:OpenMenu(button, row.taskID, self) end)
+    row.more:Hide()
     row.check = Kit.Checkbox(row, 'done', function(box)
         if row.taskID and row.taskID > 0 then
             ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
         end
     end)
+    local function leave()
+        if not row:IsMouseOver() then row.more:Hide() end
+    end
+    row:SetScript('OnEnter', function() row.more:SetShown(not self.preview) end)
+    row:SetScript('OnLeave', leave)
+    row.check:HookScript('OnLeave', leave)
+    row.more:HookScript('OnLeave', leave)
     row.text = Kit.Text(row, 'body', 'text')
     row.text:SetWordWrap(true)
     self.rows[index] = row
@@ -172,11 +185,63 @@ function Popup:NearbyTasks()
     return tasks
 end
 
+local function placesOf(task)
+    local keys = {}
+    for _, location in ipairs(Places.Of(task)) do keys[#keys + 1] = Places.Key(location.place) end
+    return table.concat(keys, '|')
+end
+
+function Popup:Moved(id)
+    local task = ns.tasks and ns.tasks:Get(id)
+    return task ~= nil and not task.done and self.placed[id] ~= nil and self.placed[id] ~= placesOf(task)
+end
+
+-- Tasks stay listed when you walk away from them, but one whose locations were
+-- changed while the popup is open goes where it now belongs. The tracker
+-- works that out a moment after the change, and its update renders again.
+function Popup:Regroup()
+    local here, ids, listed = {}, {}, {}
+    for _, id in ipairs(ns.hereState:Read().ids or {}) do here[id] = true end
+    local function keep(id)
+        if listed[id] then return end
+        listed[id] = true
+        ids[#ids + 1] = id
+    end
+    for _, id in ipairs(self.ids) do
+        if here[id] or not self:Moved(id) then keep(id) else self.placed[id] = nil end
+    end
+    for _, id in ipairs(self.nearbyIDs) do
+        if here[id] and self:Moved(id) then
+            keep(id)
+            self.placed[id] = nil
+        end
+    end
+    self.ids = ids
+end
+
+function Popup:RememberPlaces(...)
+    for _, tasks in ipairs({ ... }) do
+        for _, task in ipairs(tasks) do self.placed[task.id] = self.placed[task.id] or placesOf(task) end
+    end
+end
+
+-- A copy made from a row in the popup is listed with the original.
+function Popup:ListCopy(id, copyID)
+    for _, listed in ipairs(self.ids) do
+        if listed == id then
+            self.ids[#self.ids + 1] = copyID
+            return self:RequestRender()
+        end
+    end
+end
+
 function Popup:Render()
     local f = self.frame
     if not f or not f:IsShown() then return end
+    if not self.preview then self:Regroup() end
     local tasks = self:Tasks()
     local nearby = self:NearbyTasks()
+    self:RememberPlaces(tasks, nearby)
     local sections = self.preview and app:Get('popupNearby') and SAMPLE_NEARBY
         or Groups.Nearby(nearby, ns.hereState:Read().zoneMapID, ns.Locator.Faction())
     if #tasks == 0 and #nearby == 0 and not self.manual then
@@ -195,7 +260,7 @@ function Popup:Render()
     Kit.UpdatePlaceholder(f.input)
 
     local width = WIDTH - PAD * 2
-    local textWidth = width - TEXT_X
+    local textWidth = width - TEXT_X - MORE_COLUMN
     local y, openHere, openNearby, rowCount, hidden = 0, 0, 0, 0, 0
     local function addRow(task)
         rowCount = rowCount + 1
@@ -217,6 +282,8 @@ function Popup:Render()
         local textY, checkY = Kit.FirstLineOffsets(row.text, CHECK)
         row.text:SetPoint('TOPLEFT', TEXT_X, -textY)
         row.check:SetPoint('TOPLEFT', INDENT, -checkY)
+        row.more:SetPoint('TOPRIGHT', -Kit.MORE_INSET, -textY)
+        row.more:SetShown(not self.preview and row:IsMouseOver())
         local height = math.max(checkY + CHECK + 2, textY + row.text:GetStringHeight()) + 6
         row:SetHeight(height)
         row:Show()
@@ -307,8 +374,12 @@ function Popup:Deactivate()
     self.autoclose = nil
     self.ids = {}
     self.nearbyIDs = {}
+    self.placed = {}
     self.nearbyZone = nil
     self.preview = nil
+    for _, row in ipairs(self.rows) do
+        if ns.PlacePicker.anchor == row or ns.PlacePicker.anchor == row.more then ns.PlacePicker:Close() end
+    end
     self.manual = nil
     if self.frame then self.frame.input:SetText('') end
 end

@@ -1013,6 +1013,15 @@ function Kit.Dialog(frame)
     Kit.PaintDialog(frame)
 end
 
+function Kit.DragWindow(handle, window)
+    handle:RegisterForDrag('LeftButton')
+    handle:SetScript('OnDragStart', function() window:StartMoving() end)
+    handle:SetScript('OnDragStop', function()
+        window:StopMovingOrSizing()
+        Kit.SavePosition(window)
+    end)
+end
+
 function Kit.Window(name, width, height, placement)
     local xKey, yKey = placement.x, placement.y
     local frame = CreateFrame('Frame', name, UIParent, 'BackdropTemplate')
@@ -1022,13 +1031,8 @@ function Kit.Window(name, width, height, placement)
     frame:SetToplevel(true)
     frame:EnableMouse(true)
     frame:SetMovable(true)
-    frame:RegisterForDrag('LeftButton')
     if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
-    frame:SetScript('OnDragStart', function(self) self:StartMoving() end)
-    frame:SetScript('OnDragStop', function(self)
-        self:StopMovingOrSizing()
-        Kit.SavePosition(self)
-    end)
+    Kit.DragWindow(frame, frame)
     Kit.Dialog(frame)
     local kept = app.layout:KeepOnScreen(frame, { margin = 8 })
     if not kept then frame:SetClampedToScreen(true) end
@@ -1252,6 +1256,16 @@ end
 -- other Forever touch, a gold check on radio rows, has no use here: these
 -- menus have no radios.)
 Kit.MENU_FILL_INSET = { left = 7, top = 6, right = 1, bottom = 12 }
+
+-- A task row's ... button, for its menu; shown while the mouse is on the row.
+Kit.MORE_WIDTH, Kit.MORE_INSET = 24, 4
+function Kit.MoreButton(row, onClick)
+    return Kit.Button(row, {
+        label = '...', variant = 'ghost', size = 'sm', width = Kit.MORE_WIDTH,
+        tooltip = { 'More', 'Edit, set the location, share with all characters, or delete. You can also right-click the task.' },
+        onClick = onClick,
+    })
+end
 
 -- Opens a styled context menu. build(root) adds rows with MenuUtil's API.
 function Kit.Menu(owner, build)

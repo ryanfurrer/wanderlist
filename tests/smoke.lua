@@ -2619,6 +2619,88 @@ step('several locations: add them from the menu, arrive at any, tick once', func
     settle()
 end)
 
+step('right-click a task in the popup for the menu the list has', function()
+    ns.List.frame:Hide()
+    popup():Hide()
+    moveTo(1437, '', 0.9, 0.9)
+    zone()
+    popup():Hide()
+    local wetlands = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    local _, task = ns.AddTask('Fish for eels', wetlands)
+    settle()
+    ns.Tracker.ShowHere()
+    settle()
+    local function rowOf(id)
+        for _, row in ipairs(ns.Popup.rows) do
+            if row:IsShown() and row.taskID == id then return row end
+        end
+    end
+    local function rightClick(id)
+        local row = assert(rowOf(id), 'listed in the popup')
+        row.scripts.OnClick(row, 'RightButton')
+        return lastMenu
+    end
+
+    rowOf(task.id).scripts.OnDragStart(rowOf(task.id))
+    assert(popup().moving, 'dragging a task still moves the popup')
+    rowOf(task.id).scripts.OnDragStop(rowOf(task.id))
+
+    local menu = rightClick(task.id)
+    assert(menuLabel(menu, 'When') and menuLabel(menu, 'Delete') and menuItem(menu, 'Change location...'))
+    assert(not menuLabel(menu, 'Select'), 'selecting is for the list')
+
+    menuLabel(menu, 'Edit text').choose()
+    assert(ns.List.frame:IsShown() and ns.List.editing == task.id, 'edits in the list')
+    assert(ns.List.frame.input:GetText() == 'Fish for eels')
+    ns.List.frame:Hide()
+
+    menuItem(rightClick(task.id), 'Copy as a separate task...').choose()
+    settle()
+    local copy = ns.tasks:All()[#ns.tasks:All()]
+    assert(copy.id ~= task.id and rowOf(copy.id), 'the copy is listed too')
+    pickPlace('Stormwind City')
+    settle()
+    assert(not rowOf(copy.id) and rowOf(task.id), 'until it belongs somewhere else')
+
+    local row = rowOf(task.id)
+    assert(not row.more:IsShown())
+    row.scripts.OnEnter(row)
+    assert(row.more:IsShown(), 'pointing at a task shows its ... button')
+    lastMenu = nil
+    row.more.scripts.OnClick(row.more)
+    menuItem(lastMenu, 'Change location...').choose()
+    popup():Hide()
+    assert(not ns.PlacePicker:IsOpen(), 'closing the popup closes its picker')
+    ns.Tracker.ShowHere()
+    settle()
+
+    moveTo(1429, '', 0.9, 0.9)
+    zone()
+    ns.Tracker.ShowHere()
+    settle()
+    local header = ns.Popup.headers[1]
+    assert(rowOf(copy.id) and header:IsShown(), 'Stormwind is listed under Elwynn Forest')
+    menuItem(rightClick(copy.id), 'Change location...').choose()
+    pickPlace('Elwynn Forest')
+    settle()
+    local listed = {}
+    for _, id in ipairs(ns.Popup.ids) do listed[id] = true end
+    assert(listed[copy.id] and rowOf(copy.id), 'moved up to the tasks here')
+    menuItem(rightClick(copy.id), 'Change location...').choose()
+    pickPlace('Stormwind City')
+    settle()
+    listed = {}
+    for _, id in ipairs(ns.Popup.ids) do listed[id] = true end
+    assert(not listed[copy.id] and rowOf(copy.id), 'and back down')
+
+    menuLabel(rightClick(copy.id), 'Delete').choose()
+    settle()
+    assert(not ns.tasks:Get(copy.id) and not rowOf(copy.id))
+    ns.Command('Remove', task.id)
+    popup():Hide()
+    settle()
+end)
+
 step('a map marker opens the list at the zone it marks', function()
     for _, other in ipairs(ns.tasks:All()) do
         if ns.Places.Find(other, 'zone:1437') or (other.place and other.place.mapID == 1437) then ns.Command('Remove', other.id) end

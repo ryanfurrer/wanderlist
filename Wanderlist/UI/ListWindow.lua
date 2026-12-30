@@ -25,7 +25,7 @@ local HEADER, SECTION_GAP = 24, 6
 -- band so their icons sit 8 in, matching the left. The scrollbar takes BAR
 -- from the right edge only while it's showing.
 local INDENT, CHECK, GAP = 8, 18, 8
-local ACTION, ACTION_INSET = 24, 4
+local ACTION, ACTION_INSET = Kit.MORE_WIDTH, Kit.MORE_INSET
 -- Counts end just left of that column.
 local COUNT_INSET = ACTION + 8
 local BAR = 14
@@ -319,11 +319,7 @@ function List:Row(index)
         end
     end)
 
-    row.more = Kit.Button(row, {
-        label = '...', variant = 'ghost', size = 'sm', width = ACTION,
-        tooltip = { 'More', 'Edit, set the location, share with all characters, or delete. Right-click the task works too.' },
-        onClick = function(button) self:OpenMenu(button, row.taskID) end,
-    })
+    row.more = Kit.MoreButton(row, function(button) self:OpenMenu(button, row.taskID) end)
 
     row.text = Kit.Text(row, 'body', 'text')
     row.text:SetWordWrap(true)
@@ -1103,11 +1099,12 @@ end
 
 -- Copies a task, then asks where the copy belongs: usually why you'd want one.
 -- Closing the picker leaves the copy where the original is.
-function List:Duplicate(owner, id)
+function List:Duplicate(owner, id, popup)
     local task = ns.tasks:Get(id)
     if not task then return end
     local ok, copy = ns.Command('Duplicate', id, task.quest ~= nil and ns.Quests.InLog(task.quest))
     if not ok then return end
+    if popup then popup:ListCopy(id, copy.id) end
     ns.PlacePicker:Open(owner, {
         title = 'Location for the copy',
         item = copy.item and copy.item.id,
@@ -1115,7 +1112,9 @@ function List:Duplicate(owner, id)
     })
 end
 
-function List:OpenMenu(owner, id)
+-- popup: ns.Popup when the task is one of its rows. Selecting is the list's
+-- own, so the popup's menu leaves it out.
+function List:OpenMenu(owner, id, popup)
     local task = id and ns.tasks and ns.tasks:Get(id)
     if not task then return end
     Kit.Menu(owner, function(root)
@@ -1143,9 +1142,12 @@ function List:OpenMenu(owner, id)
                 ns.Command('SetOwner', id, nil)
             end
         end)
-        root:CreateButton('Edit text', function() self:BeginEdit(id) end)
-        root:CreateButton('Copy as a separate task...', function() self:Duplicate(owner, id) end)
-        root:CreateButton('Select', function() self:SetSelecting(true, id) end)
+        root:CreateButton('Edit text', function()
+            self:Open()
+            self:BeginEdit(id)
+        end)
+        root:CreateButton('Copy as a separate task...', function() self:Duplicate(owner, id, popup) end)
+        if not popup then root:CreateButton('Select', function() self:SetSelecting(true, id) end) end
         root:CreateButton('Delete', function() ns.Command('Remove', id) end)
     end)
 end
