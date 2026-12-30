@@ -96,10 +96,17 @@ local function instancePlace(instanceID, name)
     return { kind = 'instance', instanceID = instanceID, label = name }
 end
 
+-- 'Alliance' or 'Horde', or nil while the game hasn't said.
+function Locator.Faction()
+    local faction = readableString(call(UnitFactionGroup, 'player'))
+    return (faction == 'Alliance' or faction == 'Horde') and faction or nil
+end
+
 function Locator.Here()
     local instance = Locator.Instance()
     if instance then
         return {
+            faction = Locator.Faction(),
             instanceID = instance.instanceID, instanceKind = instance.kind,
             zone = instance.name, subzone = GetSubZoneText and readableString(GetSubZoneText()) or '',
             chain = {}, inChain = {},
@@ -129,6 +136,7 @@ function Locator.Here()
     if zoneName == '' and GetRealZoneText then zoneName = readableString(GetRealZoneText()) end
 
     return {
+        faction = Locator.Faction(),
         mapID = best,
         zoneMapID = zoneMapID,
         zone = zoneName,
@@ -254,7 +262,11 @@ end
 -- generated from the client's tables), named in the client's language where the game can tell us:
 -- zones via C_Map.GetMapInfo, subzones via C_Map.GetAreaInfo. City districts
 -- have no area ID and keep their English name. Built once per session.
---   { name, detail, zone = true|nil, instance = true|nil, aliases, place }
+--   { name, detail, zone = true|nil, instance = true|nil, service = true|nil, aliases, place }
+function Locator.ServiceDetail(service)
+    return 'Reminds you at every ' .. ns.ServiceData[service].spotLabel:lower() .. ' you can use'
+end
+
 local placeIndex
 function Locator.Places()
     if placeIndex then return placeIndex end
@@ -307,6 +319,12 @@ function Locator.Places()
             name = name, detail = instance.kind == 'raid' and 'Raid' or 'Dungeon',
             instance = true, aliases = instance.aliases,
             place = instancePlace(instance.instanceID, name),
+        }
+    end
+    for service, data in pairs(ns.ServiceData) do
+        entries[#entries + 1] = {
+            name = data.label, detail = Locator.ServiceDetail(service), service = true,
+            aliases = data.aliases, place = ns.Services.Place(service),
         }
     end
     -- Zones the client knows that the data file doesn't (e.g. after a patch).
@@ -372,6 +390,36 @@ function Locator.SetMapPin(mapID, x, y)
         call(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
     end
     return true
+end
+
+local function worldPoint(mapID, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
+    local continent, world = call(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(x, y))
+    if not V.Number(continent) or type(world) ~= 'table' then return nil end
+    local ok, wx, wy = pcall(world.GetXY, world)
+    if ok and V.Number(wx) and V.Number(wy) then return continent, wx, wy end
+end
+
+-- The spot nearest the player, among those on the same continent, or nil.
+function Locator.Nearest(spots)
+    local here = Locator.Here()
+    local mapID = here and here.zoneMapID
+    if not mapID then return nil end
+    local x, y = positionOn(mapID)
+    local continent, px, py
+    if x then continent, px, py = worldPoint(mapID, x, y) end
+    local nearest, best
+    for _, spot in ipairs(spots) do
+        local away
+        if spot.mapID == mapID then
+            away = x and yardsBetween(mapID, x, y, spot.x, spot.y) or 0
+        elseif continent then
+            local other, sx, sy = worldPoint(spot.mapID, spot.x, spot.y)
+            if other == continent then away = distance(px, py, sx, sy) end
+        end
+        if away and (not best or away < best) then nearest, best = spot, away end
+    end
+    return nearest
 end
 
 ---------------------------------------------------------------- map icons and map clicks

@@ -340,6 +340,7 @@ function List:Header(index)
         tooltip = { 'Add a task here', function()
             local section = self.sectionByKey and self.sectionByKey[header.key]
             if not section or section.key == Groups.NONE then return 'Start a new task with no location.' end
+            if section.key == Groups.ANYWHERE then return 'Start a new task for any bank.' end
             return 'Start a new task in ' .. section.name .. '.'
         end },
         onClick = function() self:AddToSection(header.key) end,

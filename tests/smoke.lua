@@ -2744,6 +2744,58 @@ step('dungeons: pick one from outside, arrive inside, add a task there', functio
     settle()
 end)
 
+step('any bank: listed once, pops up at the bank, waypoint to the nearest', function()
+    function UnitFactionGroup() return 'Alliance', 'Alliance' end
+    MAPS[1434] = { name = 'Stranglethorn Vale', mapType = 3, parentMapID = 13 }
+    local origin = { [1453] = { 0, 0 }, [1429] = { 1000, 0 }, [1434] = { 9000, 0 } }
+    C_Map.GetWorldPosFromMapPos = function(mapID, point)
+        local at = origin[mapID]
+        if at then return 0, CreateVector2D(at[1] + point.x * 1000, at[2] + point.y * 1000) end
+    end
+    moveTo(1429, 'Goldshire', 0.42, 0.65)
+    zone()
+    ns.List:Open()
+    assert(ns.Locator.Search('bank', 5)[1].name == 'Any bank', 'search offers it first')
+    ns.PlacePicker:Open(ns.List.frame.add, { onChoose = function() end })
+    local quick
+    for index, item in ipairs(ns.PlacePicker.items) do if item.name == 'Any bank' then quick = index end end
+    local _, task = ns.Command('Add', 'Deposit herbs')
+    ns.PlacePicker.onChoose = function(place) ns.Command('SetPlace', task.id, place) end
+    assert(ns.PlacePicker:Choose(quick))
+    settle()
+    local rows = 0
+    for _, id in ipairs(ns.List.order) do if id == task.id then rows = rows + 1 end end
+    assert(rows == 1 and ns.List.headerByKey['#anywhere'].name:GetText() == 'Anywhere')
+
+    ns.List:AddToSection('#anywhere')
+    assert(ns.List.draftPlace.kind == 'any', 'the + button keeps it any bank')
+    ns.List:SetDraftPlace(nil)
+
+    mapPin = nil
+    ns.Waypoints.Set(ns.tasks:Get(task.id))
+    assert(mapPin and mapPin.mapID == 1453 and mapPin.x == 0.64, 'the nearest bank, not the farther one')
+
+    moveTo(1453, 'Trade District', 0.64, 0.80)
+    zone()
+    assert(popup():IsShown() and (',' .. popupIDs() .. ','):find(',' .. task.id .. ',', 1, true), 'pops up at the bank')
+    popup():Hide()
+    showMap(1453)
+    showMap(13)
+    WorldMapFrame:Hide()
+
+    origin = {}
+    moveTo(1437, 'Menethil Harbor', 0.5, 0.41)
+    zone()
+    ns.Waypoints.Set(ns.tasks:Get(task.id))
+    assert(chat[#chat]:find("Couldn't tell which bank is nearest", 1, true))
+
+    ns.Command('Remove', task.id)
+    ns.List.frame:Hide()
+    if popup():IsShown() then popup():Hide() end
+    MAPS[1434], C_Map.GetWorldPosFromMapPos, UnitFactionGroup = nil, nil, nil
+    settle()
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do

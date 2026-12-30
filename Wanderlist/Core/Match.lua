@@ -3,6 +3,7 @@
 -- `here` is a location snapshot built by Locator.lua (or a test fixture):
 --   {
 --     mapID, zoneMapID, zone, subzone,
+--     faction,                               -- 'Alliance' | 'Horde' | nil when unknown
 --     instanceID,                            -- in a dungeon or raid, which has no maps: inChain is empty
 --     inChain = { [mapID] = true },          -- player's map and every parent map
 --     positionOn = function(mapID) -> x, y   -- player's 0..1 position on that map, or nil
@@ -13,7 +14,7 @@ ns = ns or {}
 
 local Match = {}
 ns.Match = Match
-local Places = ns.Places
+local Places, Services = ns.Places, ns.Services
 
 -- Leaving a spot takes a little more distance than entering it, so standing on
 -- the edge of the radius does not flicker in and out.
@@ -26,6 +27,12 @@ end
 -- wasHere: whether this place matched on the previous check (for spot hysteresis).
 function Match.IsAt(place, here, wasHere)
     if type(place) ~= 'table' or type(here) ~= 'table' or not here.inChain then return false end
+    if place.kind == 'any' then
+        for _, spot in ipairs(Services.Spots(place, here.faction)) do
+            if Match.IsAt(spot, here, wasHere) then return true end
+        end
+        return false
+    end
     if place.kind == 'instance' then return here.instanceID == place.instanceID end
     if not here.inChain[place.mapID] then return false end
     if place.kind == 'zone' then return true end
@@ -89,9 +96,12 @@ Match.CITY_IN_ZONE = {
 
 -- Whether a place is somewhere in a zone: the zone itself, one of its
 -- subzones or spots, or a city inside it. (Zone, subzone and most spot places
--- keep the zone's map as their mapID.)
-function Match.InZone(place, zoneMapID)
+-- keep the zone's map as their mapID.) Somewhere like "Any bank" counts only in
+-- the bank's own zone, not in the zone around its city: that would come up in
+-- half the world.
+function Match.InZone(place, zoneMapID, faction)
     if type(place) ~= 'table' or zoneMapID == nil then return false end
+    if place.kind == 'any' then return Services.InZone(place, zoneMapID, faction) ~= nil end
     return place.mapID == zoneMapID or Match.CITY_IN_ZONE[place.mapID] == zoneMapID
 end
 
@@ -105,7 +115,7 @@ function Match.TasksNearby(tasks, here, character, presentNow)
     if not here or here.zoneMapID == nil then return result, inZone end
     for _, task in ipairs(tasks) do
         if not task.done and Match.Visible(task, character) then
-            local keys = matching(task, function(place) return Match.InZone(place, here.zoneMapID) end)
+            local keys = matching(task, function(place) return Match.InZone(place, here.zoneMapID, here.faction) end)
             if keys then
                 inZone[task.id] = keys
                 if not (presentNow and presentNow[task.id]) then result[#result + 1] = task end
@@ -121,7 +131,10 @@ function Match.NeedsPolling(tasks, here, character)
     if not here or not here.inChain then return false end
     for _, task in ipairs(tasks) do
         if not task.done and Match.Visible(task, character) and matching(task, function(place)
-            return place.kind == 'spot' and here.inChain[place.mapID]
+            for _, spot in ipairs(Services.Spots(place, here.faction)) do
+                if here.inChain[spot.mapID] then return true end
+            end
+            return false
         end) then
             return true
         end

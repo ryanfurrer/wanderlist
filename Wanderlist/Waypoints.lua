@@ -43,7 +43,8 @@ end
 
 -- Where Set waypoint goes for a task: 'quest' (the game tracks it), 'spot'
 -- or 'saved' (with the point: the task's spot, or the waypoint picked on the
--- map for its zone or subzone), or 'pick' when a zone or subzone has none yet
+-- map for its zone or subzone), 'nearest' for any bank (with the nearest one,
+-- or no point when none is on this continent), or 'pick' when it has none yet
 -- (UI/WaypointPicker.lua). nil for a task with no location.
 -- location: which of the task's (Places.Of; default: the first).
 function Waypoints.Target(task, location)
@@ -53,6 +54,9 @@ function Waypoints.Target(task, location)
     local place = location.place
     if not place then return nil end
     if place.kind == 'spot' then return 'spot', place end
+    if place.kind == 'any' then
+        return 'nearest', ns.Locator.Nearest(ns.Services.Spots(place, ns.Locator.Faction()))
+    end
     if location.waypoint then return 'saved', location.waypoint end
     return 'pick'
 end
@@ -69,7 +73,13 @@ function Waypoints.Set(task, location)
         ns.Notify("Couldn't set a waypoint. The game didn't track that quest.")
         return false
     end
-    if not point then return false end
+    if not point then
+        if target == 'nearest' then
+            local service = ns.ServiceData[(location or task).place.service]
+            ns.Notify("Couldn't tell which " .. service.spotLabel:lower() .. ' is nearest from here. Try again outdoors.')
+        end
+        return false
+    end
     local guided = waypointUI(point.mapID, point.x, point.y, name)
     local err
     if not guided then guided, err = ns.Locator.SetMapPin(point.mapID, point.x, point.y) end

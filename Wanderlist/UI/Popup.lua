@@ -176,7 +176,7 @@ function Popup:Render()
     local tasks = self:Tasks()
     local nearby = self:NearbyTasks()
     local sections = self.preview and app:Get('popupNearby') and SAMPLE_NEARBY
-        or Groups.Nearby(nearby, ns.hereState:Read().zoneMapID)
+        or Groups.Nearby(nearby, ns.hereState:Read().zoneMapID, ns.Locator.Faction())
     if #tasks == 0 and #nearby == 0 and not self.manual then
         f:Hide()
         return

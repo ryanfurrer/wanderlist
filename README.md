@@ -126,8 +126,8 @@ is a combobox:
 - **Type in it to search** every zone, subzone, dungeon and raid in the game, from anywhere
   ("gold" finds Goldshire, "menethil" finds Menethil Harbor and Menethil Keep).
 - **Click it or press Down** for the quick choices: **where you are** (zone,
-  subzone, or this exact spot) and your **map pin** (the waypoint placed by
-  Ctrl-clicking the world map, as an exact spot anywhere).
+  subzone, or this exact spot), **Any bank**, and your **map pin** (the waypoint
+  placed by Ctrl-clicking the world map, as an exact spot anywhere).
 
 The form works from the keyboard like one on the web:
 
@@ -149,7 +149,8 @@ for jotting down several errands for the same place. **Shift+Enter** ignores
 it and pins the task to where you are (precision set in settings).
 
 The list has a **section per zone**, plus "No location" at the bottom. The zone
-you're in comes first and says "You are here"; the rest are A to Z. Click a
+you're in comes first and says "You are here", then **Anywhere** (tasks for any
+bank, listed once), and the rest are A to Z. Click a
 section's header to collapse or expand it (remembered across sessions); adding
 a task to a collapsed section opens it. The **+** button on the right of a
 header starts a new task in that zone: it fills in the location and puts the
@@ -160,8 +161,8 @@ Right-click a task, or click its `...` button, to set or change its location
 (same choices), remove it, share the task across characters, edit it,
 duplicate it or delete it. Tasks for where you are now sort first in their section.
 
-**Several locations**: for something you can do in more than one place (a bank,
-a reagent vendor), pick **Add another location...** from the task's menu. The
+**Several locations**: for something you can do in more than one place (a
+reagent vendor, say), pick **Add another location...** from the task's menu. The
 task shows in the section of every zone it has a location in ("Also in
 Ironforge"), has a map marker at each, and pops up at any of them. It's still
 one task: tick it once and it's done everywhere. With several, **Change
@@ -180,7 +181,8 @@ chat and a banner on the map ask you to Ctrl-click where you want to go
 (Cancel, or closing the map, stops). That point is saved with the task, which
 keeps its zone or subzone; after that, **Set waypoint** goes straight there,
 and **Change waypoint...** and **Remove waypoint** sit beside it. Changing the
-task's location forgets its waypoint. WoW Forever shows the game's waypoint only on
+task's location forgets its waypoint. For any bank, it's the nearest bank on
+your continent that your faction can use. WoW Forever shows the game's waypoint only on
 the world map and minimap, with no marker on screen. With **WaypointUI**
 installed, WaypointUI shows the way on screen instead, named after the task
 (it keeps the map pin in step); with **TomTom**, its arrow points there too. These calls live in `Waypoints.lua`.
@@ -223,6 +225,7 @@ the task isn't added (you get a chat message) rather than being shared by mistak
 | Subzone | You're in that named subzone (e.g. Goldshire, or a city district like Trade District) of that zone | Stored by name. Subzone names come from the client in your language; city district names are English only for now |
 | Spot | You're within the radius (default 40 yards) of a point | From where you stand or from your map pin. Checked once a second, only while you're on a map with a spot task. Not available in instances |
 | Dungeon or raid | You're inside it, at any difficulty | Stored by instance ID, so it works in any game language. Being at the entrance doesn't count |
+| Any bank | You're within 40 yards of a bank your faction can use | Bank positions are kept by hand in `Data/Services.lua`. Each has a marker on its own zone's map, none on continents |
 
 Shift+Enter and `/wanderlist here` use the precision chosen in settings (default:
 the whole zone; Subzone falls back to the zone when you aren't in a named subzone).
@@ -249,7 +252,8 @@ Current behavior, open to change after in-game testing:
   Undercity in Tirisfal Glades). Entering a zone with such tasks pops it up.
   Walking into one of its subzones pops that task up again, moved to the top;
   walking back out doesn't. It only works one way: Elwynn's tasks don't show in
-  Stormwind. Settings > Popup > "Include tasks from the rest of the zone" (on by default)
+  Stormwind, and an "Any bank" task counts only in the bank's own zone or city,
+  not in the zone around it. Settings > Popup > "Include tasks from the rest of the zone" (on by default)
   turns this off.
 - In combat, the popup stays out of the way (can be turned off): a new one waits
   until combat ends, and an open one hides and comes back afterwards with the
@@ -299,12 +303,14 @@ Wanderlist/
   Wanderlist.toc
   Core/Places.lua      A task's locations (plain Lua, unit tested)
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
+  Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
   Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)
   Core/Groups.lua      Task list sections per zone (plain Lua, unit tested)
   Core/Pins.lua        Map icons per place, and the minimap's math (plain Lua, unit tested)
   Core/Changelog.lua   Which release notes to show after an update (plain Lua, unit tested)
   Data/Areas.lua       Every zone and its subzones, dungeon and raid (generated, don't edit)
+  Data/Services.lua    Where the banks are (kept by hand)
   Data/Changelog.lua   CHANGELOG.md for the game (generated, don't edit)
   App.lua              SND app, settings, skins, task commands
   Locator.lua          Reads the player's location and the maps (all C_Map calls)

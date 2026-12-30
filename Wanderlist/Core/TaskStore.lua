@@ -9,7 +9,7 @@ local Places = ns.Places
 
 Store.VERSION = 1
 Store.MAX_TEXT = 200
-Store.KINDS = { zone = true, subzone = true, spot = true, instance = true }
+Store.KINDS = { zone = true, subzone = true, spot = true, instance = true, any = true }
 
 local function finite(n)
     return type(n) == 'number' and n == n and n ~= math.huge and n ~= -math.huge
@@ -30,10 +30,13 @@ end
 --   subzone: { kind, mapID, zone, subzone, label }  (mapID is the zone's map)
 --   spot:    { kind, mapID, zone, subzone?, x, y, radius, label }  (x/y in 0..1, radius in yards)
 --   instance: { kind, instanceID, label }  (a dungeon or raid; it has no map)
+--   any:     { kind, service, label }  (wherever that service is, see Core/Services.lua)
 function Store.ValidPlace(place)
     if type(place) ~= 'table' or not Store.KINDS[place.kind] then return false, 'Unknown place type.' end
     if place.kind == 'instance' then
         if not finite(place.instanceID) then return false, 'A dungeon or raid needs an ID.' end
+    elseif place.kind == 'any' then
+        if not nonEmptyString(place.service) then return false, 'A place found anywhere needs a service.' end
     elseif not finite(place.mapID) then
         return false, 'A place needs a map.'
     end
@@ -67,13 +70,13 @@ local function copyWaypoint(point)
 end
 
 local function keepsWaypoint(place)
-    return place ~= nil and place.kind ~= 'spot'
+    return place ~= nil and place.kind ~= 'spot' and place.kind ~= 'any'
 end
 
 local function copyPlace(place)
     if not place then return nil end
     return {
-        kind = place.kind, mapID = place.mapID, instanceID = place.instanceID, label = place.label,
+        kind = place.kind, mapID = place.mapID, instanceID = place.instanceID, service = place.service, label = place.label,
         zone = nonEmptyString(place.zone) and place.zone or nil,
         subzone = nonEmptyString(place.subzone) and place.subzone or nil,
         x = place.x, y = place.y, radius = place.radius,
@@ -362,7 +365,7 @@ function Methods:RemovePlace(id, key)
     return changed(self)
 end
 
--- Where to go for a location that isn't a spot (nil forgets it).
+-- Where to go for a location with no exact point of its own (nil forgets it).
 -- key: which location (default: the first). Changing it forgets the waypoint.
 function Methods:SetWaypoint(id, point, key)
     local task = find(self, id)
