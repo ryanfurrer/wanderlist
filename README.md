@@ -350,8 +350,8 @@ Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
 add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
 setting's values; every skin but Forever and Trail draws like Minimal, in
-its own colors (`Kit.Look()`), and can change a button variant's look, or the
-look of buttons made with `primary = true` (Add), in Kit's `SKIN_STYLES`.
+its own colors (`Kit.Look()`). Buttons made with `primary = true` (Add) are
+filled with the accent (Kit's `PRIMARY`), except in Forever.
 Disabled buttons stay readable (Kit's `DISABLED_STYLES`): quieter text at
 nearly full strength while the box, border or fill fades, not the whole
 button faded out. Windows go through `Kit.Dialog` (not

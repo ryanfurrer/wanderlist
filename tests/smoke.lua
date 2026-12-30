@@ -1463,6 +1463,18 @@ step('buttons come in variants, and the list keeps to its grid', function()
     local gallery = ns.Gallery.frame
     assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS + 1, 'every variant, then primary')
     assert(#ns.Gallery.rows[1].buttons == #Kit.BUTTON_SIZES + 2)
+    local sample = ns.Gallery.rows[#ns.Gallery.rows].buttons[3]
+    for _, theme in ipairs({ 'minimal', 'trail', 'wayfarer', 'seaglass' }) do
+        assert(app:Set('theme', theme))
+        settle()
+        assert(sample.style.fill == 'accent', theme .. ' fills the main button')
+        assert(ns.Gallery.rows[1].buttons[3].style.fill ~= 'accent', 'only the main button')
+    end
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(sample.style.art, 'Forever keeps its red button')
+    assert(app:Set('theme', 'minimal'))
+    settle()
     assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
     handler('buttons')
     assert(not gallery:IsShown())
@@ -1615,39 +1627,35 @@ step('Veil and Wayfarer: see-through skins that draw like Minimal', function()
         local r, g, b, a = f:GetBackdropColor()
         assert(a == theme.colors.surface[4] and a < 1, id .. ': the window is see-through')
         assert(f.add.theme == 'minimal', id .. ': buttons draw like Minimal')
-        -- Wayfarer's Add is filled with the accent; Veil's is Minimal's outlined one.
         local add = f.add
-        if id == 'wayfarer' then
-            local accent = theme.colors.accent
-            -- Nothing typed: disabled, a faint fill and cream text (readable).
-            -- (The stub's SetText fires no OnTextChanged, nor SetEnabled OnEnable.)
-            local function typed(text)
-                f.input:SetText(text)
-                list:UpdateForm()
-                add:GetScript(add:IsEnabled() and 'OnEnable' or 'OnDisable')(add)
-            end
-            typed('')
-            assert(not add:IsEnabled() and add.fill:GetAlpha() == add.style.disabled.fill, 'faint fill when disabled')
-            assert(add.label.textColor[1] == accent[1] and add.content:GetAlpha() == 1, 'cream text when disabled')
-            -- Something typed: the solid fill, dark text without the black shadow.
-            typed('Water the plants')
-            assert(add:IsEnabled(), 'typing enables Add')
-            assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == add.style.rest, 'filled Add')
-            assert(add.label.textColor[1] < 0.2, 'dark text on the accent')
-            assert(add.label.shadow[4] == 0, 'no black shadow under the dark text')
-            typed('')
-            local dismiss = popup().dismiss
-            assert(dismiss.style.backdrop == 'thin', 'only Add is filled, not Dismiss')
-        else
-            assert(add.style.backdrop == 'thin' and not (add.fill and add.fill:IsShown()), 'outlined Add')
-            -- Disabled, its box fades but the text stays legible (muted, not faded out).
-            f.input:SetText('')
+        local accent = theme.colors.accent
+        -- (The stub's SetText fires no OnTextChanged, nor SetEnabled OnEnable.)
+        local function typed(text)
+            f.input:SetText(text)
             list:UpdateForm()
-            add:GetScript('OnDisable')(add)
-            assert(not add:IsEnabled() and add:GetAlpha() == 1 and add.content:GetAlpha() == 0.85, 'legible when disabled')
-            assert(add.label.textColor[1] == theme.colors.muted[1], 'muted text when disabled')
-            assert(select(4, add:GetBackdropBorderColor()) < theme.colors.border[4], 'its box fades')
+            add:GetScript(add:IsEnabled() and 'OnEnable' or 'OnDisable')(add)
         end
+        -- Nothing typed: disabled, a faint fill and readable accent text.
+        typed('')
+        assert(not add:IsEnabled() and add.fill:GetAlpha() == add.style.disabled.fill, 'faint fill when disabled')
+        assert(add.label.textColor[1] == accent[1] and add.content:GetAlpha() == add.style.disabled.content, 'accent text when disabled')
+        -- Something typed: the solid fill, dark text without the black shadow.
+        typed('Water the plants')
+        assert(add:IsEnabled(), 'typing enables Add')
+        assert(add.style.fill == 'accent' and add.fill:IsShown() and add.fill:GetAlpha() == add.style.rest, 'filled Add')
+        assert(add.label.textColor[1] < 0.2, 'dark text on the accent')
+        assert(add.label.shadow[4] == 0, 'no black shadow under the dark text')
+        typed('')
+        -- Other buttons stay outlined. Disabled, the box fades but the text stays legible.
+        local dismiss = popup().dismiss
+        assert(dismiss.style.backdrop == 'thin', 'only Add is filled, not Dismiss')
+        dismiss:SetEnabled(false)
+        dismiss:GetScript('OnDisable')(dismiss)
+        assert(dismiss:GetAlpha() == 1 and dismiss.content:GetAlpha() == 0.85, 'legible when disabled')
+        assert(dismiss.label.textColor[1] == theme.colors.muted[1], 'muted text when disabled')
+        assert(select(4, dismiss:GetBackdropBorderColor()) < theme.colors.border[4], 'its box fades')
+        dismiss:SetEnabled(true)
+        dismiss:GetScript('OnEnable')(dismiss)
         -- The switch stays opaque: its knob is the surface's color at full alpha.
         local knob = f.keep.knobOn.tint
         local surface = theme.colors.surface
@@ -1725,8 +1733,10 @@ step('Trail: no window, like the quest tracker', function()
     input.scripts.OnEnter(input)
     assert(select(4, input:GetBackdropBorderColor()) == 0, 'still no box when pointed at')
     input.scripts.OnLeave(input)
-    -- Buttons are text; section bands fade.
-    assert(f.add.theme == 'trail' and f.add.style.underline and f.add.style.color == 'accent')
+    -- Buttons are text, except the filled Add; section bands fade.
+    local dismiss = popup().dismiss
+    assert(dismiss.theme == 'trail' and dismiss.style.underline and not dismiss.style.fill)
+    assert(f.add.theme == 'trail' and f.add.style.fill == 'accent' and not f.add.style.underline)
     local header = list.headers[1]
     local fade = header and header.band.gradient
     assert(fade and math.abs(fade[2].a - 0.16) < 1e-9 and fade[3].a == 0, 'the band fades out from its tint')
