@@ -39,6 +39,11 @@ local function positionOn(mapID)
     return x, y
 end
 
+local function areaName(areaID)
+    if not (V.Number(areaID) and areaID > 0 and C_Map and C_Map.GetAreaInfo) then return '' end
+    return readableString(call(C_Map.GetAreaInfo, areaID))
+end
+
 local function distance(ax, ay, bx, by)
     local dx, dy = ax - bx, ay - by
     return math.sqrt(dx * dx + dy * dy)
@@ -66,7 +71,40 @@ local function yardsBetween(mapID, x1, y1, x2, y2)
     return nil
 end
 
+local function instanceName(instance)
+    local localized = areaName(instance.areaID)
+    return localized ~= '' and localized or instance.name
+end
+
+-- The dungeon or raid the player is in, named as the location search names it:
+--   { instanceID, kind = 'dungeon' | 'raid', name }, or nil anywhere else.
+function Locator.Instance()
+    local name, instanceType, _, _, _, _, _, instanceID = call(GetInstanceInfo)
+    if instanceType ~= 'party' and instanceType ~= 'raid' then return nil end
+    if not V.Number(instanceID) then return nil end
+    for _, known in ipairs(ns.AreaData and ns.AreaData.instances or {}) do
+        if known.instanceID == instanceID then
+            return { instanceID = instanceID, kind = known.kind, name = instanceName(known) }
+        end
+    end
+    name = readableString(name)
+    if name == '' then return nil end
+    return { instanceID = instanceID, kind = instanceType == 'raid' and 'raid' or 'dungeon', name = name }
+end
+
+local function instancePlace(instanceID, name)
+    return { kind = 'instance', instanceID = instanceID, label = name }
+end
+
 function Locator.Here()
+    local instance = Locator.Instance()
+    if instance then
+        return {
+            instanceID = instance.instanceID, instanceKind = instance.kind,
+            zone = instance.name, subzone = GetSubZoneText and readableString(GetSubZoneText()) or '',
+            chain = {}, inChain = {},
+        }
+    end
     if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
     local ok, best = pcall(C_Map.GetBestMapForUnit, 'player')
     if not ok or not V.Number(best) then return nil end
@@ -108,10 +146,12 @@ end
 
 -- Builds a place for the player's current location.
 -- kind: 'zone' | 'subzone' | 'spot'. Subzone falls back to zone when the player
--- isn't in a named subzone. Returns place or nil, reason.
+-- isn't in a named subzone. In a dungeon or raid, it's always that dungeon or
+-- raid. Returns place or nil, reason.
 function Locator.Capture(kind, radius)
     local here = Locator.Here()
     if not here then return nil, "Your location isn't available right now." end
+    if here.instanceID then return instancePlace(here.instanceID, here.zone) end
 
     if kind == 'spot' then
         -- Prefer zone coordinates (what players read off the map), then any parent/child map.
@@ -210,11 +250,11 @@ local function copy(place)
     return result
 end
 
--- Search entries for every zone and subzone (Data/Areas.lua, generated from the
--- client's tables), named in the client's language where the game can tell us:
+-- Search entries for every zone, subzone, dungeon and raid (Data/Areas.lua,
+-- generated from the client's tables), named in the client's language where the game can tell us:
 -- zones via C_Map.GetMapInfo, subzones via C_Map.GetAreaInfo. City districts
 -- have no area ID and keep their English name. Built once per session.
---   { name, detail, zone = true|nil, place }
+--   { name, detail, zone = true|nil, instance = true|nil, aliases, place }
 local placeIndex
 function Locator.Places()
     if placeIndex then return placeIndex end
@@ -246,10 +286,8 @@ function Locator.Places()
             local seenSub = {}
             for _, sub in ipairs(zone.subzones) do
                 local areaID, name = sub[1], sub[2]
-                if areaID > 0 and C_Map and C_Map.GetAreaInfo then
-                    local localized = readableString(call(C_Map.GetAreaInfo, areaID))
-                    if localized ~= '' then name = localized end
-                end
+                local localized = areaName(areaID)
+                if localized ~= '' then name = localized end
                 if name ~= zoneName and not seenSub[name] then
                     seenSub[name] = true
                     entries[#entries + 1] = {
@@ -262,6 +300,14 @@ function Locator.Places()
                 end
             end
         end
+    end
+    for _, instance in ipairs(ns.AreaData and ns.AreaData.instances or {}) do
+        local name = instanceName(instance)
+        entries[#entries + 1] = {
+            name = name, detail = instance.kind == 'raid' and 'Raid' or 'Dungeon',
+            instance = true, aliases = instance.aliases,
+            place = instancePlace(instance.instanceID, name),
+        }
     end
     -- Zones the client knows that the data file doesn't (e.g. after a patch).
     for _, zone in ipairs(fallbackZones) do
@@ -345,11 +391,6 @@ local function zoneOf(mapID)
         if info.mapType == ZONE then return id, readableString(info.name) end
         id = info.parentMapID
     end
-end
-
-local function areaName(areaID)
-    if not (V.Number(areaID) and areaID > 0 and C_Map and C_Map.GetAreaInfo) then return '' end
-    return readableString(call(C_Map.GetAreaInfo, areaID))
 end
 
 -- Whether mapID is a zone or something inside one (a city, an inn's map),
@@ -509,7 +550,7 @@ end
 -- the game won't say (inside instances, say).
 function Locator.MinimapView()
     local here = Locator.Here()
-    if not here then return nil end
+    if not (here and here.zoneMapID) then return nil end
     local mapID = here.zoneMapID
     local x, y = positionOn(mapID)
     if not x then return nil end

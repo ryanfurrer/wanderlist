@@ -9,7 +9,7 @@ local Places = ns.Places
 
 Store.VERSION = 1
 Store.MAX_TEXT = 200
-Store.KINDS = { zone = true, subzone = true, spot = true }
+Store.KINDS = { zone = true, subzone = true, spot = true, instance = true }
 
 local function finite(n)
     return type(n) == 'number' and n == n and n ~= math.huge and n ~= -math.huge
@@ -29,9 +29,14 @@ end
 --   zone:    { kind, mapID, zone, label }
 --   subzone: { kind, mapID, zone, subzone, label }  (mapID is the zone's map)
 --   spot:    { kind, mapID, zone, subzone?, x, y, radius, label }  (x/y in 0..1, radius in yards)
+--   instance: { kind, instanceID, label }  (a dungeon or raid; it has no map)
 function Store.ValidPlace(place)
     if type(place) ~= 'table' or not Store.KINDS[place.kind] then return false, 'Unknown place type.' end
-    if not finite(place.mapID) then return false, 'A place needs a map.' end
+    if place.kind == 'instance' then
+        if not finite(place.instanceID) then return false, 'A dungeon or raid needs an ID.' end
+    elseif not finite(place.mapID) then
+        return false, 'A place needs a map.'
+    end
     if not nonEmptyString(place.label) then return false, 'A place needs a label.' end
     if place.kind == 'subzone' and not nonEmptyString(place.subzone) then
         return false, 'A subzone place needs a subzone name.'
@@ -45,8 +50,8 @@ function Store.ValidPlace(place)
     return true
 end
 
--- A waypoint is where to go for a task pinned to a zone or subzone, picked on
--- the map: { mapID, x, y, label } (x/y in 0..1). A spot is its own waypoint.
+-- A waypoint is where to go for a task pinned to a zone, subzone, dungeon or
+-- raid, picked on the map: { mapID, x, y, label } (x/y in 0..1). A spot is its own waypoint.
 function Store.ValidWaypoint(point)
     if type(point) ~= 'table' or not finite(point.mapID) then return false, 'A waypoint needs a map.' end
     if not (finite(point.x) and finite(point.y) and point.x >= 0 and point.x <= 1 and point.y >= 0 and point.y <= 1) then
@@ -62,13 +67,13 @@ local function copyWaypoint(point)
 end
 
 local function keepsWaypoint(place)
-    return place ~= nil and (place.kind == 'zone' or place.kind == 'subzone')
+    return place ~= nil and place.kind ~= 'spot'
 end
 
 local function copyPlace(place)
     if not place then return nil end
     return {
-        kind = place.kind, mapID = place.mapID, label = place.label,
+        kind = place.kind, mapID = place.mapID, instanceID = place.instanceID, label = place.label,
         zone = nonEmptyString(place.zone) and place.zone or nil,
         subzone = nonEmptyString(place.subzone) and place.subzone or nil,
         x = place.x, y = place.y, radius = place.radius,
@@ -357,7 +362,7 @@ function Methods:RemovePlace(id, key)
     return changed(self)
 end
 
--- Where to go for a location that's a zone or subzone (nil forgets it).
+-- Where to go for a location that isn't a spot (nil forgets it).
 -- key: which location (default: the first). Changing it forgets the waypoint.
 function Methods:SetWaypoint(id, point, key)
     local task = find(self, id)
@@ -369,7 +374,7 @@ function Methods:SetWaypoint(id, point, key)
     end
     if point ~= nil then
         if not keepsWaypoint(location.place) then
-            return false, 'Only a task pinned to a zone or subzone keeps a waypoint.'
+            return false, "This location can't keep a waypoint."
         end
         local ok, err = Store.ValidWaypoint(point)
         if not ok then return false, err end

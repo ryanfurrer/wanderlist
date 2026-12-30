@@ -1,4 +1,4 @@
--- Sections of the task list: one per zone, plus "No location". Plain Lua only.
+-- Sections of the task list: one per zone, dungeon or raid, plus "No location". Plain Lua only.
 local _, ns = ...
 ns = ns or {}
 
@@ -9,7 +9,7 @@ local Places = ns.Places
 -- Key of the "No location" section. Zone names never look like this.
 Groups.NONE = '#none'
 
--- The section a place belongs to: its zone's name.
+-- The section a place belongs to: its zone's name, or the dungeon's or raid's.
 function Groups.KeyOfPlace(place)
     if type(place) ~= 'table' then return Groups.NONE end
     local zone = place.zone
@@ -41,7 +41,7 @@ function Groups.Detail(task, key)
     local inside, elsewhere = {}, {}
     for _, location in ipairs(Places.Of(task)) do
         local place = location.place
-        if place.kind ~= 'zone' and Groups.KeyOfPlace(place) == key then
+        if (place.kind == 'subzone' or place.kind == 'spot') and Groups.KeyOfPlace(place) == key then
             inside[#inside + 1] = place.kind == 'subzone' and place.subzone or place.label
         end
     end
@@ -50,7 +50,7 @@ function Groups.Detail(task, key)
     end
     local also
     if #elsewhere > 2 then
-        also = string.format('Also in %d other zones', #elsewhere)
+        also = string.format('Also in %d other places', #elsewhere)
     elseif #elsewhere > 0 then
         also = 'Also in ' .. table.concat(elsewhere, ' and ')
     end

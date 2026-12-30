@@ -11,7 +11,7 @@ Made for **WoW Forever**.
 
 - **Tasks tied to places.** "Sell herbs in the Trade District", "Buy fish in
   Menethil Harbor", "Meet at the dock" (pinned to an exact spot).
-- **Plan from anywhere.** Type to search every zone and subzone in the game, or
+- **Plan from anywhere.** Type to search every zone, subzone, dungeon and raid in the game, or
   pick where you're standing or your world map pin.
 - **A popup when you arrive** listing what you wanted to do there. Tick tasks off
   right in the popup, or add another task for where you are. It also lists
@@ -59,7 +59,6 @@ Made for **WoW Forever**.
 
 ## Known limits
 
-- Dungeons and raids can't be chosen as places yet.
 - Building interiors such as inns can only be pinned while you're standing in them.
 
 Bugs and ideas: https://github.com/ryanfurrer/wanderlist/issues

@@ -120,7 +120,7 @@ function List:Build()
     addPlaceholder(location, 'Location (optional)')
     Kit.FocusRing(location)
     Kit.Tooltip(location, 'Location',
-        'Where the new task belongs. Type to search every zone and subzone, or press Down (or click) for where you are and your map pin.')
+        'Where the new task belongs. Type to search zones, subzones, dungeons and raids, or press Down (or click) for where you are and your map pin.')
     location:HookScript('OnTextChanged', function(box, userInput)
         if userInput then self:SearchLocations(box:GetText()) end
     end)

@@ -1,10 +1,11 @@
--- "Set waypoint..." for a task pinned to a zone or subzone: the world map opens
--- at the task's zone, and the next map pin you place there (Ctrl-click, the
+-- "Set waypoint..." for a task pinned to a zone, subzone, dungeon or raid: the
+-- world map opens at the task's zone (a dungeon or raid has none, so at the
+-- map you're on), and the next map pin you place there (Ctrl-click, the
 -- game's own way) becomes the task's waypoint and is set at once. A chat line
 -- and a banner on the map say what to do:
 --   [ Ctrl-click where you want to go for Train.        [Cancel] ]
--- Cancel, or closing the map, stops waiting. The task keeps its zone or
--- subzone; the waypoint is saved with it (TaskStore SetWaypoint).
+-- Cancel, or closing the map, stops waiting. The task keeps its
+-- location; the waypoint is saved with it (TaskStore SetWaypoint).
 local _, ns = ...
 local app, Kit, Places = ns.app, ns.Kit, ns.Places
 

@@ -2686,6 +2686,64 @@ step('duplicate a quest: each copy has its place, and all follow the quest', fun
     ns.List.frame:Hide()
 end)
 
+step('dungeons: pick one from outside, arrive inside, add a task there', function()
+    local instance
+    function GetInstanceInfo()
+        if instance then return instance.name, instance.type, 1, 'Normal', 5, 0, false, instance.id end
+        return 'Eastern Kingdoms', 'none', 0, '', 0, 0, false, 0
+    end
+    local function enter(id, name, kind)
+        instance = { id = id, name = name, type = kind }
+        moveTo(nil, '')
+        W.event('PLAYER_ENTERING_WORLD', false, false)
+        settle(0.5)
+    end
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone()
+    ns.List:Open()
+    local found = ns.Locator.Search('stockade', 5)[1]
+    assert(found.name == 'The Stockade' and found.detail == 'Dungeon')
+    local _, task = ns.Command('Add', 'Kill Hogger', { place = found.place })
+    zone()
+    for _, id in ipairs(ns.hereState:Read().ids) do assert(id ~= task.id, 'not at the entrance') end
+    popup():Hide()
+
+    enter(34, 'Stormwind Stockade', 'party')
+    assert(popup():IsShown() and popupIDs() == tostring(task.id), 'announced inside, got ' .. popupIDs())
+    assert(ns.List.frame.here:GetText() == 'You are in The Stockade')
+    assert(ns.List.headerByKey['The Stockade'].hereLabel:IsShown())
+    popup().input:SetText('Loot the chest')
+    ns.Popup:Submit()
+    local all = ns.tasks:All()
+    local added = all[#all]
+    assert(added.place.kind == 'instance' and added.place.instanceID == 34, 'a task added inside belongs to the dungeon')
+    popup():Hide()
+
+    ns.PlacePicker:Open(ns.List.frame.add, { onChoose = function() end })
+    assert(ns.PlacePicker.items[1].name == 'The Stockade' and ns.PlacePicker.items[1].detail == 'Where you are: this dungeon')
+    assert(not ns.PlacePicker.items[2].capture, 'no subzone or spot inside')
+    ns.PlacePicker:Close()
+
+    enter(489, 'Warsong Gulch', 'pvp')
+    assert(ns.Locator.Instance() == nil, 'battlegrounds are not dungeons')
+
+    enter(34, 'Stormwind Stockade', 'party')
+    assert(popup():IsShown(), 'going back in announces again')
+    popup():Hide()
+
+    instance = nil
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    settle(0.5)
+    showMap(13)
+    WorldMapFrame:Hide()
+    ns.Command('Remove', task.id)
+    ns.Command('Remove', added.id)
+    ns.List.frame:Hide()
+    if popup():IsShown() then popup():Hide() end
+    settle()
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do
