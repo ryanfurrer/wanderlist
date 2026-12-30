@@ -1451,6 +1451,20 @@ step('buttons come in variants, and the list keeps to its grid', function()
     local gallery = ns.Gallery.frame
     assert(gallery:IsShown() and #ns.Gallery.rows == #Kit.BUTTON_VARIANTS + 1, 'every variant, then primary')
     assert(#ns.Gallery.rows[1].buttons == #Kit.BUTTON_SIZES + 2)
+    local sample = ns.Gallery.rows[#ns.Gallery.rows].buttons[3]
+    local before = sample.style
+    for index, look in ipairs(Kit.MAIN_LOOKS) do
+        ns.Gallery.lookButtons[index].scripts.OnClick()
+        assert(not look.style or sample.style.color == look.style.color, look.id)
+        assert(ns.Gallery.rows[1].buttons[3].style ~= look.style, 'only the main button changes')
+    end
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(sample.style.art, 'Forever keeps its red button')
+    assert(app:Set('theme', 'minimal'))
+    settle()
+    ns.Gallery.lookButtons[1].scripts.OnClick()
+    assert(sample.style.backdrop == before.backdrop, 'and back')
     assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
     handler('buttons')
     assert(not gallery:IsShown())

@@ -1,9 +1,11 @@
 -- /wanderlist buttons: every button variant in every size, and the primary
 -- look (Add: default with primary = true), for checking them in each skin.
 -- Point at, press and click them to see their states; the last column is
--- disabled. Not part of the normal UI.
+-- disabled. Not part of the normal UI. The top row tries out looks for the
+-- primary button everywhere, until the next reload (Kit.MAIN_LOOKS).
 --
 --   Buttons                                                        [x]
+--   Main button  [As it is] [Solid] [Tint] [Line]     Showing: Solid
 --   default      [xs] [sm] [ default ] [  lg  ]  [] [] [] []  [+ Add] [Off]
 --   outline      ...
 local _, ns = ...
@@ -52,6 +54,18 @@ function Gallery:Build()
     f.hint:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
     f.hint:SetText('Every variant and size. Point at and press them to check their states; the last column is disabled.')
 
+    f.looks = Kit.Text(f, 'body', 'text')
+    f.looks:SetText('Main button')
+    f.look = Kit.Text(f, 'muted', 'muted')
+    self.lookButtons = {}
+    for index, look in ipairs(Kit.MAIN_LOOKS) do
+        self.lookButtons[index] = Kit.Button(f, {
+            label = look.label, variant = 'secondary',
+            onClick = function() self:ShowLook(look) end,
+        })
+    end
+    self:ShowLook(Kit.MAIN_LOOKS[1])
+
     -- Build every button first, then line them up in columns as wide as
     -- their widest button.
     local layout = cells()
@@ -84,6 +98,11 @@ function Gallery:Build()
     return f
 end
 
+function Gallery:ShowLook(look)
+    Kit.SetMainLook(look.id)
+    self.frame.look:SetText('Showing: ' .. look.label .. '. Forever keeps its red button.')
+end
+
 -- Positions everything; also run when fonts change (button widths follow).
 function Gallery:Layout()
     local f = self.frame
@@ -96,6 +115,17 @@ function Gallery:Layout()
     end
     local top = PAD + (f.title:GetStringHeight() or 0) + 8 + (f.hint:GetStringHeight() or 0) + 16
     local y, right = top, 0
+    f.looks:ClearAllPoints()
+    f.looks:SetPoint('LEFT', f, 'TOPLEFT', PAD, -(y + rowHeight / 2))
+    local lookX = PAD + NAME
+    for _, button in ipairs(self.lookButtons) do
+        button:ClearAllPoints()
+        button:SetPoint('LEFT', f, 'TOPLEFT', lookX, -(y + rowHeight / 2))
+        lookX = lookX + (button:GetWidth() or 0) + COLUMN_GAP
+    end
+    f.look:ClearAllPoints()
+    f.look:SetPoint('LEFT', f, 'TOPLEFT', lookX + 6, -(y + rowHeight / 2))
+    y = y + rowHeight + ROW_GAP * 2
     for _, row in ipairs(self.rows) do
         row.name:ClearAllPoints()
         row.name:SetPoint('LEFT', f, 'TOPLEFT', PAD, -(y + rowHeight / 2))

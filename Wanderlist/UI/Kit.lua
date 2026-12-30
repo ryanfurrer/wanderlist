@@ -347,6 +347,36 @@ local SKIN_STYLES = {
     wayfarer = { primary = filled({ 0.063, 0.172, 0.161, 1 }) },
     seaglass = { primary = filled({ 0.07, 0.2, 0.18, 1 }) },
 }
+-- Looks to choose between for the primary button in every skin but Forever,
+-- tried out from /wanderlist buttons until the next reload. The one that's
+-- picked becomes the primary style above, and the rest goes.
+local INK = { 0.05, 0.06, 0.07, 1 }
+Kit.MAIN_LOOKS = {
+    { id = 'now', label = 'As it is' },
+    {
+        id = 'solid', label = 'Solid',
+        style = {
+            color = INK, fill = 'accent', rest = 0.80, hover = 1, pressed = 0.66, shadow = false,
+            disabled = { fill = 0.10, color = 'accent', content = 0.9 },
+        },
+    },
+    {
+        id = 'tint', label = 'Tint',
+        style = {
+            color = 'accent', hoverColor = 'text', fill = 'accent', rest = 0.18, hover = 0.32, pressed = 0.10, border = 'accent',
+            disabled = { fill = 0.04, color = 'muted', content = 0.95, frame = 0.3 },
+        },
+    },
+    {
+        id = 'line', label = 'Line',
+        style = {
+            color = 'accent', hoverColor = 'text', underline = 'always',
+            disabled = { color = 'muted', content = 0.95 },
+        },
+    },
+}
+local mainLook
+
 Kit.BUTTON_VARIANTS = { 'default', 'outline', 'secondary', 'ghost', 'destructive', 'link' }
 local ICON_GAP = 6
 local DISABLED = 0.35
@@ -459,7 +489,7 @@ local function paint(button)
             button:SetBackdropColor(surface[1], surface[2], surface[3], (surface[4] or 1) * frame)
         end
     end
-    if button.underline then button.underline:SetShown(style.underline == true and lit) end
+    if button.underline then button.underline:SetShown(style.underline == 'always' or style.underline == true and lit) end
     if button.edges and style.border then
         local edge, frame = themeColor(style.border), off and off.frame or 1
         for _, texture in ipairs(button.edges) do
@@ -522,6 +552,7 @@ local function skin(button)
     elseif own and own[button.variant] then
         style = own[button.variant]
     end
+    if theme ~= 'forever' and button.primary and mainLook then style = mainLook end
     local quieter = DISABLED_STYLES[theme] and DISABLED_STYLES[theme][button.variant]
     local least = DISABLED_CONTENT[app:Get('theme')]
     if quieter and least and (quieter.content or 1) < least then
@@ -626,6 +657,16 @@ function Kit.Button(parent, spec)
     button:SetScript('OnClick', spec.onClick)
     if spec.tooltip then Kit.Tooltip(button, spec.tooltip[1], spec.tooltip[2]) end
     return button
+end
+
+-- id: one of Kit.MAIN_LOOKS.
+function Kit.SetMainLook(id)
+    for _, look in ipairs(Kit.MAIN_LOOKS) do
+        if look.id == id then mainLook = look.style end
+    end
+    for button in pairs(buttons) do
+        if button.primary then skin(button) end
+    end
 end
 
 -- Skin changes restyle drawn buttons and restore tints; font changes refit
