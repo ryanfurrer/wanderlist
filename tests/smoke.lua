@@ -90,6 +90,11 @@ local function decorate(node, baseCreateButton)
     function node:CreateTitle(label) local row = self:CreateButton(label); row.title = true; return row end
     function node:CreateDivider() end
     function node:CreateCheckbox(label, selected, choose) return self:CreateButton(label, choose) end
+    function node:CreateRadio(label, selected, choose)
+        local row = self:CreateButton(label, choose)
+        row.selected = selected
+        return row
+    end
     function node:SetEnabled(value) self.disabled = not value end
     function node:SetScrollMode(extent) self.scrollExtent = extent end
     return node
@@ -124,7 +129,14 @@ UISpecialFrames = {}
 SOUNDKIT = { MAP_PING = 1 }
 local sounds = 0
 function PlaySound() sounds = sounds + 1 end
-function time() return 1700000000 end
+local clock = 1700000000
+function time() return clock end
+date = os.date
+local resets = { daily = 3600, weekly = 90000 }
+C_DateAndTime = {
+    GetSecondsUntilDailyReset = function() return resets.daily end,
+    GetSecondsUntilWeeklyReset = function() return resets.weekly end,
+}
 function UnitName() return 'Tester' end
 function GetNormalizedRealmName() return 'Realm' end
 function IsShiftKeyDown() return false end
@@ -2913,6 +2925,238 @@ step('shopping: add an item, watch the count, tick off when the bags have enough
     ns.Command('Remove', task().id)
     ns.List.frame:Hide()
     bags = {}
+    settle()
+end)
+
+step('farming: a typed goal, spots from loot and GatherMate2, and the count', function()
+    local ORE = '|cffffffff|Hitem:2770::::::::20:::::|h[Copper Ore]|h|r'
+    local CAP = '|cffffffff|Hitem:9999::::::::20:::::|h[Old Cap]|h|r'
+    local loot, source = {}, 'GameObject-0-1-0-1-1731-0000000001'
+    function GetNumLootItems() return #loot end
+    function GetLootSlotLink(slot) return loot[slot] end
+    function GetLootSourceInfo() return source, 1 end
+    C_Item.GetItemInfoInstant = function(itemID) return itemID, '', '', '', 1, itemID == 2770 and 7 or 4, 0 end
+    function UnitFactionGroup() return 'Alliance', 'Alliance' end
+    MAPS[1411] = { name = 'Durotar', mapType = 3, parentMapID = 13 }
+
+    local copper, peacebloom = ns.Farming.ItemIn('Gather 4 Copper Ore'), ns.Farming.ItemIn('Gather 4 Peacebloom')
+    for _, item in ipairs(ns.FarmingData.items) do
+        if item.id == copper.id then copper = item elseif item.id == peacebloom.id then peacebloom = item end
+    end
+    copper.checked, peacebloom.checked = nil, nil
+
+    ns.AddTask('Gather 4 Copper Ore', false, ns.Farming.ItemIn('Gather 4 Copper Ore'))
+    local function task() local all = ns.tasks:All(); return all[#all] end
+    local id = task().id
+    assert(task().item.id == 2770 and task().item.count == 4, 'named without a link')
+    local function spots()
+        ns.List:OpenMenu(UIParent, id)
+        return menuItem(lastMenu, 'Farming spots').rows
+    end
+    local function labels()
+        local result = {}
+        for index, row in ipairs(spots()) do result[index] = row.label end
+        return table.concat(result, '; ')
+    end
+    assert(labels() == 'Elwynn Forest (a good spot in original WoW)', labels())
+
+    moveTo(1437, 'Menethil Harbor', 0.5, 0.5)
+    loot = { ORE, CAP }
+    W.event('LOOT_OPENED', true, false)
+    W.event('LOOT_OPENED', true, false)
+    assert(labels() == 'Wetlands (looted once); Elwynn Forest (a good spot in original WoW)', 'reopening the same vein counts once: ' .. labels())
+    assert(WanderlistLoot.items[2770] and not WanderlistLoot.items[9999], 'gear is not remembered')
+    W.event('LOOT_OPENED', true, true)
+    source = 'Item-1-0-0000000002'
+    W.event('LOOT_OPENED', true, false)
+    assert(labels():find('looted once', 1, true), 'opening an item says nothing about the zone')
+    GetLootSourceInfo = nil
+    W.event('LOOT_OPENED', true, false)
+    W.event('LOOT_OPENED', true, false)
+    assert(labels():find('Wetlands (looted 3 times, mostly in Menethil Harbor)', 1, true), labels())
+
+    GatherMate2 = {
+        GetNodesForZone = function(_, zone, nodeType)
+            assert(nodeType == 'Mining')
+            return pairs(zone == 1429 and { [1] = 201, [2] = 201, [3] = 202 } or zone == 1411 and { [1] = 201 } or {})
+        end,
+    }
+    assert(labels():find('Elwynn Forest (2 nodes in GatherMate2)', 1, true), labels())
+    assert(not labels():find('Durotar', 1, true), 'not the other side\'s starting zones')
+    GatherMate2.GetNodesForZone = function() error('changed') end
+    assert(labels():find('Elwynn Forest (a good spot in original WoW)', 1, true), 'without GatherMate2\'s help it still works')
+    GatherMate2 = nil
+
+    spots()[1].choose()
+    spots()[2].choose()
+    assert(#ns.Places.Of(task()) == 2 and task().place.zone == 'Wetlands')
+    spots()[1].choose()
+    assert(#ns.Places.Of(task()) == 1 and task().place.zone == 'Elwynn Forest', 'picking a chosen spot takes it off')
+
+    bags[2770] = 4
+    W.event('BAG_UPDATE_DELAYED')
+    assert(task().done, 'reaching the number ticks the goal off')
+    ns.Command('Remove', id)
+
+    local function add(text, where)
+        ns.AddTask(text, where, ns.Farming.ItemIn(text))
+        local names = {}
+        for index, location in ipairs(ns.Places.Of(task())) do names[index] = location.place.label end
+        ns.Command('Remove', task().id)
+        return table.concat(names, ', ')
+    end
+    assert(add('Gather 40 copper') == 'Wetlands', 'only where it is known to be, not the unchecked list')
+    assert(chat[#chat]:find('Farming spots added for Copper Ore: Wetlands.', 1, true), chat[#chat])
+    assert(add('Gather 40 Peacebloom') == '' and add('Sell 40 copper') == '')
+    assert(add('Gather 40 copper', { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' }) == 'Elwynn Forest',
+        'a location you chose stays the only one')
+    copper.checked, peacebloom.checked = true, true
+    assert(add('Gather 40 copper') == 'Wetlands, Elwynn Forest', 'checked zones count')
+
+    ns.AddTask('Get 1 Old Cap', false, { id = 9999, name = 'Old Cap', count = 1 })
+    id = task().id
+    assert(labels():find('None known yet', 1, true) and spots()[1].disabled)
+    W.event('LOOT_OPENED', true, false)
+    assert(labels() == 'Wetlands (looted once)', 'anything on an open task is remembered: ' .. labels())
+    ns.Command('Remove', id)
+    MAPS[1411], UnitFactionGroup, bags = nil, nil, {}
+    settle()
+end)
+
+step('when: due dates and repeats, from the menu to the reset', function()
+    local Due, today = ns.Due, ns.Schedule.Today()
+    assert(app:Set('showCompleted', true))
+    ns.List:Open()
+    ns.AddTask('Pay the guild', false)
+    local all = ns.tasks:All()
+    local id = all[#all].id
+    ns.AddTask('Undated', false)
+    all = ns.tasks:All()
+    local other = all[#all].id
+    local function choose(prefix, ids)
+        if ids then
+            ns.List:SetSelecting(true)
+            for _, each in ipairs(ids) do ns.List.selected[each] = true end
+            ns.List:OpenBulkMenu(UIParent)
+        else
+            ns.List:OpenMenu(UIParent, id)
+        end
+        local item = menuItem(menuItem(lastMenu, 'When'), prefix)
+        assert(item, prefix)
+        item.choose()
+        assert(item.selected(), prefix .. ' shows as chosen')
+        settle()
+    end
+    local function meta(taskID)
+        for _, row in ipairs(ns.List.rows) do
+            if row:IsShown() and row.taskID == taskID then return row.meta:IsShown() and row.meta:GetText() or '' end
+        end
+    end
+    choose('Due today')
+    assert(meta(id):find('|cff%x+Due today|r'), meta(id))
+    choose('Due today', { id, other })
+    assert(ns.tasks:Get(other).due == today, 'for several at once')
+    ns.List:SetSelecting(false)
+    ns.Command('SetWhen', other, Due.Add(today, -1))
+    W.event('PLAYER_ENTERING_WORLD', true, false)
+    settle()
+    assert(chat[#chat]:find('Due today: 1 task. Overdue: 1 task.', 1, true), chat[#chat])
+    choose(Due.Weekday(Due.Add(today, 8)) .. ', ')
+    assert(ns.tasks:Get(id).due == Due.Add(today, 8), 'a date later on')
+
+    choose('Every day')
+    assert(ns.tasks:Get(id).due == nil and meta(id):find('Every day', 1, true), meta(id))
+    ns.Command('SetDone', id, true)
+    settle()
+    assert(meta(id):find('Comes back at the daily reset', 1, true), meta(id))
+    ns.Command('ClearCompleted', ns.CharacterKey())
+    assert(ns.tasks:Get(id), 'clearing keeps what comes back')
+    clock, resets.daily = clock + 3600, 86400
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    settle()
+    assert(ns.tasks:Get(id).done == false, 'back after the reset')
+
+    resets.daily = 2
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    ns.Command('SetDone', id, true)
+    clock, resets.daily = clock + 7, 86395
+    settle(8)
+    assert(ns.tasks:Get(id).done == false, 'back at a reset while playing')
+    resets.daily = nil
+    ns.List:OpenMenu(UIParent, id)
+    assert(not menuItem(menuItem(lastMenu, 'When'), 'Every day'), 'not offered when the game does not know the reset')
+    ns.Command('Remove', id)
+    ns.Command('Remove', other)
+    ns.List.frame:Hide()
+    settle()
+end)
+
+step('recipes: missing reagents of all tracked recipes become tasks', function()
+    local before = #ns.tasks:All()
+    local command
+    for key, fn in pairs(SlashCmdList) do
+        if key:lower():find('wanderlist', 1, true) then command = fn end
+    end
+    command('reagents')
+    assert(chat[#chat]:find("aren't tracking any recipes", 1, true), chat[#chat])
+    local function slot(itemID, count, required, reagentType)
+        return { required = required ~= false, reagentType = reagentType or 1, quantityRequired = count, reagents = { { itemID = itemID } } }
+    end
+    local SCHEMATICS = {
+        [1] = { reagentSlotSchematics = { slot(2770, 4), slot(2840, 2), slot(2841, 1, false) } },
+        [2] = { reagentSlotSchematics = { slot(2770, 6), slot(4306, 3), slot(2842, 1, true, 0) } },
+    }
+    local names = { [2770] = 'Copper Ore', [4306] = 'Silk Cloth' }
+    local requested
+    C_TradeSkillUI = {
+        GetRecipesTracked = function() return { 1, 2 } end,
+        GetRecipeSchematic = function(recipeID) return SCHEMATICS[recipeID] end,
+    }
+    C_Item.GetItemNameByID = function(itemID) return names[itemID] end
+    C_Item.RequestLoadItemDataByID = function(itemID) requested = itemID end
+    bags = { [4306] = 3, [2770] = 5 }
+    command('reagents')
+    local all = ns.tasks:All()
+    assert(#all == before + 1 and all[#all].text == 'Gather 10 Copper Ore', all[#all].text)
+    assert(all[#all].item.count == 10, 'added up over the recipes')
+    assert(requested == 2840 and chat[#chat]:find('Try again in a moment', 1, true), 'a name still loading')
+    names[2840] = 'Copper Bar'
+    command('reagents')
+    all = ns.tasks:All()
+    assert(#all == before + 2 and all[#all].text == 'Get 2 Copper Bar', all[#all].text)
+    command('reagents')
+    assert(#ns.tasks:All() == before + 2 and chat[#chat]:find('Nothing to add', 1, true), chat[#chat])
+    ns.Command('Remove', all[#all].id)
+    ns.Command('Remove', all[#all - 1].id)
+    C_TradeSkillUI, bags = nil, {}
+end)
+
+step('broker feed: counts for Titan Panel and the like, only when one is there', function()
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    assert(ns.Launcher.feed == nil, 'no library, no feed')
+    local objects = {}
+    local real = LibStub
+    LibStub = function(name)
+        if name == 'LibDataBroker-1.1' then
+            return { NewDataObject = function(_, id, object) assert(not objects[id]); objects[id] = object; return object end }
+        end
+    end
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    settle()
+    local feed = objects.Wanderlist
+    local here, open = feed.text:match('^(%d+) here, (%d+) open$')
+    assert(here, feed.text)
+    ns.AddTask('Feed me', false)
+    settle()
+    assert(feed.text == here .. ' here, ' .. (open + 1) .. ' open', feed.text)
+    local shown = ns.List.frame:IsShown()
+    feed.OnClick(nil, 'LeftButton')
+    assert(ns.List.frame:IsShown() ~= shown, 'clicking opens the list')
+    feed.OnClick(nil, 'LeftButton')
+    local all = ns.tasks:All()
+    ns.Command('Remove', all[#all].id)
+    LibStub = real
     settle()
 end)
 

@@ -35,6 +35,7 @@ Or copy the `Wanderlist` folder into `World of Warcraft\_forever_\Interface\AddO
 | `/wanderlist here` | Show or hide the popup for where you are |
 | `/wanderlist here <task>` | Add a task pinned to where you are |
 | `/wanderlist quests` | Add quests from your quest log |
+| `/wanderlist reagents` | Add what your tracked recipes still need |
 | `/wanderlist export` | Export your open tasks to share |
 | `/wanderlist import` | Add tasks someone exported |
 | `/wanderlist new` | See what changed in this version |
@@ -57,6 +58,10 @@ The list opens when you log in (or reload); turn off **Open the list at
 login** (Settings > General) to keep it closed until you open it. Escape
 doesn't close the list unless you turn on **Escape closes the list**
 (Settings > General), so it stays put while you do other things.
+
+With **Titan Panel**, **ChocolateBar** or another LibDataBroker display,
+Wanderlist offers a feed ("3 here, 12 open") with the same clicks as the
+minimap button.
 
 ### On the map
 
@@ -217,6 +222,44 @@ The bank doesn't count, and if you already have enough when you add it, it
 waits until you get more. The number in the text is the count: edit the text to
 change it, and take the item's name out to make it an ordinary task.
 
+**When**: a task's menu (or the menu for several selected tasks) can give it a
+due date, or make it repeat; not both.
+
+- **Due dates** are days on your own computer's calendar. Within a section,
+  after tasks for where you are, dated tasks come first, soonest first. What's due today or
+  overdue is in the accent color. Logging in puts one line in chat: "Due today:
+  2 tasks. Overdue: 1 task."
+- **Every day** and **Every week** tasks come back unticked at the game's daily
+  or weekly reset, whether or not you're playing then. **Clear completed**
+  leaves them alone. A quest's task can't repeat: it follows its quest.
+
+**Farming goals**: type "Gather 40 Copper Ore" (or farm, mine, collect or
+pick, then a number and the name; "copper" will do for Copper Ore) for any ore or herb Wanderlist knows, or any
+material you've looted; for anything else, Shift-click the item as above. It
+counts your bags and ticks itself off like a shopping task. **Farming spots**
+in its menu lists up to five zones to try; tick the ones you want and they
+become the task's locations, so it pops up there. Add your own with **Add
+another location...**. The zones come from, in this order:
+
+1. Where you've looted it. Wanderlist remembers the zone (and the subzone, once
+   most of it came from one) of every material you loot, and of anything on an
+   open task. It's shared by your characters and never leaves your computer.
+2. **GatherMate2**, if it's installed: the nodes it has, both yours and imported.
+3. A short built-in list for ores and herbs (`Data/Farming.lua`), checked against
+   WoW Forever farming guides. Few of its zones have been seen in game yet.
+
+If you didn't choose a location, a new goal gets the best zones by itself, up
+to three, and chat names them. That uses only 1, 2, and built-in zones marked
+as checked; when none are known, the task has no location.
+
+The last two leave out the other faction's starting areas.
+
+**Recipes**: track recipes in your profession's window, then type
+`/wl reagents` (or right-click a recipe in the game's tracker). Every reagent
+your bags don't have enough of becomes a task, with the amounts for all your
+tracked recipes added up. Ones already on your list are left as they are. Reagents with known farming spots
+start with "Gather", the rest with "Get".
+
 **Exporting and importing**: pick tasks, then **Share... > Export...** (or
 `/wl export` for every open task) gives a code to send, on Discord say.
 Whoever gets it types `/wl import` (or Settings > General > **Import
@@ -323,7 +366,9 @@ Wanderlist/
   Wanderlist.toc
   Core/Places.lua      A task's locations (plain Lua, unit tested)
   Core/Items.lua       What a shopping task's text says to buy (plain Lua, unit tested)
+  Core/Due.lua         Due dates and repeats (plain Lua, unit tested)
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
+  Core/Farm.lua        Where to farm an item: learning, ranking, typed goals (plain Lua, unit tested)
   Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
   Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)
@@ -333,12 +378,16 @@ Wanderlist/
   Core/Share.lua       Tasks as text, and back (plain Lua, unit tested)
   Data/Areas.lua       Every zone and its subzones, dungeon and raid (generated, don't edit)
   Data/Services.lua    Where the banks are (kept by hand)
+  Data/Farming.lua     Good zones for each ore and herb (kept by hand)
   Data/Changelog.lua   CHANGELOG.md for the game (generated, don't edit)
   App.lua              SND app, settings, skins, task commands
   Locator.lua          Reads the player's location and the maps (all C_Map calls)
   Tracker.lua          Location events -> popup
   Quests.lua           Quests as tasks (all C_QuestLog calls), and the quest log's button and menu
+  Schedule.lua         Midnight, the daily and weekly resets, the login reminder (all C_DateAndTime calls)
   Shopping.lua         Items in task boxes, and counting your bags (all C_Item calls)
+  Farming.lua          Farming spots: learns from loot, reads GatherMate2 (all its calls)
+  Recipes.lua          Tracked recipes' missing reagents (all C_TradeSkillUI calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Kit.lua           Shared window/button/text/scroll helpers
   UI/ListWindow.lua    Task list window
@@ -354,7 +403,7 @@ Wanderlist/
   UI/ShareText.lua     The Export and Import windows
   Options.lua          Settings panel (generated by SND)
   Slash.lua            /wanderlist
-  Launcher.lua         Minimap button and addon-menu entry
+  Launcher.lua         Minimap button, addon-menu entry and LibDataBroker feed
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
                        MapPin.tga: map marker; Circle/Pill.tga: switch parts;
                        Shade.tga: Trail's shade behind a window;
@@ -385,6 +434,7 @@ Saved data:
 - `WanderlistDB` (account-wide): tasks. Each task belongs to one character
   (`Name-Realm`) or to all of them.
 - `WanderlistSettings` (account-wide): SND settings profiles (skin, fonts, popup options, window positions).
+- `WanderlistLoot` (account-wide): which zones you've looted materials in, for farming spots.
 
 ## Zone and subzone data
 
@@ -424,6 +474,6 @@ Releases: see [MAINTAINING.md](MAINTAINING.md#releasing-a-version).
 ## Not done yet
 
 - Only lightly tested in the game client so far.
-- No drag-to-reorder, due dates or categories.
+- No drag-to-reorder or categories.
 - Subzone pins match by name, so they don't carry over if you change the game's language.
 - City district names in search are English only (other languages would need locale exports from wago.tools).

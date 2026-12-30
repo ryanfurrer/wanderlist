@@ -39,6 +39,12 @@ Made for **WoW Forever**.
 - **Select several** tasks to mark done, move, share or delete them together.
 - **Shopping lists.** Shift-click an item while typing a task: "Buy 20 Silk
   Cloth" shows how many you have and ticks itself off when your bags reach 20.
+- **Farming goals.** Type "Gather 40 Copper Ore" and pick from zones to try.
+  Wanderlist remembers where you've looted it, uses GatherMate2's nodes if you
+  have it, and starts you off with a short list for ores and herbs.
+- **Recipes.** Track a recipe, then add everything you're short of in one go.
+- **Due dates and repeats.** Give a task a date, or have it come back at every
+  daily or weekly reset.
 - **Share with friends.** Export tasks as a code, send it on Discord, and
   anyone with Wanderlist can import them to their own list, locations included.
 - **Per character or shared.** Tasks belong to the character who made them, or
@@ -51,7 +57,8 @@ Made for **WoW Forever**.
 - **Resizable list.** Drag its corner; double-click the corner to reset it.
 - **Opens at login** (optional), so your list is there when you log in.
 - **What's new** after an update, so you know what changed (you can turn it off).
-- Minimap button (drag it around, or hide it) and an addon-menu entry.
+- Minimap button (drag it around, or hide it), an addon-menu entry, and a feed
+  for Titan Panel, ChocolateBar and other LibDataBroker displays.
 
 ## Commands
 
@@ -60,6 +67,7 @@ Made for **WoW Forever**.
 - `/wanderlist here` - show or hide the popup for where you are
 - `/wanderlist here <task>` - add a task pinned to where you are
 - `/wanderlist quests` - add quests from your quest log
+- `/wanderlist reagents` - add what your tracked recipes still need
 - `/wanderlist export` - export your open tasks to share
 - `/wanderlist import` - add tasks someone exported
 - `/wanderlist new` - see what changed in this version

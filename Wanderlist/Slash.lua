@@ -8,6 +8,7 @@ local HELP = {
     '/wanderlist here - show or hide the tasks for where you are',
     '/wanderlist here <task> - add a task pinned to where you are',
     '/wanderlist quests - add quests from your quest log',
+    '/wanderlist reagents - add what your tracked recipes still need',
     '/wanderlist export - export your open tasks to share',
     '/wanderlist import - add tasks someone exported',
     '/wanderlist new - see what changed in this version',
@@ -23,15 +24,17 @@ local function handle(input)
     if command == '' then
         ns.List:Toggle()
     elseif command == 'add' then
-        ns.AddTask(rest, false)
+        ns.AddTask(rest, false, ns.Farming.ItemIn(rest))
     elseif command == 'here' and rest ~= '' then
-        ns.AddTask(rest, true)
+        ns.AddTask(rest, true, ns.Farming.ItemIn(rest))
     elseif command == 'here' then
         ns.Tracker.ToggleHere()
     elseif command == 'new' or command == 'changelog' then
         ns.WhatsNew:Open()
     elseif command == 'quests' then
         ns.QuestPicker:Toggle()
+    elseif command == 'reagents' then
+        ns.Recipes.AddMissing()
     elseif command == 'export' then
         ns.ShareText:CopyAll()
     elseif command == 'import' then
