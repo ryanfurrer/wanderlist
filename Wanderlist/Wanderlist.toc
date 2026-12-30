@@ -50,6 +50,7 @@ UI\Kit.lua
 Schedule.lua
 Shopping.lua
 Farming.lua
+Recipes.lua
 UI\PlacePicker.lua
 UI\Confirm.lua
 UI\ListWindow.lua
