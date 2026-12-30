@@ -172,7 +172,7 @@ end
 -- TaskStore's AddMany, and how many couldn't be read (made by a newer version,
 -- say). Or nil and what's wrong. Words around the text are ignored.
 function Share.Decode(text)
-    if #text > Share.MAX_LENGTH then return nil, 'That's too long to be a Wanderlist code.' end
+    if #text > Share.MAX_LENGTH then return nil, "That's too long to be a Wanderlist code." end
     text = text:gsub('%s+', '')
     local format = text:match('WL(%d+):')
     if not format then return nil, "That isn't a Wanderlist code. They start with WL1:" end
