@@ -229,8 +229,8 @@ another location...**. The zones come from, in this order:
    most of it came from one) of every material you loot, and of anything on an
    open task. It's shared by your characters and never leaves your computer.
 2. **GatherMate2**, if it's installed: the nodes it has, both yours and imported.
-3. A short built-in list for ores and herbs (`Data/Farming.lua`). Its zones come from
-   the original game and aren't checked in WoW Forever yet.
+3. A short built-in list for ores and herbs (`Data/Farming.lua`), checked against
+   WoW Forever farming guides. Few of its zones have been seen in game yet.
 
 If you didn't choose a location, a new goal gets the best zones by itself, up
 to three, and chat names them. That uses only 1, 2, and built-in zones marked

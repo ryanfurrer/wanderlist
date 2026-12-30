@@ -2913,6 +2913,12 @@ step('farming: a typed goal, spots from loot and GatherMate2, and the count', fu
     function UnitFactionGroup() return 'Alliance', 'Alliance' end
     MAPS[1411] = { name = 'Durotar', mapType = 3, parentMapID = 13 }
 
+    local copper, peacebloom = ns.Farming.ItemIn('Gather 4 Copper Ore'), ns.Farming.ItemIn('Gather 4 Peacebloom')
+    for _, item in ipairs(ns.FarmingData.items) do
+        if item.id == copper.id then copper = item elseif item.id == peacebloom.id then peacebloom = item end
+    end
+    copper.checked, peacebloom.checked = nil, nil
+
     ns.AddTask('Gather 4 Copper Ore', false, ns.Farming.ItemIn('Gather 4 Copper Ore'))
     local function task() local all = ns.tasks:All(); return all[#all] end
     local id = task().id
@@ -2978,10 +2984,8 @@ step('farming: a typed goal, spots from loot and GatherMate2, and the count', fu
     assert(add('Gather 40 Peacebloom') == '' and add('Sell 40 copper') == '')
     assert(add('Gather 40 copper', { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' }) == 'Elwynn Forest',
         'a location you chose stays the only one')
-    local copper = ns.FarmingData.items[1]
-    copper.checked = true
+    copper.checked, peacebloom.checked = true, true
     assert(add('Gather 40 copper') == 'Wetlands, Elwynn Forest', 'checked zones count')
-    copper.checked = nil
 
     ns.AddTask('Get 1 Old Cap', false, { id = 9999, name = 'Old Cap', count = 1 })
     id = task().id
