@@ -218,7 +218,7 @@ waits until you get more. The number in the text is the count: edit the text to
 change it, and take the item's name out to make it an ordinary task.
 
 **Farming goals**: type "Gather 40 Copper Ore" (or farm, mine, collect or
-pick, then a number and the name) for any ore or herb Wanderlist knows, or any
+pick, then a number and the name; "copper" will do for Copper Ore) for any ore or herb Wanderlist knows, or any
 material you've looted; for anything else, Shift-click the item as above. It
 counts your bags and ticks itself off like a shopping task. **Farming spots**
 in its menu lists up to five zones to try; tick the ones you want and they
@@ -231,6 +231,10 @@ another location...**. The zones come from, in this order:
 2. **GatherMate2**, if it's installed: the nodes it has, both yours and imported.
 3. A short built-in list for ores and herbs (`Data/Farming.lua`). Its zones come from
    the original game and aren't checked in WoW Forever yet.
+
+If you didn't choose a location, a new goal gets the best zones by itself, up
+to three, and chat names them. That uses only 1, 2, and built-in zones marked
+as checked; when none are known, the task has no location.
 
 The last two leave out the other faction's starting areas.
 

@@ -16,6 +16,7 @@ Farm.VERSION = 1
 local ENOUGH_TIMES, MOST = 3, 0.6
 
 local VERBS = { gather = true, farm = true, mine = true, collect = true, pick = true }
+local LINKING = { ['in'] = true, from = true, ['for'] = true, at = true, around = true, near = true }
 
 local function whole(value)
     return type(value) == 'number' and value >= 1 and value < math.huge and value == math.floor(value)
@@ -122,6 +123,21 @@ function Farm.Suggest(learned, mapped, listed, limit)
     return result
 end
 
+-- How much of `rest` names the item: its name ('copper ore', 'peaceblooms'),
+-- or an ore's metal alone ('copper', but not 'copper bars'). nil when it doesn't.
+local function nameLength(rest, name)
+    name = name:lower()
+    if rest:sub(1, #name) == name then
+        local ending = rest:sub(#name + 1):match("^[%w']*")
+        if ending == '' or ending == 's' or ending == 'es' then return #name end
+    end
+    local metal = name:match('^(.+) ore$')
+    if not metal or rest:sub(1, #metal) ~= metal then return nil end
+    local after = rest:sub(#metal + 1)
+    local nextWord = after:match('^%s+(%a+)')
+    if after:match('^%s*%p*%s*$') or nextWord and LINKING[nextWord] then return #metal end
+end
+
 -- The item a typed goal is about: 'Gather 40 Copper Ore' names it without a
 -- link. Only a gathering word, a count, then the item's name will do, so that
 -- 'Sell 20 Copper Ore' isn't ticked off by having them.
@@ -130,13 +146,10 @@ function Farm.Goal(text, items)
     local verb, count, rest = text:lower():match('^%s*(%a+)%s+(%d+)%s*x?%s+(.+)$')
     count = tonumber(count)
     if not (VERBS[verb] and count and count >= 1) then return nil end
-    local best
+    local best, longest
     for _, item in ipairs(items) do
-        local size = #item.name
-        if rest:sub(1, size) == item.name:lower() and not rest:sub(size + 1, size + 1):match("[%w']")
-            and (not best or size > #best.name) then
-            best = item
-        end
+        local length = nameLength(rest, item.name)
+        if length and (not longest or length > longest) then best, longest = item, length end
     end
     return best and { id = best.id, name = best.name, count = math.min(count, ns.Items.MAX_COUNT) } or nil
 end

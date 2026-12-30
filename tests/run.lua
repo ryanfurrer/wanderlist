@@ -942,7 +942,12 @@ test('farming: a typed goal names its item only after a gathering word and a cou
     assert(item.id == 2 and item.count == 40, 'the longest name wins')
     assert(goal("farm 5x Khadgar's Whisker").id == 3)
     assert(goal('Mine 99999 Iron Ore').count == ns.Items.MAX_COUNT)
-    for _, text in ipairs({ 'Sell 20 Iron Ore', 'Gather Iron Ore', 'Gather 20 Ironwood', 'Gather 0 Iron Ore', 'Iron Ore' }) do
+    items[#items + 1] = { id = 4, name = 'Copper Ore' }
+    for _, text in ipairs({ 'Gather 40 copper', 'gather 40 Copper.', 'Farm 40 copper in Durotar', 'Mine 40 copper ores' }) do
+        local found = goal(text)
+        assert(found and found.id == 4 and found.count == 40, text)
+    end
+    for _, text in ipairs({ 'Gather 20 copper bars', 'Gather 20 coppers', 'Gather 20 copper rods', 'Sell 20 Iron Ore', 'Gather Iron Ore', 'Gather 20 Ironwood', 'Gather 0 Iron Ore', 'Iron Ore' }) do
         assert(goal(text) == nil, text)
     end
 end)

@@ -2966,6 +2966,23 @@ step('farming: a typed goal, spots from loot and GatherMate2, and the count', fu
     assert(task().done, 'reaching the number ticks the goal off')
     ns.Command('Remove', id)
 
+    local function add(text, where)
+        ns.AddTask(text, where, ns.Farming.ItemIn(text))
+        local names = {}
+        for index, location in ipairs(ns.Places.Of(task())) do names[index] = location.place.label end
+        ns.Command('Remove', task().id)
+        return table.concat(names, ', ')
+    end
+    assert(add('Gather 40 copper') == 'Wetlands', 'only where it is known to be, not the unchecked list')
+    assert(chat[#chat]:find('Farming spots added for Copper Ore: Wetlands.', 1, true), chat[#chat])
+    assert(add('Gather 40 Peacebloom') == '' and add('Sell 40 copper') == '')
+    assert(add('Gather 40 copper', { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' }) == 'Elwynn Forest',
+        'a location you chose stays the only one')
+    local copper = ns.FarmingData.items[1]
+    copper.checked = true
+    assert(add('Gather 40 copper') == 'Wetlands, Elwynn Forest', 'checked zones count')
+    copper.checked = nil
+
     ns.AddTask('Get 1 Old Cap', false, { id = 9999, name = 'Old Cap', count = 1 })
     id = task().id
     assert(labels():find('None known yet', 1, true) and spots()[1].disabled)

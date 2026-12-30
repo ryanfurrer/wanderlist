@@ -9,6 +9,7 @@ local Farming = {}
 ns.Farming = Farming
 
 local LIMIT = 5
+local AUTOMATIC = 3
 
 local scope = app:Scope('farming')
 local db = Farm.Normalize(nil)
@@ -49,7 +50,7 @@ local function listed(item)
     local result = {}
     for _, name in ipairs(item.zones) do
         local place = friendly(mapIDs[name]) and ns.Locator.ZonePlaceFor(mapIDs[name])
-        if place then result[#result + 1] = { place = place } end
+        if place then result[#result + 1] = { place = place, checked = item.checked } end
     end
     return result
 end
@@ -69,7 +70,18 @@ function Farming.Reason(spot)
     if spot.nodes then
         return spot.nodes == 1 and '1 node in GatherMate2' or string.format('%d nodes in GatherMate2', spot.nodes)
     end
-    return 'a good spot in original WoW'
+    return spot.checked and 'suggested' or 'a good spot in original WoW'
+end
+
+-- The places to give a new goal by itself: the best few known to be right in
+-- this game (looted, on GatherMate2's map, or checked), or none.
+function Farming.PlacesFor(text, item)
+    local places = {}
+    if not (item and Farm.Goal(text, { item })) then return places end
+    for _, spot in ipairs(Farming.Spots(item.id)) do
+        if #places < AUTOMATIC and (spot.times or spot.nodes or spot.checked) then places[#places + 1] = spot.place end
+    end
+    return places
 end
 
 -- The item in a typed goal ("Gather 40 Copper Ore"), or nil.

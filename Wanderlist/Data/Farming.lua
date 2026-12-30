@@ -2,6 +2,8 @@
 -- Kept by hand. The zones come from the original game (vein and herb counts in
 -- pfQuest, MIT) and are NOT yet checked in WoW Forever.
 --   zones: best first, by their English names in Data/Areas.lua
+--   checked = true: confirmed in WoW Forever. Until then a new goal doesn't get
+--     these zones by itself, and the menu says where they're from
 --   nodes: GatherMate2's IDs for what gives the item, in its `nodeType` database
 --   factions: starting areas, not suggested to the other side
 local _, ns = ...
