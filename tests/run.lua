@@ -3,6 +3,7 @@
 --   python tools/test.py         (no Lua installed: uses the lupa package)
 local ns = {}
 assert(loadfile('Wanderlist/Core/Places.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Items.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Services.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Match.lua'))('Wanderlist', ns)
@@ -739,6 +740,41 @@ test('add many: all or nothing', function()
     local store = newStore()
     assert(not store:AddMany({ { text = 'ok', locations = {} }, { text = ' ', locations = {} } }))
     assert(#store:All() == 0 and store.revision == 0)
+end)
+
+local SILK = { id = 4306, name = 'Silk Cloth', count = 20 }
+
+test('shopping: the text says how many, and whether it is still about the item', function()
+    local function count(text) local item = ns.Items.FromText(SILK, text); return item and item.count end
+    for text, expected in pairs({
+        ['Buy 20 Silk Cloth'] = 20, ['buy 5x silk cloth for bandages'] = 5, ['Silk Cloth x12'] = 12,
+        ['Silk Cloth'] = 1, ['Buy 0 Silk Cloth'] = 1, ['Buy 99999999 Silk Cloth'] = ns.Items.MAX_COUNT,
+        ['Silk Cloth before 9'] = 1,
+    }) do assert(count(text) == expected, text .. ' = ' .. tostring(count(text))) end
+    assert(count('Buy 20 Wool Cloth') == nil)
+
+    local item = ns.Items.FromLink('|cffffffff|Hitem:4306::::::::20:::::|h[Silk Cloth]|h|r')
+    assert(item.id == 4306 and item.name == 'Silk Cloth')
+    assert(ns.Items.FromLink('|cffffffff|Hspell:1:0|h[Silk Cloth]|h|r') == nil and ns.Items.FromLink(nil) == nil)
+end)
+
+test('shopping: the item survives saving, copying, sharing and edits that keep its name', function()
+    local store = newStore()
+    local ok, task = store:Add('Buy 20 Silk Cloth', { item = SILK })
+    assert(ok and store:Get(task.id).item.count == 20)
+    assert(select(2, store:Duplicate(task.id)).item.id == 4306)
+    store:SetText(task.id, 'Buy 40 Silk Cloth')
+    assert(store:Get(task.id).item.count == 40)
+    assert(Store.Normalize(store.db).tasks[1].item.count == 40)
+    assert(ns.Share.Decode(ns.Share.Encode({ store:Get(task.id) }))[1].item.count == 40)
+    store:SetText(task.id, 'Buy 40 Wool Cloth')
+    assert(store:Get(task.id).item == nil)
+
+    assert(not store:Add('x', { item = { id = -1, name = 'x', count = 1 } }))
+    local db = Store.Normalize({ version = 1, tasks = { { id = 1, text = 'x', item = { id = 1, count = 0.5, name = 'x' } } } })
+    assert(db.tasks[1].item == nil and db.invalid[1].reason == 'item', 'a broken item goes, the task stays')
+    local read, unreadable = ns.Share.Decode(ns.Share.Encode({ { text = 'a' }, { text = 'b', item = { id = 1, count = 1e8, name = 'x' } } }))
+    assert(#read == 1 and unreadable == 1)
 end)
 
 test('sections: collapsed state round-trips through one string', function()

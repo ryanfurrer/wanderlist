@@ -53,6 +53,7 @@ function QuickAdd:Build()
     input:SetPoint('RIGHT', f.add, 'LEFT', -6, 0)
     Kit.Placeholder(input, 'New task...')
     Kit.FocusRing(input)
+    ns.Shopping.Listen(input)
     input:HookScript('OnTextChanged', function() self:UpdateForm() end)
     input:SetScript('OnEnterPressed', function() self:Submit() end)
     input:SetScript('OnEscapePressed', function() f:Hide() end)
@@ -109,7 +110,7 @@ function QuickAdd:Submit()
     local f = self.frame
     local text = f.input:GetText()
     if not text:match('%S') then return end
-    local ok = ns.AddTask(text, self.place or false)
+    local ok = ns.AddTask(text, self.place or false, ns.Shopping.ItemIn(f.input))
     if ok then f:Hide() end
 end
 

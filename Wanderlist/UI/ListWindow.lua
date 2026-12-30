@@ -98,6 +98,9 @@ function List:Build()
     input:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     addPlaceholder(input, 'New task...')
     Kit.FocusRing(input)
+    ns.Shopping.Listen(input)
+    Kit.Tooltip(input, 'New task',
+        'To track an item, Shift-click it while typing here, or drop it in. "Buy 20 Silk Cloth" then ticks itself off when your bags reach 20.')
     input:HookScript('OnTextChanged', function() self:UpdateForm() end)
     input:SetScript('OnEnterPressed', function() self:Submit(Kit.ShiftDown()) end)
     input:SetScript('OnEscapePressed', function(box)
@@ -527,6 +530,7 @@ function List:LayoutRow(row, task, sectionKey, y, width, textWidth)
 
     local meta = {}
     local inside, also = Groups.Detail(task, sectionKey)
+    meta[#meta + 1] = ns.Shopping.Progress(task)
     meta[#meta + 1] = inside
     meta[#meta + 1] = also
     if task.owner == nil then meta[#meta + 1] = 'All characters' end
@@ -583,6 +587,7 @@ function List:Activate()
     view:Watch(Kit.SelectPlacement(f), function(values) Kit.ApplyPlacement(f, values) end)
     view:Watch(ns.tasksState:Select(function(state) return state.revision end), function() self:RequestRender() end)
     view:Watch(ns.hereState:Select(function(state) return state end), function() self:RequestRender() end)
+    view:Watch(ns.bagState:Select(function(state) return state.revision end), function() self:RequestRender() end)
     view:Watch(app:SelectAppearance(function(value) return value end), function() self:RequestRender() end)
     view:Watch(app:SelectSettings(function(values)
         return { showCompleted = values.showCompleted, keepLocation = values.keepLocation, collapsedZones = values.collapsedZones }
@@ -619,10 +624,10 @@ function List:Submit(pinHere)
     local text = input:GetText()
     local ok, task
     if self.editing then
-        ok = ns.Command('SetText', self.editing, text)
+        ok = ns.Command('SetText', self.editing, text, ns.Shopping.ItemIn(input))
         if ok then self:CancelEdit() end
     else
-        ok, task = ns.AddTask(text, pinHere or self.draftPlace)
+        ok, task = ns.AddTask(text, pinHere or self.draftPlace, ns.Shopping.ItemIn(input))
         -- Make sure the new task is visible, even if its section was collapsed.
         if ok and type(task) == 'table' then self:SetSectionCollapsed(Groups.KeyOfPlace(task.place), false) end
         -- "Keep location" leaves the place filled in for the next task.

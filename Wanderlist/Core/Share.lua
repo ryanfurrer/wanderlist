@@ -5,6 +5,7 @@
 -- The base64 holds one record per line, fields split by tabs. A task's record
 -- is followed by its locations, each with its waypoint, if any:
 --   t  text
+--   b  itemID  count  name   (what a shopping task is to buy)
 --   z  mapID  zone  label
 --   s  mapID  zone  subzone  label
 --   p  mapID  zone  subzone  x  y  radius  label
@@ -18,7 +19,7 @@ ns = ns or {}
 
 local Share = {}
 ns.Share = Share
-local Places, Store = ns.Places, ns.TaskStore
+local Places, Items, Store = ns.Places, ns.Items, ns.TaskStore
 
 Share.FORMAT = 1
 Share.MAX_TASKS = 300
@@ -114,6 +115,7 @@ function Share.Encode(tasks)
     end
     for _, task in ipairs(tasks) do
         add('t', task.text)
+        if task.item then add('b', task.item.id, task.item.count, task.item.name) end
         for _, location in ipairs(Places.Of(task)) do
             add(WRITE[location.place.kind](location.place))
             local point = location.waypoint
@@ -168,7 +170,7 @@ local function split(line)
     return fields
 end
 
--- The tasks in some text someone copied: { { text, locations }, ... } for
+-- The tasks in some text someone copied: { { text, item, locations }, ... } for
 -- TaskStore's AddMany, and how many couldn't be read (made by a newer version,
 -- say). Or nil and what's wrong. Words around the text are ignored.
 function Share.Decode(text)
@@ -200,6 +202,9 @@ function Share.Decode(text)
             end
             task = { text = fields[2] or '', locations = {} }
             task.bad = not Store.ValidText(task.text)
+        elseif task and fields[1] == 'b' then
+            task.item = { id = id(fields[2]), count = id(fields[3]), name = name(fields[4]) }
+            task.bad = task.bad or not Items.Valid(task.item)
         elseif task and fields[1] == 'w' then
             local location = task.locations[#task.locations]
             local point = { mapID = id(fields[2]), x = tonumber(fields[3]), y = tonumber(fields[4]), label = name(fields[5]) }

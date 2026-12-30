@@ -372,6 +372,15 @@ function QuestMapFrame_OpenToQuestDetails(questID)
     QuestMapFrame_ShowQuestDetails(questID)
 end
 
+-- Bags, item links and what's on the cursor. The game's own chat box takes
+-- none of the links (it isn't open).
+local bags, onCursor = {}, nil
+C_Item = { GetItemCount = function(itemID) return bags[itemID] or 0 end }
+ChatFrameUtil = { InsertLink = function() return false end }
+function GetCursorInfo() if onCursor then return 'item', 1, onCursor end end
+function ClearCursor() onCursor = nil end
+function methods:Insert(text) self:SetText((self:GetText() or '') .. text) end
+
 ---------------------------------------------------------------- load addon
 local ns = {}
 for _, file in ipairs({ 'Core', 'Diagnostics', 'Scope', 'State', 'Settings', 'UI', 'Options' }) do
@@ -2842,6 +2851,54 @@ step('export selected tasks, and import them', function()
     ns.Command('Remove', all[#all].id)
     ns.Command('Remove', all[#all - 1].id)
     ns.List.frame:Hide()
+    settle()
+end)
+
+step('shopping: add an item, watch the count, tick off when the bags have enough', function()
+    local SILK = '|cffffffff|Hitem:4306::::::::20:::::|h[Silk Cloth]|h|r'
+    bags[4306] = 30
+    ns.List:Open()
+    local input = ns.List.frame.input
+    ChatFrameUtil.InsertLink(SILK)
+    assert(input:GetText() == '', 'only while typing in the box')
+    input:SetFocus()
+    ChatFrameUtil.InsertLink(SILK)
+    assert(input:GetText() == 'Buy 1 Silk Cloth', input:GetText())
+    typeInto(input, 'Buy 20 Silk Cloth')
+    ns.List:Submit(false)
+    settle()
+    local function task() local all = ns.tasks:All(); return all[#all] end
+    local id = task().id
+    assert(task().item.count == 20)
+    local function meta()
+        for _, row in ipairs(ns.List.rows) do if row:IsShown() and row.taskID == id then return row.meta:GetText() end end
+    end
+    assert(meta():find('30 of 20 in your bags', 1, true), meta())
+    W.event('BAG_UPDATE_DELAYED')
+    assert(not task().done, 'already having enough does not tick it off')
+    bags[4306] = 5
+    W.event('BAG_UPDATE_DELAYED')
+    settle()
+    assert(not task().done and meta():find('5 of 20 in your bags', 1, true), meta())
+    bags[4306] = 20
+    W.event('BAG_UPDATE_DELAYED')
+    settle()
+    assert(task().done and chat[#chat]:find('Ticked off "Buy 20 Silk Cloth": you have 20.', 1, true), chat[#chat])
+    ns.Command('SetDone', id, false)
+    W.event('BAG_UPDATE_DELAYED')
+    assert(not task().done, 'reopened by hand, it stays open')
+    ns.Command('Remove', id)
+
+    onCursor = SILK
+    typeInto(input, 'Get 3 ')
+    input.scripts.OnReceiveDrag(input)
+    assert(onCursor == nil and input:GetText() == 'Get 3 Silk Cloth', input:GetText())
+    typeInto(input, 'Get lunch')
+    ns.List:Submit(false)
+    assert(task().item == nil, 'a text without the item is an ordinary task')
+    ns.Command('Remove', task().id)
+    ns.List.frame:Hide()
+    bags = {}
     settle()
 end)
 

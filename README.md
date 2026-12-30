@@ -209,6 +209,14 @@ none); it shows how many are picked. A row of buttons appears under it:
 **Share...** and **Delete** (which asks first). Right-click any task for the
 same choices. **Cancel**, or closing the list, stops selecting.
 
+**Shopping tasks**: while typing a task, Shift-click an item (in the Auction
+House, a recipe, your bags or chat) or drop one on the box. An empty box becomes
+"Buy 1 Silk Cloth" with the 1 selected, so you can type how many. The task shows
+"12 of 20 in your bags" and ticks itself off when your bags go up to that many.
+The bank doesn't count, and if you already have enough when you add it, it
+waits until you get more. The number in the text is the count: edit the text to
+change it, and take the item's name out to make it an ordinary task.
+
 **Exporting and importing**: pick tasks, then **Share... > Export...** (or
 `/wl export` for every open task) gives a code to send, on Discord say.
 Whoever gets it types `/wl import` (or Settings > General > **Import
@@ -314,6 +322,7 @@ artwork; recoloring or relabeling it makes it a flat theme. Its label (SND's
 Wanderlist/
   Wanderlist.toc
   Core/Places.lua      A task's locations (plain Lua, unit tested)
+  Core/Items.lua       What a shopping task's text says to buy (plain Lua, unit tested)
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
   Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
@@ -329,6 +338,7 @@ Wanderlist/
   Locator.lua          Reads the player's location and the maps (all C_Map calls)
   Tracker.lua          Location events -> popup
   Quests.lua           Quests as tasks (all C_QuestLog calls), and the quest log's button and menu
+  Shopping.lua         Items in task boxes, and counting your bags (all C_Item calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Kit.lua           Shared window/button/text/scroll helpers
   UI/ListWindow.lua    Task list window

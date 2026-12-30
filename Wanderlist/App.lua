@@ -279,7 +279,8 @@ function ns.CaptureHere()
 end
 
 -- where: nil/false (no location), true (where the player is now) or a place table.
-function ns.AddTask(text, where)
+-- item: what the task is to buy, from Shopping.ItemIn, or nil.
+function ns.AddTask(text, where, item)
     local known, owner = ns.NewTaskOwner()
     if not known then
         ns.Notify(owner)
@@ -294,5 +295,5 @@ function ns.AddTask(text, where)
             return false, err
         end
     end
-    return ns.Command('Add', text, { place = place, owner = owner })
+    return ns.Command('Add', text, { place = place, owner = owner, item = item })
 end
