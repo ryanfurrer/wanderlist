@@ -17,7 +17,7 @@
 -- Square and other minimap shapes come from GetMinimapShape, the convention
 -- minimap addons follow. With OpenMap's stitched map, see OpenMap.lua.
 local _, ns = ...
-local app, Kit, Pins, Locator, OpenMap = ns.app, ns.Kit, ns.Pins, ns.Locator, ns.OpenMap
+local app, Kit, Pins, Places, Locator, OpenMap = ns.app, ns.Kit, ns.Pins, ns.Places, ns.Locator, ns.OpenMap
 
 local MapPins = {}
 ns.MapPins = MapPins
@@ -115,7 +115,7 @@ local function newPin(parent)
     pin:SetScript('OnMouseDown', function(self) setPressed(self, true) end)
     pin:SetScript('OnMouseUp', function(self) setPressed(self, false) end)
     pin:SetScript('OnClick', function(self)
-        if self.data then ns.List:Reveal(self.data.ids) end
+        if self.data then ns.List:Reveal(self.data.ids, self.data.section) end
     end)
     pin:Hide()
     return pin
@@ -254,10 +254,12 @@ function MapPins.StitchedPins(host, map)
     local report = { host = host, view = view, scale = map and map:GetCanvasScale(), zones = {} }
     MapPins._stitched = report
     for _, task in ipairs(tasks) do
-        local mapID = task.place and task.place.mapID
-        if mapID and not task.done and not seen[mapID] then
-            seen[mapID] = true
-            zones[#zones + 1] = mapID
+        for _, location in ipairs(task.done and {} or Places.Of(task)) do
+            local mapID = location.place.mapID
+            if not seen[mapID] then
+                seen[mapID] = true
+                zones[#zones + 1] = mapID
+            end
         end
     end
     for _, mapID in ipairs(zones) do
@@ -284,7 +286,10 @@ function MapPins.StitchedPins(host, map)
                         pin.x, pin.y, pin.key = x, y, mapID .. ':' .. pin.key
                         data[#data + 1] = pin
                         note.pins = note.pins + 1
-                        for _, id in ipairs(pin.ids) do placed[id] = true end
+                        for id, keys in pairs(pin.shows) do
+                            placed[id] = placed[id] or {}
+                            for key in pairs(keys) do placed[id][key] = true end
+                        end
                     end
                 end
             end
@@ -296,7 +301,12 @@ function MapPins.StitchedPins(host, map)
     -- own): one icon per zone, at its middle.
     local zoneTasks = {}
     for _, task in ipairs(tasks) do
-        if task.place and overview[task.place.mapID] and not placed[task.id] then zoneTasks[#zoneTasks + 1] = task end
+        for _, location in ipairs(Places.Of(task)) do
+            local place = location.place
+            if overview[place.mapID] and not (placed[task.id] and placed[task.id][Places.Key(place)]) then
+                zoneTasks[#zoneTasks + 1] = { id = task.id, done = task.done, owner = task.owner, quest = task.quest, place = place }
+            end
+        end
     end
     for _, pin in ipairs(Pins.ForMap(zoneTasks, character, false, {
         childCenter = function(child) return OpenMap.Convert(child, 0.5, 0.5, host) end,

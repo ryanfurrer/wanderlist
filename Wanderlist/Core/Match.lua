@@ -12,6 +12,7 @@ ns = ns or {}
 
 local Match = {}
 ns.Match = Match
+local Places = ns.Places
 
 -- Leaving a spot takes a little more distance than entering it, so standing on
 -- the edge of the radius does not flicker in and out.
@@ -41,18 +42,36 @@ function Match.IsAt(place, here, wasHere)
     return false
 end
 
--- Open tasks, visible to `character`, whose place matches `here`.
--- present: set of task IDs that matched last time (may be nil).
-function Match.TasksHere(tasks, here, character, present)
-    local result = {}
-    if not here then return result end
-    for _, task in ipairs(tasks) do
-        if not task.done and task.place and Match.Visible(task, character)
-            and Match.IsAt(task.place, here, present and present[task.id]) then
-            result[#result + 1] = task
+-- The keys (Places.Key) of a task's locations that pass, as a set, or nil.
+local function matching(task, passes)
+    local keys
+    for _, location in ipairs(Places.Of(task)) do
+        local key = Places.Key(location.place)
+        if passes(location.place, key) then
+            keys = keys or {}
+            keys[key] = true
         end
     end
-    return result
+    return keys
+end
+
+-- Open tasks, visible to `character`, with a location that matches `here`.
+-- present: what this returned second last time (may be nil).
+-- Also returns which locations matched: { [task id] = { [place key] = true } }.
+function Match.TasksHere(tasks, here, character, present)
+    local result, matched = {}, {}
+    if not here then return result, matched end
+    for _, task in ipairs(tasks) do
+        if not task.done and Match.Visible(task, character) then
+            local before = present and present[task.id] or {}
+            local keys = matching(task, function(place, key) return Match.IsAt(place, here, before[key]) end)
+            if keys then
+                result[#result + 1] = task
+                matched[task.id] = keys
+            end
+        end
+    end
+    return result, matched
 end
 
 -- Capital cities are their own zones in the game's map data, but on the map
@@ -76,17 +95,22 @@ end
 
 -- Open tasks, visible to `character`, elsewhere in the zone the player is in:
 -- in another subzone, at a spot they're not at, or in a city inside the zone.
--- presentNow: set of task IDs that match `here` (those are left out).
+-- presentNow: the tasks that match `here`, by ID (those are left out).
+-- Also returns the locations in the zone, like TasksHere, for every task that
+-- has one: a task that's here too can have more of them elsewhere in the zone.
 function Match.TasksNearby(tasks, here, character, presentNow)
-    local result = {}
-    if not here or here.zoneMapID == nil then return result end
+    local result, inZone = {}, {}
+    if not here or here.zoneMapID == nil then return result, inZone end
     for _, task in ipairs(tasks) do
-        if not task.done and task.place and not (presentNow and presentNow[task.id])
-            and Match.Visible(task, character) and Match.InZone(task.place, here.zoneMapID) then
-            result[#result + 1] = task
+        if not task.done and Match.Visible(task, character) then
+            local keys = matching(task, function(place) return Match.InZone(place, here.zoneMapID) end)
+            if keys then
+                inZone[task.id] = keys
+                if not (presentNow and presentNow[task.id]) then result[#result + 1] = task end
+            end
         end
     end
-    return result
+    return result, inZone
 end
 
 -- Whether any open spot task is on a map the player is currently inside, in
@@ -94,24 +118,34 @@ end
 function Match.NeedsPolling(tasks, here, character)
     if not here or not here.inChain then return false end
     for _, task in ipairs(tasks) do
-        local place = task.place
-        if not task.done and place and place.kind == 'spot' and here.inChain[place.mapID]
-            and Match.Visible(task, character) then
+        if not task.done and Match.Visible(task, character) and matching(task, function(place)
+            return place.kind == 'spot' and here.inChain[place.mapID]
+        end) then
             return true
         end
     end
     return false
 end
 
--- Compares this check's matches with the previous set.
--- Returns the new present-set and the IDs that just arrived, in task order.
-function Match.Arrivals(previous, current)
-    local present, arrived = {}, {}
-    for _, task in ipairs(current) do
-        present[task.id] = true
-        if not (previous and previous[task.id]) then arrived[#arrived + 1] = task.id end
+-- The IDs of the tasks with a location matched now that none of the earlier
+-- checks (each { [task id] = { [place key] = true } }) had, in task order. So
+-- going straight from one of a task's locations to another counts as arriving.
+function Match.Arrivals(tasks, matched, ...)
+    local arrived = {}
+    for _, task in ipairs(tasks) do
+        for key in pairs(matched[task.id]) do
+            local known = false
+            for index = 1, select('#', ...) do
+                local before = select(index, ...)[task.id]
+                known = known or (before ~= nil and before[key] == true)
+            end
+            if not known then
+                arrived[#arrived + 1] = task.id
+                break
+            end
+        end
     end
-    return present, arrived
+    return arrived
 end
 
 function Match.Describe(here)

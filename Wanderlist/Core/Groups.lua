@@ -4,13 +4,13 @@ ns = ns or {}
 
 local Groups = {}
 ns.Groups = Groups
+local Places = ns.Places
 
 -- Key of the "No location" section. Zone names never look like this.
 Groups.NONE = '#none'
 
--- The section a task belongs to: its place's zone name.
-function Groups.KeyOf(task)
-    local place = task.place
+-- The section a place belongs to: its zone's name.
+function Groups.KeyOfPlace(place)
     if type(place) ~= 'table' then return Groups.NONE end
     local zone = place.zone
     if type(zone) ~= 'string' or zone == '' then zone = place.label end
@@ -18,7 +18,47 @@ function Groups.KeyOf(task)
     return zone
 end
 
+-- The sections a task belongs to: one per zone it has a location in, in the
+-- order of its locations.
+function Groups.KeysOf(task)
+    local keys, seen = {}, {}
+    for _, location in ipairs(Places.Of(task)) do
+        local key = Groups.KeyOfPlace(location.place)
+        if not seen[key] then
+            seen[key] = true
+            keys[#keys + 1] = key
+        end
+    end
+    if #keys == 0 then keys[1] = Groups.NONE end
+    return keys
+end
+
+-- What a task's row says about its places in the section `key`, which already
+-- names the zone: the subzones and spots there, then where else it can be done.
+--   'Trade District, Old Town'   'Also in Ironforge and Orgrimmar'
+-- Either is nil when there's nothing to say.
+function Groups.Detail(task, key)
+    local inside, elsewhere = {}, {}
+    for _, location in ipairs(Places.Of(task)) do
+        local place = location.place
+        if place.kind ~= 'zone' and Groups.KeyOfPlace(place) == key then
+            inside[#inside + 1] = place.kind == 'subzone' and place.subzone or place.label
+        end
+    end
+    for _, other in ipairs(Groups.KeysOf(task)) do
+        if other ~= key then elsewhere[#elsewhere + 1] = other end
+    end
+    local also
+    if #elsewhere > 2 then
+        also = string.format('Also in %d other zones', #elsewhere)
+    elseif #elsewhere > 0 then
+        also = 'Also in ' .. table.concat(elsewhere, ' and ')
+    end
+    return #inside > 0 and table.concat(inside, ', ') or nil, also
+end
+
 -- tasks: the tasks to show, already in display order (kept within a section).
+-- A task with locations in several zones is in each of their sections.
 -- hereZone: the zone the player is in, or ''.
 -- Returns sections in display order: the zone you're in, then A to Z, then
 -- "No location":
@@ -26,19 +66,20 @@ end
 function Groups.Build(tasks, hereZone)
     local byKey, list = {}, {}
     for _, task in ipairs(tasks) do
-        local key = Groups.KeyOf(task)
-        local group = byKey[key]
-        if not group then
-            local none = key == Groups.NONE
-            group = {
-                key = key, name = none and 'No location' or key,
-                here = not none and key == hereZone, open = 0, tasks = {},
-            }
-            byKey[key] = group
-            list[#list + 1] = group
+        for _, key in ipairs(Groups.KeysOf(task)) do
+            local group = byKey[key]
+            if not group then
+                local none = key == Groups.NONE
+                group = {
+                    key = key, name = none and 'No location' or key,
+                    here = not none and key == hereZone, open = 0, tasks = {},
+                }
+                byKey[key] = group
+                list[#list + 1] = group
+            end
+            group.tasks[#group.tasks + 1] = task
+            if not task.done then group.open = group.open + 1 end
         end
-        group.tasks[#group.tasks + 1] = task
-        if not task.done then group.open = group.open + 1 end
     end
     table.sort(list, function(a, b)
         if a.here ~= b.here then return a.here end
@@ -59,12 +100,14 @@ function Groups.SectionPlace(section)
     if type(section) ~= 'table' or section.key == Groups.NONE then return nil end
     local fallback
     for _, task in ipairs(section.tasks or {}) do
-        local place = task.place
-        if type(place) == 'table' and Groups.KeyOf(task) == section.key then
-            if (place.kind == 'zone' or place.kind == 'subzone') and place.zone == section.key then
-                return { kind = 'zone', mapID = place.mapID, zone = section.key, label = section.key }
+        for _, location in ipairs(Places.Of(task)) do
+            local place = location.place
+            if Groups.KeyOfPlace(place) == section.key then
+                if (place.kind == 'zone' or place.kind == 'subzone') and place.zone == section.key then
+                    return { kind = 'zone', mapID = place.mapID, zone = section.key, label = section.key }
+                end
+                fallback = fallback or place
             end
-            fallback = fallback or place
         end
     end
     if not fallback then return nil end
@@ -76,13 +119,20 @@ end
 -- The popup's sections for tasks elsewhere in the zone you're in (see
 -- Match.TasksNearby). A city inside the zone gets one section under its own
 -- name; the zone's own tasks go by subzone (a spot without one, or a whole-zone
--- task, under the zone's name). A to Z, tasks kept in the order given:
+-- task, under the zone's name). A task with several locations in the zone goes
+-- by its first one there. A to Z, tasks kept in the order given:
 --   { { key, name, tasks = { ... } }, ... }
 function Groups.Nearby(tasks, zoneMapID)
     local byKey, list = {}, {}
     for _, task in ipairs(tasks) do
-        local place = type(task.place) == 'table' and task.place or {}
-        local name = Groups.KeyOf(task)
+        local place = {}
+        for _, location in ipairs(Places.Of(task)) do
+            if ns.Match.InZone(location.place, zoneMapID) then
+                place = location.place
+                break
+            end
+        end
+        local name = Groups.KeyOfPlace(place)
         if place.mapID == zoneMapID and type(place.subzone) == 'string' and place.subzone ~= '' then
             name = place.subzone
         end

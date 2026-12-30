@@ -275,6 +275,7 @@ function Picker:Deactivate()
 end
 
 -- options:
+--   title      dialog only: its heading (default: "Choose a location")
 --   allowNone  offer "No location"
 --   onChoose   function(place|nil), called after the picker closes
 --   right      dropdown only: frame whose right edge the list stretches to
@@ -302,6 +303,7 @@ function Picker:Open(anchor, options)
             local refreshed, err = handle:Refresh()
             if not refreshed then app.log:Debug('Picker stays below its button: ' .. tostring(err and err.message)) end
         end
+        f.title:SetText(options.title or 'Choose a location')
         f.input:SetText('')
         f.input.placeholder:Show()
         f.input:SetFocus()

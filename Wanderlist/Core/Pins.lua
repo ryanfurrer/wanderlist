@@ -5,6 +5,7 @@ ns = ns or {}
 
 local Pins = {}
 ns.Pins = Pins
+local Places, Groups = ns.Places, ns.Groups
 
 local function visible(task, character)
     return task.owner == nil or task.owner == character
@@ -22,46 +23,54 @@ end
 --   childCenter(zoneMapID) -> x, y | nil   the middle of that zone on this map
 --   subzoneCenter(subzone) -> x, y | nil   the middle of a subzone of this map
 --   spotOn(place) -> x, y | nil            a spot's point on this map
--- Returns { { key, kind, x, y, label, ids = { taskID, ... } }, ... }, in the
--- order the tasks come.
+-- A task with several locations has an icon at each.
+-- Returns { { key, kind, x, y, label, section, ids = { taskID, ... },
+-- shows = { [task id] = { [place key] = true } } }, ... }, in the order the
+-- tasks come. section: the list section (Groups.KeyOfPlace) of its places.
 function Pins.ForMap(tasks, character, mapID, lookup)
     local pins, byKey = {}, {}
-    local function add(key, kind, x, y, label, id)
+    local function add(key, kind, x, y, label, task, place)
         local pin = byKey[key]
         if not pin then
-            pin = { key = key, kind = kind, x = x, y = y, label = label, ids = {} }
+            pin = { key = key, kind = kind, x = x, y = y, label = label, section = Groups.KeyOfPlace(place), ids = {}, shows = {} }
             byKey[key] = pin
             pins[#pins + 1] = pin
         end
-        pin.ids[#pin.ids + 1] = id
+        if not pin.shows[task.id] then
+            pin.shows[task.id] = {}
+            pin.ids[#pin.ids + 1] = task.id
+        end
+        pin.shows[task.id][Places.Key(place)] = true
     end
-    local function addSpot(task, x, y)
+    local function addSpot(task, place, x, y)
         local kind = task.quest and 'quest' or 'spot'
-        add(string.format('%s:%.4f:%.4f', kind, x, y), kind, x, y, task.place.label, task.id)
+        add(string.format('%s:%.4f:%.4f', kind, x, y), kind, x, y, place.label, task, place)
+    end
+    local function addPlace(task, place)
+        if place.mapID == mapID then
+            if place.kind == 'subzone' and lookup.subzoneCenter then
+                local x, y = lookup.subzoneCenter(place.subzone)
+                if x then add('subzone:' .. place.subzone, 'subzone', x, y, place.label, task, place) end
+            elseif place.kind == 'spot' and lookup.spotOn then
+                local x, y = lookup.spotOn(place)
+                if x then addSpot(task, place, x, y) end
+            end
+            return
+        end
+        local x, y
+        if lookup.childCenter then x, y = lookup.childCenter(place.mapID) end
+        if x then
+            add('zone:' .. place.mapID, 'zone', x, y, place.zone or place.label, task, place)
+        elseif place.kind == 'spot' and lookup.spotOn then
+            -- A spot pinned on another map (a parent's, say) that
+            -- still falls on this one.
+            x, y = lookup.spotOn(place)
+            if x then addSpot(task, place, x, y) end
+        end
     end
     for _, task in ipairs(tasks) do
-        local place = task.place
-        if place and not task.done and visible(task, character) then
-            if place.mapID == mapID then
-                if place.kind == 'subzone' and lookup.subzoneCenter then
-                    local x, y = lookup.subzoneCenter(place.subzone)
-                    if x then add('subzone:' .. place.subzone, 'subzone', x, y, place.label, task.id) end
-                elseif place.kind == 'spot' and lookup.spotOn then
-                    local x, y = lookup.spotOn(place)
-                    if x then addSpot(task, x, y) end
-                end
-            else
-                local x, y
-                if lookup.childCenter then x, y = lookup.childCenter(place.mapID) end
-                if x then
-                    add('zone:' .. place.mapID, 'zone', x, y, place.zone or place.label, task.id)
-                elseif place.kind == 'spot' and lookup.spotOn then
-                    -- A spot pinned on another map (a parent's, say) that
-                    -- still falls on this one.
-                    x, y = lookup.spotOn(place)
-                    if x then addSpot(task, x, y) end
-                end
-            end
+        if not task.done and visible(task, character) then
+            for _, location in ipairs(Places.Of(task)) do addPlace(task, location.place) end
         end
     end
     return pins

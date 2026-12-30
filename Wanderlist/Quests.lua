@@ -159,12 +159,24 @@ function Quests.PlaceFor(entry)
     return zone, false
 end
 
--- The task for a quest: this character's, or one you've since shared with
--- all your characters. nil if there's none.
-function Quests.TaskFor(questID)
+-- The tasks for a quest: this character's, and ones you've since shared with
+-- all your characters. Several when you've duplicated its task.
+function Quests.TasksFor(questID)
     local character = ns.CharacterKey()
-    if not (ns.tasks and character) then return nil end
-    return ns.tasks:QuestTask(questID, character) or ns.tasks:QuestTask(questID, nil)
+    if not (ns.tasks and character) then return {} end
+    return ns.tasks:QuestTasks(questID, character)
+end
+
+function Quests.OnList(questID)
+    return #Quests.TasksFor(questID) > 0
+end
+
+local function openTasksFor(questID)
+    local open = {}
+    for _, task in ipairs(Quests.TasksFor(questID)) do
+        if not task.done then open[#open + 1] = task end
+    end
+    return open
 end
 
 -- Adds a quest to the list. quiet: no chat message when it's already there.
@@ -177,8 +189,7 @@ function Quests.Add(questID, quiet)
         ns.Notify(reason)
         return false, reason
     end
-    local existing = Quests.TaskFor(questID)
-    if existing then
+    if Quests.OnList(questID) then
         if not quiet then ns.Notify('That quest is already on your list.') end
         return false, 'already'
     end
@@ -206,16 +217,23 @@ end
 -- Moves tasks whose quests are ready to turn in, once the map marks where.
 -- The marker can come a moment after the objectives are done (or never, for
 -- some quests), so this runs again on every quest log or marker update until
--- it does; a task moves once.
+-- it does; a task moves once. Of a duplicated task's open copies, one moves
+-- and the rest are ticked: what they were for is done.
 function Quests.Update()
     if not ns.tasks then return end
     for _, entry in ipairs(Quests.Log()) do
         if entry.complete then
-            local task = Quests.TaskFor(entry.questID)
-            if task and not task.done and not task.questTurnIn then
+            local waiting = {}
+            for _, task in ipairs(openTasksFor(entry.questID)) do
+                if not task.questTurnIn then waiting[#waiting + 1] = task end
+            end
+            if #waiting > 0 then
                 local zone = entry.header and ns.Locator.ZonePlaceNamed(entry.header)
                 local place = turnInPlace(entry, zone)
-                if place then ns.Command('SetQuestTurnIn', task.id, place) end
+                for index, task in ipairs(place and waiting or {}) do
+                    ns.Command('SetQuestTurnIn', task.id, index == 1 and place or nil)
+                    if index > 1 then ns.Command('SetDone', task.id, true) end
+                end
             end
         end
     end
@@ -223,8 +241,7 @@ end
 
 local function turnIn(questID)
     turnedIn[questID] = true
-    local task = Quests.TaskFor(questID)
-    if task and not task.done then ns.Command('SetDone', task.id, true) end
+    for _, task in ipairs(openTasksFor(questID)) do ns.Command('SetDone', task.id, true) end
 end
 
 -- QUEST_REMOVED comes for turn-ins too. Wait a moment for QUEST_TURNED_IN
@@ -233,8 +250,7 @@ local function removed(questID)
     warn(scope:After(0.5, 'removed-' .. questID, function()
         if turnedIn[questID] then return end
         if call(log().IsQuestFlaggedCompleted, questID) == true then return turnIn(questID) end
-        local task = Quests.TaskFor(questID)
-        if task and not task.done then ns.Command('Remove', task.id) end
+        for _, task in ipairs(openTasksFor(questID)) do ns.Command('Remove', task.id) end
     end))
 end
 
@@ -271,7 +287,7 @@ function Quests.HookMenu()
         local questID = owner and owner.questID
         if not V.Number(questID) or questID <= 0 then return end
         root:CreateDivider()
-        local onList = Quests.TaskFor(questID) ~= nil
+        local onList = Quests.OnList(questID)
         local button = root:CreateButton(onList and 'On your Wanderlist' or 'Add to Wanderlist', function()
             Quests.Add(questID)
         end)
@@ -288,7 +304,7 @@ function Quests.UpdateDetailsButton()
     local button = Quests.detailsButton
     if not button then return end
     local questID = detailQuestID()
-    local onList = V.Number(questID) and Quests.TaskFor(questID) ~= nil
+    local onList = V.Number(questID) and Quests.OnList(questID)
     button:SetText(onList and 'On Wanderlist' or 'Add to Wanderlist')
     button:SetEnabled(V.Number(questID) and not onList or false)
 end

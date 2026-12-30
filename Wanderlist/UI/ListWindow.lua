@@ -1,7 +1,7 @@
 -- The main task list: add, complete, edit, pin and delete tasks, in sections
 -- per zone that expand and collapse.
 local _, ns = ...
-local app, Kit, Match, Groups = ns.app, ns.Kit, ns.Match, ns.Groups
+local app, Kit, Match, Groups, Places = ns.app, ns.Kit, ns.Match, ns.Groups, ns.Places
 
 local List = { rows = {}, headers = {}, selected = {} }
 ns.List = List
@@ -41,13 +41,6 @@ local function shorten(text, limit)
 end
 
 local setPlaceholder, addPlaceholder = Kit.UpdatePlaceholder, Kit.Placeholder
-
--- What a task row says about its place. The section already names the zone.
-local function placeDetail(place)
-    if not place or place.kind == 'zone' then return nil end
-    if place.kind == 'subzone' then return place.subzone end
-    return place.label
-end
 
 function List:Build()
     if self.frame then return self.frame end
@@ -270,7 +263,7 @@ function List:Row(index)
         if mouse == 'RightButton' then
             if self.selecting then self:OpenBulkMenu(button) else self:OpenMenu(button, button.taskID) end
         elseif self.selecting then
-            self:ClickSelect(button.taskID)
+            self:ClickSelect(button.taskID, button.index)
         elseif Kit.CtrlDown() or Kit.ShiftDown() then
             self:SetSelecting(true, button.taskID)
         elseif button.quest then
@@ -290,7 +283,7 @@ function List:Row(index)
     -- The done box, or while selecting, the selection box.
     row.check = Kit.Checkbox(row, 'done', function(box)
         if self.selecting then
-            self:ClickSelect(row.taskID)
+            self:ClickSelect(row.taskID, row.index)
         else
             ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
         end
@@ -426,7 +419,7 @@ function List:Render()
     self.sectionByKey = {}
     for _, task in ipairs(ns.tasks and ns.tasks:All() or {}) do
         if Match.Visible(task, character) then
-            self.sectionKeys[Groups.KeyOf(task)] = true
+            for _, key in ipairs(Groups.KeysOf(task)) do self.sectionKeys[key] = true end
             if task.done then anyDone = true end
             if showDone or not task.done then tasks[#tasks + 1] = task end
         end
@@ -493,8 +486,9 @@ function List:LayoutSections(sections, collapsed, here, width)
             for _, task in ipairs(section.tasks) do
                 rowCount = rowCount + 1
                 local row = self:Row(rowCount)
-                local height = self:LayoutRow(row, task, y, width, textWidth, here)
+                local height = self:LayoutRow(row, task, section.key, y, width, textWidth)
                 self.order[#self.order + 1] = task.id
+                row.index = #self.order
                 items[#items + 1] = { frame = row, y = y, height = height - ROW_GAP, alpha = row:GetAlpha() }
                 y = y + height
             end
@@ -507,8 +501,8 @@ function List:LayoutSections(sections, collapsed, here, width)
     return y
 end
 
--- Places one task row at y and returns its height.
-function List:LayoutRow(row, task, y, width, textWidth, here)
+-- Places a task's row in a section at y and returns its height.
+function List:LayoutRow(row, task, sectionKey, y, width, textWidth)
     row.taskID = task.id
     if row.quest ~= task.quest then
         row.quest = task.quest
@@ -531,7 +525,9 @@ function List:LayoutRow(row, task, y, width, textWidth, here)
     row.text:SetText(mark .. Kit.Escape(task.text))
 
     local meta = {}
-    meta[#meta + 1] = placeDetail(task.place)
+    local inside, also = Groups.Detail(task, sectionKey)
+    meta[#meta + 1] = inside
+    meta[#meta + 1] = also
     if task.owner == nil then meta[#meta + 1] = 'All characters' end
     row.meta:SetWidth(textWidth)
     row.meta:SetText(Kit.Escape(table.concat(meta, ' - ')))
@@ -627,7 +623,7 @@ function List:Submit(pinHere)
     else
         ok, task = ns.AddTask(text, pinHere or self.draftPlace)
         -- Make sure the new task is visible, even if its section was collapsed.
-        if ok and type(task) == 'table' then self:SetSectionCollapsed(Groups.KeyOf(task), false) end
+        if ok and type(task) == 'table' then self:SetSectionCollapsed(Groups.KeyOfPlace(task.place), false) end
         -- "Keep location" leaves the place filled in for the next task.
         if ok and not app:Get('keepLocation') then self:SetDraftPlace(nil) end
     end
@@ -764,6 +760,87 @@ function List:CancelEdit()
     self:UpdateForm()
 end
 
+-- A menu item for each of these locations: directly in the menu when the task
+-- has one location, else under a submenu named `label`, by their names.
+--   suffix(location): '...' when picking it asks for more, else ''
+local function perLocation(root, label, task, locations, suffix, run)
+    if #locations == 0 then return nil end
+    if #Places.Of(task) == 1 then
+        return root:CreateButton(label .. suffix(locations[1]), function() run(locations[1]) end)
+    end
+    local submenu = root:CreateButton(label)
+    for _, location in ipairs(locations) do
+        submenu:CreateButton(Kit.Escape(location.place.label) .. suffix(location), function() run(location) end)
+    end
+    return submenu
+end
+
+local function asks() return '...' end
+local function acts() return '' end
+
+function List:AddLocationItems(root, owner, task)
+    local id, locations = task.id, Places.Of(task)
+    if #locations == 0 then
+        root:CreateButton('Set location...', function()
+            ns.PlacePicker:Open(owner, { onChoose = function(place) ns.Command('SetPlace', id, place) end })
+        end)
+        return
+    end
+    perLocation(root, 'Change location', task, locations, asks, function(location)
+        local key = Places.Key(location.place)
+        ns.PlacePicker:Open(owner, { onChoose = function(place) ns.Command('ReplacePlace', id, key, place) end })
+    end)
+    root:CreateButton('Add another location...', function()
+        ns.PlacePicker:Open(owner, {
+            title = 'Add a location',
+            onChoose = function(place) ns.Command('AddPlace', id, place) end,
+        })
+    end)
+    local remove = perLocation(root, 'Remove location', task, locations, acts, function(location)
+        ns.Command('RemovePlace', id, Places.Key(location.place))
+    end)
+    if #locations > 1 then
+        remove:CreateDivider()
+        remove:CreateButton('All locations', function() ns.Command('SetPlace', id, nil) end)
+    end
+end
+
+function List:AddWaypointItems(root, task)
+    local id = task.id
+    if ns.Waypoints.Target(task) == 'quest' then
+        root:CreateButton('Set waypoint', function() ns.Waypoints.Set(ns.tasks:Get(id)) end)
+        return
+    end
+    local locations, saved = Places.Of(task), {}
+    for _, location in ipairs(locations) do
+        if ns.Waypoints.Target(task, location) == 'saved' then saved[#saved + 1] = location end
+    end
+    local function pick(location) ns.WaypointPicker:Start(id, Places.Key(location.place)) end
+    perLocation(root, 'Set waypoint', task, locations, function(location)
+        return ns.Waypoints.Target(task, location) == 'pick' and '...' or ''
+    end, function(location)
+        if ns.Waypoints.Target(task, location) == 'pick' then return pick(location) end
+        ns.Waypoints.Set(task, location)
+    end)
+    perLocation(root, 'Change waypoint', task, saved, asks, pick)
+    perLocation(root, 'Remove waypoint', task, saved, acts, function(location)
+        ns.Command('SetWaypoint', id, nil, Places.Key(location.place))
+    end)
+end
+
+-- Copies a task, then asks where the copy belongs: usually why you'd want one.
+-- Closing the picker leaves the copy where the original is.
+function List:Duplicate(owner, id)
+    local task = ns.tasks:Get(id)
+    if not task then return end
+    local ok, copy = ns.Command('Duplicate', id, task.quest ~= nil and ns.Quests.InLog(task.quest))
+    if not ok then return end
+    ns.PlacePicker:Open(owner, {
+        title = 'Location for the copy',
+        onChoose = function(place) ns.Command('SetPlace', copy.id, place) end,
+    })
+end
+
 function List:OpenMenu(owner, id)
     local task = id and ns.tasks and ns.tasks:Get(id)
     if not task then return end
@@ -772,24 +849,8 @@ function List:OpenMenu(owner, id)
         if task.quest then
             root:CreateButton('Show in quest log', function() ns.Quests.Show(task.quest) end)
         end
-        root:CreateButton(task.place and 'Change location...' or 'Set location...', function()
-            ns.PlacePicker:Open(owner, {
-                onChoose = function(place) ns.Command('SetPlace', id, place) end,
-            })
-        end)
-        if task.place then
-            root:CreateButton('Remove location', function() ns.Command('SetPlace', id, nil) end)
-        end
-        local waypoint = ns.Waypoints.Target(task)
-        if waypoint == 'pick' then
-            root:CreateButton('Set waypoint...', function() ns.WaypointPicker:Start(id) end)
-        elseif waypoint then
-            root:CreateButton('Set waypoint', function() ns.Waypoints.Set(ns.tasks:Get(id)) end)
-        end
-        if waypoint == 'saved' then
-            root:CreateButton('Change waypoint...', function() ns.WaypointPicker:Start(id) end)
-            root:CreateButton('Remove waypoint', function() ns.Command('SetWaypoint', id, nil) end)
-        end
+        self:AddLocationItems(root, owner, task)
+        self:AddWaypointItems(root, task)
         root:CreateDivider()
         root:CreateCheckbox('Shared by all characters', function()
             local current = ns.tasks:Get(id)
@@ -806,6 +867,7 @@ function List:OpenMenu(owner, id)
             end
         end)
         root:CreateButton('Edit text', function() self:BeginEdit(id) end)
+        root:CreateButton('Duplicate', function() self:Duplicate(owner, id) end)
         root:CreateButton('Select', function() self:SetSelecting(true, id) end)
         root:CreateButton('Delete', function() ns.Command('Remove', id) end)
     end)
@@ -842,19 +904,22 @@ function List:SelectedIDs()
 end
 
 -- A click on a task while selecting: flip it, or with Shift, pick everything
--- from the last task clicked to this one.
-function List:ClickSelect(id)
+-- from the last task clicked to this one. index: the row clicked, as a task in
+-- several zones has a row in each; the range runs to the last task's nearest.
+function List:ClickSelect(id, index)
     if not id then return end
     local from = self.anchor and Kit.ShiftDown() and self.anchor
     if from then
-        local a, b
-        for index, each in ipairs(self.order or {}) do
-            if each == from then a = index end
-            if each == id then b = index end
+        local a, b = nil, index
+        for each, shown in ipairs(self.order or {}) do
+            if shown == id and not b then b = each end
+        end
+        for each, shown in ipairs(self.order or {}) do
+            if b and shown == from and (not a or math.abs(each - b) < math.abs(a - b)) then a = each end
         end
         if a and b then
             if a > b then a, b = b, a end
-            for index = a, b do self.selected[self.order[index]] = true end
+            for each = a, b do self.selected[self.order[each]] = true end
         else
             self.selected[id] = true
         end
@@ -1011,14 +1076,13 @@ function List:OpenBulkMenu(owner)
 end
 
 ---------------------------------------------------------------- from the map
--- Opens the list at the section of these tasks (the first one's): opened if
--- it was collapsed, scrolled to the top, its band lit for a moment.
-function List:Reveal(ids)
+-- Opens the list at a section (key) with these tasks: opened if it was
+-- collapsed, scrolled to the top, its band lit for a moment.
+function List:Reveal(ids, key)
     local f = self:Build()
     f:Show()
     local task = type(ids) == 'table' and ids[1] and ns.tasks and ns.tasks:Get(ids[1])
     if not task then return end
-    local key = Groups.KeyOf(task)
     self:SetSectionCollapsed(key, false)
     self:Render()
     local header = self.headerByKey and self.headerByKey[key]

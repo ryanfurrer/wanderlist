@@ -5,6 +5,7 @@ ns = ns or {}
 
 local Store = {}
 ns.TaskStore = Store
+local Places = ns.Places
 
 Store.VERSION = 1
 Store.MAX_TEXT = 200
@@ -76,12 +77,32 @@ end
 
 -- A task made from a quest keeps its quest ID (quest), and questTurnIn once
 -- Wanderlist has moved it to where the quest is turned in (see Quests.lua).
+-- alsoAt holds the task's other locations (see Core/Places.lua).
 local function copyTask(task)
+    local alsoAt
+    if task.alsoAt then
+        alsoAt = {}
+        for index, location in ipairs(task.alsoAt) do
+            alsoAt[index] = { place = copyPlace(location.place), waypoint = copyWaypoint(location.waypoint) }
+        end
+    end
     return {
         id = task.id, text = task.text, done = task.done, created = task.created,
         completed = task.completed, owner = task.owner, place = copyPlace(task.place),
         quest = task.quest, questTurnIn = task.questTurnIn, waypoint = copyWaypoint(task.waypoint),
+        alsoAt = alsoAt,
     }
+end
+
+local function setLocations(task, locations)
+    local first = locations[1] or {}
+    task.place, task.waypoint, task.alsoAt = first.place, first.waypoint, nil
+    if #locations > 1 then
+        task.alsoAt = {}
+        for index = 2, #locations do
+            task.alsoAt[index - 1] = { place = locations[index].place, waypoint = locations[index].waypoint }
+        end
+    end
 end
 
 local function validQuest(quest)
@@ -118,20 +139,39 @@ function Store.Normalize(saved)
                     quest = validQuest(task.quest) and task.quest or nil,
                 }
                 if clean.quest and task.questTurnIn == true then clean.questTurnIn = true end
-                if task.place ~= nil then
-                    if Store.ValidPlace(task.place) then
-                        clean.place = copyPlace(task.place)
-                    else
-                        invalid[#invalid + 1] = { reason = 'place', task = task }
+                local locations, known = {}, {}
+                local function addLocation(saved)
+                    local place, waypoint
+                    if saved.place ~= nil then
+                        if Store.ValidPlace(saved.place) then
+                            place = copyPlace(saved.place)
+                        else
+                            invalid[#invalid + 1] = { reason = 'place', task = task }
+                        end
+                    end
+                    if saved.waypoint ~= nil then
+                        if keepsWaypoint(place) and Store.ValidWaypoint(saved.waypoint) then
+                            waypoint = copyWaypoint(saved.waypoint)
+                        else
+                            invalid[#invalid + 1] = { reason = 'waypoint', task = task }
+                        end
+                    end
+                    if place and not known[Places.Key(place)] then
+                        known[Places.Key(place)] = true
+                        locations[#locations + 1] = { place = place, waypoint = waypoint }
                     end
                 end
-                if task.waypoint ~= nil then
-                    if keepsWaypoint(clean.place) and Store.ValidWaypoint(task.waypoint) then
-                        clean.waypoint = copyWaypoint(task.waypoint)
-                    else
-                        invalid[#invalid + 1] = { reason = 'waypoint', task = task }
+                addLocation(task)
+                if type(task.alsoAt) == 'table' then
+                    for _, saved in ipairs(task.alsoAt) do
+                        if type(saved) == 'table' then
+                            addLocation(saved)
+                        else
+                            invalid[#invalid + 1] = { reason = 'place', task = task }
+                        end
                     end
                 end
+                setLocations(clean, locations)
                 db.tasks[#db.tasks + 1] = clean
                 seen[task.id] = true
                 if task.id > maxID then maxID = task.id end
@@ -194,12 +234,16 @@ function Methods:All()
     return result
 end
 
--- The task made from a quest for a character (owner nil = shared), or nil.
-function Methods:QuestTask(quest, owner)
+-- Every task made from a quest that `character` sees: their own and shared
+-- ones, oldest first. More than one when the task was duplicated.
+function Methods:QuestTasks(quest, character)
+    local result = {}
     for _, task in ipairs(self.db.tasks) do
-        if task.quest == quest and task.owner == owner then return copyTask(task) end
+        if task.quest == quest and (task.owner == character or task.owner == nil) then
+            result[#result + 1] = copyTask(task)
+        end
     end
-    return nil
+    return result
 end
 
 -- options: { place = place?, owner = 'Name-Realm'?, quest = questID? }
@@ -225,6 +269,21 @@ function Methods:Add(text, options)
     return true, copyTask(task)
 end
 
+-- An open copy of a task, with its locations and waypoints. keepQuest: false
+-- leaves out the link to its quest, for a quest that's no longer in the log.
+function Methods:Duplicate(id, keepQuest)
+    local original = find(self, id)
+    if not original then return false, 'That task no longer exists.' end
+    local copy = copyTask(original)
+    copy.id, copy.created = self.db.nextID, self.clock()
+    copy.done, copy.completed = false, nil
+    if not keepQuest then copy.quest, copy.questTurnIn = nil, nil end
+    self.db.nextID = self.db.nextID + 1
+    self.db.tasks[#self.db.tasks + 1] = copy
+    changed(self)
+    return true, copyTask(copy)
+end
+
 function Methods:SetDone(id, done)
     local task = find(self, id)
     if not task then return false, 'That task no longer exists.' end
@@ -245,7 +304,7 @@ function Methods:SetText(id, text)
     return changed(self)
 end
 
--- Pass nil to remove the location.
+-- Makes this the task's only location. Pass nil to remove them all.
 function Methods:SetPlace(id, place)
     local task = find(self, id)
     if not task then return false, 'That task no longer exists.' end
@@ -253,24 +312,69 @@ function Methods:SetPlace(id, place)
         local ok, err = Store.ValidPlace(place)
         if not ok then return false, err end
     end
-    task.place = copyPlace(place)
-    task.waypoint = nil
+    setLocations(task, { { place = copyPlace(place) } })
     return changed(self)
 end
 
--- Where to go for a task pinned to a zone or subzone (nil forgets it).
--- Changing the task's place forgets it too.
-function Methods:SetWaypoint(id, point)
+-- Adds a location to the ones the task has.
+function Methods:AddPlace(id, place)
     local task = find(self, id)
     if not task then return false, 'That task no longer exists.' end
+    local ok, err = Store.ValidPlace(place)
+    if not ok then return false, err end
+    if Places.Find(task, Places.Key(place)) then return false, 'That task already has that location.' end
+    local locations = Places.Of(task)
+    locations[#locations + 1] = { place = copyPlace(place) }
+    setLocations(task, locations)
+    return changed(self)
+end
+
+-- Swaps one location (key: Places.Key of its place) for another.
+function Methods:ReplacePlace(id, key, place)
+    local task = find(self, id)
+    if not task then return false, 'That task no longer exists.' end
+    local ok, err = Store.ValidPlace(place)
+    if not ok then return false, err end
+    local _, index = Places.Find(task, key)
+    if not index then return false, 'That task no longer has that location.' end
+    local newKey = Places.Key(place)
+    if newKey == key then return true end
+    if Places.Find(task, newKey) then return false, 'That task already has that location.' end
+    local locations = Places.Of(task)
+    locations[index] = { place = copyPlace(place) }
+    setLocations(task, locations)
+    return changed(self)
+end
+
+function Methods:RemovePlace(id, key)
+    local task = find(self, id)
+    if not task then return false, 'That task no longer exists.' end
+    local _, index = Places.Find(task, key)
+    if not index then return false, 'That task no longer has that location.' end
+    local locations = Places.Of(task)
+    table.remove(locations, index)
+    setLocations(task, locations)
+    return changed(self)
+end
+
+-- Where to go for a location that's a zone or subzone (nil forgets it).
+-- key: which location (default: the first). Changing it forgets the waypoint.
+function Methods:SetWaypoint(id, point, key)
+    local task = find(self, id)
+    if not task then return false, 'That task no longer exists.' end
+    local location = task
+    if key ~= nil then
+        location = Places.Find(task, key)
+        if not location then return false, 'That task no longer has that location.' end
+    end
     if point ~= nil then
-        if not keepsWaypoint(task.place) then
+        if not keepsWaypoint(location.place) then
             return false, 'Only a task pinned to a zone or subzone keeps a waypoint.'
         end
         local ok, err = Store.ValidWaypoint(point)
         if not ok then return false, err end
     end
-    task.waypoint = copyWaypoint(point)
+    location.waypoint = copyWaypoint(point)
     return changed(self)
 end
 
@@ -286,10 +390,7 @@ function Methods:SetQuestTurnIn(id, place)
     end
     if task.questTurnIn and place == nil then return true end
     task.questTurnIn = true
-    if place ~= nil then
-        task.place = copyPlace(place)
-        task.waypoint = nil
-    end
+    if place ~= nil then setLocations(task, { { place = copyPlace(place) } }) end
     return changed(self)
 end
 

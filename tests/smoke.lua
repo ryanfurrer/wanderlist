@@ -396,6 +396,7 @@ local function zone(event)
 end
 local app = ns.app
 local popup = function() return ns.Popup.frame end
+local function questTask(questID) return ns.Quests.TasksFor(questID)[1] end
 local function popupIDs()
     local ids = {}
     for _, id in ipairs(ns.Popup.ids) do ids[#ids + 1] = id end
@@ -1929,10 +1930,10 @@ step('quests: pick them from the log, and they follow the quest', function()
     assert(picker.frame.add.label:GetText() == 'Add 2')
     picker:Submit()
     assert(not picker.frame:IsShown())
-    local mine = Quests.TaskFor(62)
+    local mine = questTask(62)
     assert(mine and mine.text == 'The Fargodeep Mine' and mine.owner == 'Tester-Realm')
     assert(mine.place and mine.place.kind == 'zone' and mine.place.mapID == 1429, 'in its zone')
-    assert(Quests.TaskFor(88) and not Quests.TaskFor(300))
+    assert(questTask(88) and not questTask(300))
     picker:Open()
     for _, entry in ipairs(picker.entries) do
         if entry.questID == 62 then assert(entry.onList and not entry.picked, 'already on the list') end
@@ -1955,7 +1956,7 @@ step('quests: pick them from the log, and they follow the quest', function()
     local item = menuFor(300)
     assert(item.label == 'Add to Wanderlist' and item.enabled)
     item.onClick()
-    assert(Quests.TaskFor(300) and Quests.TaskFor(300).place.mapID == 1437, 'Daily Grind, in the Wetlands')
+    assert(questTask(300) and questTask(300).place.mapID == 1437, 'Daily Grind, in the Wetlands')
     item = menuFor(300)
     assert(item.label == 'On your Wanderlist' and not item.enabled)
 
@@ -2003,16 +2004,16 @@ step('quests: pick them from the log, and they follow the quest', function()
     questComplete[88] = true
     W.event('QUEST_LOG_UPDATE')
     settle(0.7)
-    mine = Quests.TaskFor(62)
+    mine = questTask(62)
     assert(mine.questTurnIn and mine.place.kind == 'spot' and mine.place.label == 'Turn in, Elwynn Forest (41.0, 66.0)',
         mine.place.label)
-    local princess = Quests.TaskFor(88)
+    local princess = questTask(88)
     assert(not princess.questTurnIn and princess.place.kind == 'zone', 'no turn-in on the map yet: stays in its zone')
     -- The marker shows up a moment later.
     questPOIs[88] = { mapID = 1429, x = 0.5, y = 0.5 }
     W.event('QUEST_POI_UPDATE')
     settle(0.7)
-    princess = Quests.TaskFor(88)
+    princess = questTask(88)
     assert(princess.questTurnIn and princess.place.kind == 'spot', 'then it moves')
 
     -- Turned in: ticked. Abandoned: deleted.
@@ -2022,8 +2023,8 @@ step('quests: pick them from the log, and they follow the quest', function()
     dropQuest(300)
     W.event('QUEST_REMOVED', 300, false)
     settle(0.7)
-    assert(Quests.TaskFor(62) and Quests.TaskFor(62).done, 'turned in')
-    assert(Quests.TaskFor(300) == nil, 'abandoned')
+    assert(questTask(62) and questTask(62).done, 'turned in')
+    assert(questTask(300) == nil, 'abandoned')
 end)
 
 step('quests: added as you accept them, when that is on', function()
@@ -2032,12 +2033,12 @@ step('quests: added as you accept them, when that is on', function()
     table.insert(questLog, 2, { title = 'A Threat Within', questID = 400 })
     W.event('QUEST_ACCEPTED', 400)
     settle()
-    assert(not Quests.TaskFor(400))
+    assert(not questTask(400))
     assert(app:Set('questAutoAdd', true))
     table.insert(questLog, 2, { title = 'Wolves Across the Border', questID = 401 })
     W.event('QUEST_ACCEPTED', 401)
     settle()
-    local task = Quests.TaskFor(401)
+    local task = questTask(401)
     assert(task and task.text == 'Wolves Across the Border' and task.place.mapID == 1429)
     assert(app:Set('questAutoAdd', false))
 
@@ -2046,7 +2047,7 @@ step('quests: added as you accept them, when that is on', function()
     assert(ns.Command('Add', 'Old: dropped', { owner = 'Tester-Realm', quest = 501 }))
     questFlagged[500] = true
     Quests.Reconcile()
-    assert(Quests.TaskFor(500).done and Quests.TaskFor(501) == nil)
+    assert(questTask(500).done and questTask(501) == nil)
 end)
 
 step('quest turn-ins get a badge beside the game\'s icon, not a marker', function()
@@ -2136,6 +2137,12 @@ step("OpenMap's stitched map: every zone in view, over its art", function()
     om.callbacks.OpenMap_ViewChanged(0.5, 0.75, 20)
     pins = shownPins(MapPins._world)
     assert(idsOf(pins['zone:1437'])[whole.id] and pins['1437:spot:0.5000:0.5000'], 'whole-zone task stays at the middle')
+    -- So does one that also has a spot there: it's marked at both.
+    assert(ns.Command('AddPlace', whole.id, { kind = 'spot', mapID = 1437, zone = 'Wetlands', x = 0.5, y = 0.5, radius = 40, label = 'Wetlands (50.0, 50.0)' }))
+    settle()
+    om.callbacks.OpenMap_ViewChanged(0.5, 0.75, 20)
+    pins = shownPins(MapPins._world)
+    assert(idsOf(pins['zone:1437'])[whole.id] and idsOf(pins['1437:spot:0.5000:0.5000'])[whole.id], 'marked at both')
     local said = #chat
     for key, fn in pairs(SlashCmdList) do
         if type(key) == 'string' and key:find('WANDERLIST') then fn('mapdebug') end
@@ -2518,6 +2525,165 @@ step('settings open Wanderlist\'s key bindings', function()
     assert(section.data.expanded and not other.data.expanded, 'with only that section expanded')
     assert(not ns.options:IsShown(), 'and closes Wanderlist settings so they do not cover it')
     Settings, SettingsPanel = nil, nil
+end)
+
+local function openTaskMenu(id)
+    for _, row in ipairs(ns.List.rows) do
+        if row.taskID == id and row:IsShown() then row.more.scripts.OnClick(row.more) return lastMenu end
+    end
+end
+local function pickPlace(query)
+    local picker = ns.PlacePicker
+    assert(picker:IsOpen(), 'the picker is open')
+    picker:SetQuery(query)
+    assert(picker:ChooseSelected())
+    settle()
+end
+
+step('several locations: add them from the menu, arrive at any, tick once', function()
+    popup():Hide()
+    moveTo(1437, '', 0.9, 0.9)
+    zone()
+    popup():Hide()
+    local _, task = ns.AddTask('Deposit gold', { kind = 'zone', mapID = 1453, zone = 'Stormwind City', label = 'Stormwind City' })
+    ns.List:Open()
+    settle()
+    menuItem(openTaskMenu(task.id), 'Add another location...').choose()
+    assert(ns.PlacePicker.frame.title:GetText() == 'Add a location')
+    pickPlace('Elwynn Forest')
+    assert(#ns.Places.Of(ns.tasks:Get(task.id)) == 2)
+
+    local shown = {}
+    for _, row in ipairs(ns.List.rows) do
+        if row:IsShown() and row.taskID == task.id then shown[#shown + 1] = row.meta:GetText() end
+    end
+    table.sort(shown)
+    assert(#shown == 2 and shown[1] == 'Also in Elwynn Forest' and shown[2] == 'Also in Stormwind City',
+        'a row in each zone: ' .. table.concat(shown, ' | '))
+
+    -- Straight from one to the other: it comes up in both.
+    local function announced()
+        local ids = {}
+        for _, id in ipairs(ns.Popup.ids) do ids[id] = true end
+        return popup():IsShown() and ids[task.id] == true
+    end
+    moveTo(1429, '', 0.9, 0.9)
+    zone()
+    assert(announced(), 'in Elwynn')
+    popup():Hide()
+    moveTo(1453, '', 0.9, 0.9)
+    zone()
+    assert(announced(), 'and in Stormwind')
+    popup():Hide()
+
+    -- Waypoints and removal are per location.
+    local menu = openTaskMenu(task.id)
+    local waypoints = menuLabel(menu, 'Set waypoint')
+    assert(#waypoints.rows == 2 and waypoints.rows[2].label == 'Elwynn Forest...')
+    waypoints.rows[2].choose()
+    assert(WorldMapFrame:GetMapID() == 1429, 'the map opens at that location')
+    mapPin = { mapID = 1429, x = 0.3, y = 0.4 }
+    W.event('USER_WAYPOINT_UPDATED')
+    WorldMapFrame:Hide()
+    local saved = ns.tasks:Get(task.id)
+    assert(saved.waypoint == nil and saved.alsoAt[1].waypoint.x == 0.3)
+
+    ns.Command('SetDone', task.id, true)
+    settle()
+    for _, row in ipairs(ns.List.rows) do
+        assert(not (row:IsShown() and row.taskID == task.id) or row.check:GetChecked(), 'ticked everywhere')
+    end
+    ns.Command('SetDone', task.id, false)
+    settle()
+    local remove = menuLabel(openTaskMenu(task.id), 'Remove location')
+    assert(#remove.rows == 3 and remove.rows[3].label == 'All locations')
+    remove.rows[1].choose()
+    settle()
+    saved = ns.tasks:Get(task.id)
+    assert(saved.place.mapID == 1429 and saved.alsoAt == nil)
+    ns.Command('Remove', task.id)
+    ns.List.frame:Hide()
+    settle()
+end)
+
+step('a map marker opens the list at the zone it marks', function()
+    for _, other in ipairs(ns.tasks:All()) do
+        if ns.Places.Find(other, 'zone:1437') or (other.place and other.place.mapID == 1437) then ns.Command('Remove', other.id) end
+    end
+    local _, task = ns.AddTask('Buy arrows', { kind = 'zone', mapID = 1453, zone = 'Stormwind City', label = 'Stormwind City' })
+    ns.Command('AddPlace', task.id, { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' })
+    ns.List:Open()
+    settle()
+    showMap(13)
+    for _, pin in ipairs(ns.MapPins._world.pins) do
+        if pin:IsShown() and pin.data.key == 'zone:1437' then pin.scripts.OnClick(pin, 'LeftButton') end
+    end
+    assert(ns.List.headerByKey['Wetlands'].band.alpha == 0.40, 'the Wetlands, not the first location')
+    settle(1.5)
+    WorldMapFrame:Hide()
+    ns.Command('Remove', task.id)
+    ns.List.frame:Hide()
+    settle()
+end)
+
+step('Shift-click picks the rows between, with a task shown in two zones', function()
+    ns.List:Open()
+    ns.List:SetSelecting(true)
+    ns.List.order = { 71, 72, 73, 71, 74 }
+    local isShift = IsShiftKeyDown
+    IsShiftKeyDown = function() return true end
+    local render = ns.List.Render
+    ns.List.Render = function() end
+    ns.List.anchor = 71
+    ns.List:ClickSelect(74, 5)
+    IsShiftKeyDown, ns.List.Render = isShift, render
+    local picked = ns.List.selected
+    assert(picked[71] and picked[74] and not picked[72] and not picked[73], 'from the nearest row, not the far one')
+    ns.List:SetSelecting(false)
+    ns.List.frame:Hide()
+end)
+
+step('duplicate a quest: each copy has its place, and all follow the quest', function()
+    local Quests = ns.Quests
+    table.insert(questLog, 2, { title = 'Hides for Everyone', questID = 600 })
+    assert(Quests.Add(600))
+    ns.List:Open()
+    settle()
+    local first = questTask(600)
+    menuItem(openTaskMenu(first.id), 'Duplicate').choose()
+    assert(ns.PlacePicker.frame.title:GetText() == 'Location for the copy')
+    pickPlace('Wetlands')
+    local copies = Quests.TasksFor(600)
+    assert(#copies == 2 and copies[1].place.mapID == 1429 and copies[2].place.mapID == 1437)
+    local ok, why = Quests.Add(600, true)
+    assert(not ok and why == 'already', 'adding it from the log still makes no copy')
+
+    -- Objectives done: one goes to the turn-in, the other is ticked.
+    questComplete[600], questPOIs[600] = true, { mapID = 1429, x = 0.2, y = 0.2 }
+    W.event('QUEST_LOG_UPDATE')
+    settle(0.7)
+    copies = Quests.TasksFor(600)
+    assert(copies[1].place.kind == 'spot' and not copies[1].done and copies[2].done)
+    ns.Command('SetDone', copies[2].id, false)
+    W.event('QUEST_LOG_UPDATE')
+    settle(0.7)
+    copies = Quests.TasksFor(600)
+    assert(not copies[2].done and copies[2].place.mapID == 1437, 'unticking it is respected')
+
+    dropQuest(600)
+    W.event('QUEST_TURNED_IN', 600, 100, 0)
+    settle(0.7)
+    copies = Quests.TasksFor(600)
+    assert(copies[1].done and copies[2].done, 'turned in: every copy is ticked')
+
+    table.insert(questLog, 2, { title = 'Lost Necklace', questID = 601 })
+    assert(Quests.Add(601))
+    assert(ns.Command('Duplicate', questTask(601).id, true))
+    dropQuest(601)
+    W.event('QUEST_REMOVED', 601, false)
+    settle(0.7)
+    assert(#Quests.TasksFor(601) == 0, 'abandoned: every copy is deleted')
+    ns.List.frame:Hide()
 end)
 
 step('no errors reported', function()
