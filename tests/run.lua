@@ -701,7 +701,7 @@ end)
 test('share: damaged, foreign and newer text is refused with the reason', function()
     local text = ns.Share.Encode(sharedTasks())
     local function why(input) local tasks, err = ns.Share.Decode(input); assert(tasks == nil); return err end
-    assert(why('hello'):find("isn't a Wanderlist list"))
+    assert(why('hello'):find("isn't a Wanderlist code"))
     assert(why(text:sub(1, -20)):find('missing or changed'))
     assert(why((text:gsub('^WL1:(.)', function(c) return 'WL1:' .. (c == 'A' and 'B' or 'A') end))):find('missing or changed'))
     assert(why((text:gsub('^WL1', 'WL2'))):find('newer version'))

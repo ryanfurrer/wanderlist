@@ -1,9 +1,9 @@
 -- Tasks as text, to send to someone and to add from (Core/Share.lua):
---   Copy 12 tasks as text              [X]     Add tasks from text                [X]
---   Press Ctrl+C, then paste it in...          Paste the text you were sent.
+--   Export 12 tasks                    [X]     Import tasks                       [X]
+--   Press Ctrl+C, then paste it in...          Paste a code exported...
 --   [ WL1:dAlTZWxsIGhlcmJz...           ]      [ WL1:dAlTZWxsIGhlcmJz...           ]
 --   640 characters, fits in one...             Sell herbs, Buy fish and 10 more
---                               [Close]                     [Cancel] [Add 12 tasks]
+--                               [Close]                     [Cancel] [Import 12 tasks]
 local _, ns = ...
 local app, Kit, Share, Match = ns.app, ns.Kit, ns.Share, ns.Match
 
@@ -94,20 +94,20 @@ function ShareText:BuildCopy()
 end
 
 function ShareText:OpenCopy(tasks)
-    if #tasks == 0 then return ns.Notify('There are no open tasks to copy.') end
+    if #tasks == 0 then return ns.Notify('There are no open tasks to export.') end
     local text, err = Share.Encode(tasks)
     if not text then return ns.Notify(err) end
     if self.add then self.add:Hide() end
     local f = self:BuildCopy()
     self.text = text
-    f.title:SetText('Copy ' .. tasksLabel(#tasks) .. ' as text')
+    f.title:SetText('Export ' .. tasksLabel(#tasks))
     f.hint:SetText('Press ' .. (IsMacClient and IsMacClient() and 'Command' or 'Ctrl')
-        .. '+C, then paste it in a message. Anyone with Wanderlist can add the tasks with /wl import.')
+        .. '+C, then paste it in a message. Anyone with Wanderlist can import the tasks with /wl import.')
     f.box:SetText(text)
     f.box:SetCursorPosition(0)
     local size = digits(#text) .. ' characters. '
     f.status:SetText(size .. (#text <= DISCORD_LIMIT and 'It fits in one Discord message.'
-        or 'Too long for one Discord message: send it as a file, or copy fewer tasks.'))
+        or 'Too long for one Discord message: send it as a file, or export fewer tasks.'))
     open(f)
     f.box:HighlightText()
 end
@@ -125,13 +125,13 @@ end
 
 function ShareText:BuildAdd()
     if self.add then return self.add end
-    local f = window('WanderlistAddFromText', 'Add tasks from text')
+    local f = window('WanderlistAddFromText', 'Import tasks')
     self.add = f
-    f.hint:SetText('Paste text copied from Wanderlist.')
+    f.hint:SetText('Paste a code exported from Wanderlist.')
     Kit.Placeholder(f.box, 'WL1:...')
     f.box:HookScript('OnTextChanged', function(box) self:Read(box:GetText()) end)
     f.box:SetScript('OnEnterPressed', function() self:Submit() end)
-    f.submit = Kit.Button(f, { label = 'Add', width = 112, primary = true, onClick = function() self:Submit() end })
+    f.submit = Kit.Button(f, { label = 'Import', width = 124, primary = true, onClick = function() self:Submit() end })
     f.submit:SetPoint('BOTTOMRIGHT', -PAD, PAD)
     f.cancel = Kit.Button(f, { label = 'Cancel', variant = 'secondary', onClick = function() f:Hide() end })
     f.cancel:SetPoint('RIGHT', f.submit, 'LEFT', -8, 0)
@@ -169,7 +169,7 @@ function ShareText:Read(text)
             local notes = {}
             if already > 0 then
                 notes[#notes + 1] = count == 0 and 'Everything in it is already on your list.'
-                    or tasksLabel(already) .. ' already on your list won\'t be added again.'
+                    or tasksLabel(already) .. ' already on your list won\'t be imported again.'
             end
             if result > 0 then notes[#notes + 1] = tasksLabel(result) .. ' couldn\'t be read. Try updating Wanderlist.' end
             if count > 0 then table.insert(notes, 1, named(new)) end
@@ -179,7 +179,7 @@ function ShareText:Read(text)
         end
     end
     f.status:SetText(status)
-    f.submit.label:SetText(count > 0 and 'Add ' .. tasksLabel(count) or 'Add')
+    f.submit.label:SetText(count > 0 and 'Import ' .. tasksLabel(count) or 'Import')
     f.submit:SetEnabled(count > 0)
 end
 
@@ -199,5 +199,5 @@ function ShareText:Submit()
     local ok, added = ns.Command('AddMany', self.new, owner)
     if not ok then return end
     self.add:Hide()
-    ns.Notify('Added ' .. tasksLabel(added) .. ' to your list.')
+    ns.Notify('Imported ' .. tasksLabel(added) .. '.')
 end
