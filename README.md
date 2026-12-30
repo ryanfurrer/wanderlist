@@ -35,6 +35,7 @@ Or copy the `Wanderlist` folder into `World of Warcraft\_forever_\Interface\AddO
 | `/wanderlist here` | Show or hide the popup for where you are |
 | `/wanderlist here <task>` | Add a task pinned to where you are |
 | `/wanderlist quests` | Add quests from your quest log |
+| `/wanderlist reagents` | Add what your tracked recipes still need |
 | `/wanderlist export` | Export your open tasks to share |
 | `/wanderlist import` | Add tasks someone exported |
 | `/wanderlist new` | See what changed in this version |
@@ -249,6 +250,12 @@ as checked; when none are known, the task has no location.
 
 The last two leave out the other faction's starting areas.
 
+**Recipes**: track recipes in your profession's window, then type
+`/wl reagents` (or right-click a recipe in the game's tracker). Every reagent
+your bags don't have enough of becomes a task, with the amounts for all your
+tracked recipes added up. Ones already on your list are left as they are. Reagents with known farming spots
+start with "Gather", the rest with "Get".
+
 **Exporting and importing**: pick tasks, then **Share... > Export...** (or
 `/wl export` for every open task) gives a code to send, on Discord say.
 Whoever gets it types `/wl import` (or Settings > General > **Import
@@ -376,6 +383,7 @@ Wanderlist/
   Schedule.lua         Midnight, the daily and weekly resets, the login reminder (all C_DateAndTime calls)
   Shopping.lua         Items in task boxes, and counting your bags (all C_Item calls)
   Farming.lua          Farming spots: learns from loot, reads GatherMate2 (all its calls)
+  Recipes.lua          Tracked recipes' missing reagents (all C_TradeSkillUI calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Kit.lua           Shared window/button/text/scroll helpers
   UI/ListWindow.lua    Task list window

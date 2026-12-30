@@ -42,6 +42,7 @@ Made for **WoW Forever**.
 - **Farming goals.** Type "Gather 40 Copper Ore" and pick from zones to try.
   Wanderlist remembers where you've looted it, uses GatherMate2's nodes if you
   have it, and starts you off with a short list for ores and herbs.
+- **Recipes.** Track a recipe, then add everything you're short of in one go.
 - **Due dates and repeats.** Give a task a date, or have it come back at every
   daily or weekly reset.
 - **Share with friends.** Export tasks as a code, send it on Discord, and
@@ -65,6 +66,7 @@ Made for **WoW Forever**.
 - `/wanderlist here` - show or hide the popup for where you are
 - `/wanderlist here <task>` - add a task pinned to where you are
 - `/wanderlist quests` - add quests from your quest log
+- `/wanderlist reagents` - add what your tracked recipes still need
 - `/wanderlist export` - export your open tasks to share
 - `/wanderlist import` - add tasks someone exported
 - `/wanderlist new` - see what changed in this version

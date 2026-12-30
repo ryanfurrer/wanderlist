@@ -3077,6 +3077,46 @@ step('when: due dates and repeats, from the menu to the reset', function()
     settle()
 end)
 
+step('recipes: missing reagents of all tracked recipes become tasks', function()
+    local before = #ns.tasks:All()
+    local command
+    for key, fn in pairs(SlashCmdList) do
+        if key:lower():find('wanderlist', 1, true) then command = fn end
+    end
+    command('reagents')
+    assert(chat[#chat]:find("aren't tracking any recipes", 1, true), chat[#chat])
+    local function slot(itemID, count, required, reagentType)
+        return { required = required ~= false, reagentType = reagentType or 1, quantityRequired = count, reagents = { { itemID = itemID } } }
+    end
+    local SCHEMATICS = {
+        [1] = { reagentSlotSchematics = { slot(2770, 4), slot(2840, 2), slot(2841, 1, false) } },
+        [2] = { reagentSlotSchematics = { slot(2770, 6), slot(4306, 3), slot(2842, 1, true, 0) } },
+    }
+    local names = { [2770] = 'Copper Ore', [4306] = 'Silk Cloth' }
+    local requested
+    C_TradeSkillUI = {
+        GetRecipesTracked = function() return { 1, 2 } end,
+        GetRecipeSchematic = function(recipeID) return SCHEMATICS[recipeID] end,
+    }
+    C_Item.GetItemNameByID = function(itemID) return names[itemID] end
+    C_Item.RequestLoadItemDataByID = function(itemID) requested = itemID end
+    bags = { [4306] = 3, [2770] = 5 }
+    command('reagents')
+    local all = ns.tasks:All()
+    assert(#all == before + 1 and all[#all].text == 'Gather 10 Copper Ore', all[#all].text)
+    assert(all[#all].item.count == 10, 'added up over the recipes')
+    assert(requested == 2840 and chat[#chat]:find('Try again in a moment', 1, true), 'a name still loading')
+    names[2840] = 'Copper Bar'
+    command('reagents')
+    all = ns.tasks:All()
+    assert(#all == before + 2 and all[#all].text == 'Get 2 Copper Bar', all[#all].text)
+    command('reagents')
+    assert(#ns.tasks:All() == before + 2 and chat[#chat]:find('Nothing to add', 1, true), chat[#chat])
+    ns.Command('Remove', all[#all].id)
+    ns.Command('Remove', all[#all - 1].id)
+    C_TradeSkillUI, bags = nil, {}
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do

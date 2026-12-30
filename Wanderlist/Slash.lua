@@ -8,6 +8,7 @@ local HELP = {
     '/wanderlist here - show or hide the tasks for where you are',
     '/wanderlist here <task> - add a task pinned to where you are',
     '/wanderlist quests - add quests from your quest log',
+    '/wanderlist reagents - add what your tracked recipes still need',
     '/wanderlist export - export your open tasks to share',
     '/wanderlist import - add tasks someone exported',
     '/wanderlist new - see what changed in this version',
@@ -32,6 +33,8 @@ local function handle(input)
         ns.WhatsNew:Open()
     elseif command == 'quests' then
         ns.QuestPicker:Toggle()
+    elseif command == 'reagents' then
+        ns.Recipes.AddMissing()
     elseif command == 'export' then
         ns.ShareText:CopyAll()
     elseif command == 'import' then

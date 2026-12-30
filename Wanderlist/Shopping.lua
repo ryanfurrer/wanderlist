@@ -28,6 +28,14 @@ function Shopping.Count(itemID)
     return ok and V.Number(count) and count or nil
 end
 
+-- An item's name, or nil while the game hasn't loaded it (this asks it to).
+function Shopping.Name(itemID)
+    local ok, name = pcall(C_Item.GetItemNameByID, itemID)
+    if ok and V.Readable(name) and type(name) == 'string' and name ~= '' then return name end
+    pcall(C_Item.RequestLoadItemDataByID, itemID)
+    return nil
+end
+
 -- '12 of 20 in your bags', or nil for a task without an item (or done).
 function Shopping.Progress(task)
     local count = task.item and not task.done and Shopping.Count(task.item.id)
