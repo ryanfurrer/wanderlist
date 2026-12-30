@@ -5,7 +5,7 @@ ns = ns or {}
 
 local Store = {}
 ns.TaskStore = Store
-local Places, Items = ns.Places, ns.Items
+local Places, Items, Due = ns.Places, ns.Items, ns.Due
 
 Store.VERSION = 1
 Store.MAX_TEXT = 200
@@ -87,6 +87,7 @@ end
 -- A task made from a quest keeps its quest ID (quest), and questTurnIn once
 -- Wanderlist has moved it to where the quest is turned in (see Quests.lua).
 -- item is what a shopping task is to buy (see Core/Items.lua).
+-- due or repeats (never both) is when it's for (see Core/Due.lua).
 -- alsoAt holds the task's other locations (see Core/Places.lua).
 local function copyTask(task)
     local alsoAt
@@ -100,7 +101,7 @@ local function copyTask(task)
         id = task.id, text = task.text, done = task.done, created = task.created,
         completed = task.completed, owner = task.owner, place = copyPlace(task.place),
         quest = task.quest, questTurnIn = task.questTurnIn, waypoint = copyWaypoint(task.waypoint),
-        alsoAt = alsoAt, item = Items.Copy(task.item),
+        alsoAt = alsoAt, item = Items.Copy(task.item), due = task.due, repeats = task.repeats,
     }
 end
 
@@ -113,6 +114,14 @@ local function setLocations(task, locations)
             task.alsoAt[index - 1] = { place = locations[index].place, waypoint = locations[index].waypoint }
         end
     end
+end
+
+-- Whether a task can have this date and repeat (either may be nil, not both set).
+function Store.ValidWhen(due, repeats)
+    if due ~= nil and repeats ~= nil then return false, "A repeating task can't have a due date." end
+    if due ~= nil and not Due.Valid(due) then return false, 'Invalid due date.' end
+    if repeats ~= nil and not Due.REPEATS[repeats] then return false, 'Invalid repeat.' end
+    return true
 end
 
 local function validQuest(quest)
@@ -154,6 +163,11 @@ function Store.Normalize(saved)
                     invalid[#invalid + 1] = { reason = 'item', task = task }
                 end
                 if clean.quest and task.questTurnIn == true then clean.questTurnIn = true end
+                if Store.ValidWhen(task.due, task.repeats) and not (clean.quest and task.repeats) then
+                    clean.due, clean.repeats = task.due, task.repeats
+                else
+                    invalid[#invalid + 1] = { reason = 'when', task = task }
+                end
                 local locations, known = {}, {}
                 local function addLocation(saved)
                     local place, waypoint
@@ -292,7 +306,7 @@ function Methods:Add(text, options)
 end
 
 -- Adds several tasks at once, or none if any is invalid.
--- tasks: { { text, item?, locations = { { place, waypoint? }, ... } }, ... }
+-- tasks: { { text, item?, due?, repeats?, locations = { { place, waypoint? }, ... } }, ... }
 -- Returns true and how many.
 function Methods:AddMany(tasks, owner)
     local ownerOK, ownerErr = checkOwner(owner)
@@ -302,6 +316,8 @@ function Methods:AddMany(tasks, owner)
         local text, err = cleanText(new.text)
         if not text then return false, err end
         if new.item ~= nil and not Items.Valid(new.item) then return false, 'Invalid item.' end
+        local whenOK, whenErr = Store.ValidWhen(new.due, new.repeats)
+        if not whenOK then return false, whenErr end
         local locations, known = {}, {}
         for _, location in ipairs(new.locations) do
             local ok, placeErr = Store.ValidPlace(location.place)
@@ -320,7 +336,7 @@ function Methods:AddMany(tasks, owner)
         end
         local task = {
             id = self.db.nextID + index - 1, text = text, done = false, created = self.clock(), owner = owner,
-            item = Items.Copy(new.item),
+            item = Items.Copy(new.item), due = new.due, repeats = new.repeats,
         }
         setLocations(task, locations)
         added[index] = task
@@ -369,6 +385,33 @@ function Methods:SetText(id, text, item)
     task.text = clean
     task.item = Items.Copy(item) or task.item and Items.FromText(task.item, clean)
     return changed(self)
+end
+
+-- When the task is for: a date or a repeat ('daily', 'weekly'), or neither.
+function Methods:SetWhen(id, due, repeats)
+    local task = find(self, id)
+    if not task then return false, 'That task no longer exists.' end
+    local ok, err = Store.ValidWhen(due, repeats)
+    if not ok then return false, err end
+    if repeats and task.quest then return false, "A quest's task can't repeat." end
+    task.due, task.repeats = due, repeats
+    return changed(self)
+end
+
+-- Unticks repeating tasks ticked before the last reset.
+-- since: { daily = when the last daily reset was, weekly = ... }; a missing one
+-- is not known, so its tasks stay as they are. Returns true and how many.
+function Methods:ReopenRepeating(since)
+    local reopened = 0
+    for _, task in ipairs(self.db.tasks) do
+        local reset = task.done and task.repeats and since[task.repeats]
+        if reset and (task.completed or 0) < reset then
+            task.done, task.completed = false, nil
+            reopened = reopened + 1
+        end
+    end
+    if reopened > 0 then changed(self) end
+    return true, reopened
 end
 
 -- Makes this the task's only location. Pass nil to remove them all.
@@ -478,12 +521,13 @@ function Methods:Remove(id)
     return changed(self)
 end
 
--- Removes completed tasks visible to `character` (nil = every completed task).
+-- Removes completed tasks visible to `character` (nil = every completed task),
+-- except repeating ones, which come back.
 function Methods:ClearCompleted(character)
     local kept, removed = {}, 0
     for _, task in ipairs(self.db.tasks) do
         local visible = character == nil or task.owner == nil or task.owner == character
-        if task.done and visible then
+        if task.done and visible and not task.repeats then
             removed = removed + 1
         else
             kept[#kept + 1] = task

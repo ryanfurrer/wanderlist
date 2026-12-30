@@ -5,6 +5,8 @@
 -- The base64 holds one record per line, fields split by tabs. A task's record
 -- is followed by its locations, each with its waypoint, if any:
 --   t  text
+--   d  YYYY-MM-DD         (when it's due)
+--   r  daily or weekly    (when it repeats)
 --   b  itemID  count  name   (what a shopping task is to buy)
 --   z  mapID  zone  label
 --   s  mapID  zone  subzone  label
@@ -115,6 +117,8 @@ function Share.Encode(tasks)
     end
     for _, task in ipairs(tasks) do
         add('t', task.text)
+        if task.due then add('d', task.due) end
+        if task.repeats then add('r', task.repeats) end
         if task.item then add('b', task.item.id, task.item.count, task.item.name) end
         for _, location in ipairs(Places.Of(task)) do
             add(WRITE[location.place.kind](location.place))
@@ -205,6 +209,9 @@ function Share.Decode(text)
         elseif task and fields[1] == 'b' then
             task.item = { id = id(fields[2]), count = id(fields[3]), name = name(fields[4]) }
             task.bad = task.bad or not Items.Valid(task.item)
+        elseif task and (fields[1] == 'd' or fields[1] == 'r') then
+            task[fields[1] == 'd' and 'due' or 'repeats'] = fields[2] or ''
+            task.bad = task.bad or not Store.ValidWhen(task.due, task.repeats)
         elseif task and fields[1] == 'w' then
             local location = task.locations[#task.locations]
             local point = { mapID = id(fields[2]), x = tonumber(fields[3]), y = tonumber(fields[4]), label = name(fields[5]) }

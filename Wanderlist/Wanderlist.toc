@@ -18,6 +18,7 @@ Libs\SomethingNeedDoing\Embed.xml
 # Plain-Lua domain: no WoW or SND calls, covered by tests\run.lua
 Core\Places.lua
 Core\Items.lua
+Core\Due.lua
 Core\TaskStore.lua
 Core\Farm.lua
 Core\Services.lua
@@ -46,6 +47,7 @@ Waypoints.lua
 
 # Interface
 UI\Kit.lua
+Schedule.lua
 Shopping.lua
 Farming.lua
 UI\PlacePicker.lua

@@ -4,6 +4,7 @@
 local ns = {}
 assert(loadfile('Wanderlist/Core/Places.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Items.lua'))('Wanderlist', ns)
+assert(loadfile('Wanderlist/Core/Due.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/TaskStore.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Farm.lua'))('Wanderlist', ns)
 assert(loadfile('Wanderlist/Core/Services.lua'))('Wanderlist', ns)
@@ -893,6 +894,65 @@ test('minimap offsets turn with the player and back', function()
         local x, y = Pins.MinimapPoint(view, Pins.MinimapOffset(view, 0.61, 0.43))
         assert(math.abs(x - 0.61) < 1e-9 and math.abs(y - 0.43) < 1e-9, 'round trip at ' .. facing)
     end
+end)
+
+test('due dates: calendar math holds over months, leap years and every weekday', function()
+    local Due = ns.Due
+    assert(Due.Add('2026-12-30', 3) == '2027-01-02' and Due.Add('2028-02-28', 1) == '2028-02-29')
+    assert(Due.Add('2027-02-28', 1) == '2027-03-01' and Due.Add('2027-01-01', -1) == '2026-12-31')
+    local day = '2026-01-01'
+    for offset = 0, 1500 do
+        local date = Due.Add(day, offset)
+        assert(Due.Valid(date), date)
+        local y, m, d = date:match('(%d+)-(%d+)-(%d+)')
+        assert(os.date('%A', os.time({ year = y, month = m, day = d, hour = 12 })) == Due.Weekday(date), date)
+    end
+    for _, bad in ipairs({ '2027-02-29', '2027-13-01', '2027-00-10', '2027-04-31', '27-01-01', '', 5 }) do
+        assert(not Due.Valid(bad), tostring(bad))
+    end
+end)
+
+test('due dates: the text says how near the day is', function()
+    local function text(date) return ns.Due.Text(date, '2026-12-30') end
+    assert(text('2026-12-30') == 'Due today' and text('2026-12-31') == 'Due tomorrow')
+    assert(text('2027-01-05') == 'Due Tuesday' and text('2027-01-06') == 'Due Jan 6, 2027')
+    assert(text('2026-12-29') == 'Was due yesterday' and text('2026-12-01') == 'Was due Dec 1')
+end)
+
+test('due dates: a repeating task comes back only after its own reset, and is never cleared', function()
+    local now = 1000
+    local store = Store.New(Store.Normalize(nil), function() return now end)
+    local ids = {}
+    for index, repeats in ipairs({ 'daily', 'weekly', false }) do
+        local _, task = store:Add('Task ' .. index)
+        ids[index] = task.id
+        assert(store:SetWhen(task.id, nil, repeats or nil))
+        store:SetDone(task.id, true)
+    end
+    local _, count = store:ReopenRepeating({ daily = 900, weekly = 500 })
+    assert(count == 0, 'ticked since the reset')
+    _, count = store:ReopenRepeating({ daily = 1001, weekly = 500 })
+    assert(count == 1 and not store:Get(ids[1]).done and store:Get(ids[2]).done and store:Get(ids[3]).done)
+    _, count = store:ClearCompleted(nil)
+    assert(count == 1 and store:Get(ids[2]) and not store:Get(ids[3]), 'a repeating task is coming back')
+    _, count = store:ReopenRepeating({})
+    assert(count == 0, 'an unknown reset changes nothing')
+end)
+
+test('due dates: a task has a date or a repeat, checked on every way in', function()
+    local store = newStore()
+    local _, task = store:Add('Quest', { quest = 5 })
+    assert(not store:SetWhen(task.id, nil, 'daily'), 'a quest follows its quest')
+    assert(store:SetWhen(task.id, '2027-01-02'))
+    assert(not store:SetWhen(task.id, '2027-01-02', 'daily') and not store:SetWhen(task.id, 'soon'))
+    assert(Store.Normalize(store.db).tasks[1].due == '2027-01-02')
+    local damaged = Store.Normalize({ version = 1, tasks = { { id = 1, text = 'x', due = 'soon' }, { id = 2, text = 'y', repeats = 'hourly' } } })
+    assert(damaged.tasks[1].due == nil and damaged.tasks[2].repeats == nil and #damaged.invalid == 2)
+    local _, chore = store:Add('Chore')
+    store:SetWhen(chore.id, nil, 'weekly')
+    local tasks = ns.Share.Decode(ns.Share.Encode(store:All()))
+    assert(tasks[1].due == '2027-01-02' and tasks[2].repeats == 'weekly')
+    assert(store:AddMany(tasks) and not store:AddMany({ { text = 'x', due = 'soon', locations = {} } }))
 end)
 
 local function zoneOf(mapID, name) return { kind = 'zone', mapID = mapID, zone = name, label = name } end

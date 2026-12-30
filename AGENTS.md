@@ -29,7 +29,8 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   `Locator.lua`, all `C_QuestLog` calls in `Quests.lua`, and all `OpenMapAPI`
   calls (another addon's world map) in `OpenMap.lua`, and all TomTom and
   WaypointUI calls in `Waypoints.lua`, all `C_Item` calls and item links
-  in `Shopping.lua`, and all loot-window and GatherMate2 calls in `Farming.lua`. Give every task box `ns.Shopping.Listen`. Guard native values
+  in `Shopping.lua`, all loot-window and GatherMate2 calls in `Farming.lua`,
+  and all `C_DateAndTime` calls in `Schedule.lua`. Give every task box `ns.Shopping.Listen`. Guard native values
   with `SND.Values.Number`/`Readable` and `pcall`. Map icon rules and the
   minimap's geometry are plain Lua in `Core/Pins.lua`.
 - Register every frame, font string and accent texture with SND
