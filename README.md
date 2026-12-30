@@ -123,7 +123,7 @@ In the list, type a task, pick a **Location**, and press **Add** (or Enter).
 Location and Add stay disabled until you've typed a task. The Location field
 is a combobox:
 
-- **Type in it to search** every zone and subzone in the game, from anywhere
+- **Type in it to search** every zone, subzone, dungeon and raid in the game, from anywhere
   ("gold" finds Goldshire, "menethil" finds Menethil Harbor and Menethil Keep).
 - **Click it or press Down** for the quick choices: **where you are** (zone,
   subzone, or this exact spot) and your **map pin** (the waypoint placed by
@@ -222,14 +222,17 @@ the task isn't added (you get a chat message) rather than being shared by mistak
 | Zone | You're anywhere in the zone, including caves and buildings inside it | Stored by map ID, so it works in any game language |
 | Subzone | You're in that named subzone (e.g. Goldshire, or a city district like Trade District) of that zone | Stored by name. Subzone names come from the client in your language; city district names are English only for now |
 | Spot | You're within the radius (default 40 yards) of a point | From where you stand or from your map pin. Checked once a second, only while you're on a map with a spot task. Not available in instances |
+| Dungeon or raid | You're inside it, at any difficulty | Stored by instance ID, so it works in any game language. Being at the entrance doesn't count |
 
 Shift+Enter and `/wanderlist here` use the precision chosen in settings (default:
 the whole zone; Subzone falls back to the zone when you aren't in a named subzone).
 
-Dungeons and raids aren't places yet. Search only finds a dungeon when the
-outdoor area around its entrance shares its name (Razorfen Kraul in The
-Barrens, Gnomeregan in Dun Morogh). Instanced maps like The Stockade aren't
-part of any zone in the game's tables, so they're missing.
+Inside a dungeon or raid, "where you are" is always the whole dungeon or raid:
+the game has no maps for them, so there are no subzones or spots to pin. For
+the same reason they have no map marker. **Set waypoint...** still works: pick
+the entrance on the map once and the task remembers it. Where the outdoor area
+around an entrance shares the dungeon's name (Razorfen Kraul in The Barrens),
+search lists both: "Dungeon" is inside, "The Barrens" is outside.
 
 ### When the popup appears
 
@@ -301,7 +304,7 @@ Wanderlist/
   Core/Groups.lua      Task list sections per zone (plain Lua, unit tested)
   Core/Pins.lua        Map icons per place, and the minimap's math (plain Lua, unit tested)
   Core/Changelog.lua   Which release notes to show after an update (plain Lua, unit tested)
-  Data/Areas.lua       Every zone and its subzones (generated, don't edit)
+  Data/Areas.lua       Every zone and its subzones, dungeon and raid (generated, don't edit)
   Data/Changelog.lua   CHANGELOG.md for the game (generated, don't edit)
   App.lua              SND app, settings, skins, task commands
   Locator.lua          Reads the player's location and the maps (all C_Map calls)
@@ -357,7 +360,8 @@ Saved data:
 
 The game API can name an area but can't list a zone's subzones, so
 `Data/Areas.lua` is generated from the client's own tables (AreaTable,
-WMOAreaTable for city districts, UiMap, UiMapAssignment) as exported by
+WMOAreaTable for city districts, UiMap, UiMapAssignment, and
+GroupFinderActivity and Map for dungeons and raids) as exported by
 [wago.tools](https://wago.tools) for WoW Forever (product `wowf`). After a game
 patch, `python tools/update-for-patch.py` regenerates it along with everything
 else (see [MAINTAINING.md](MAINTAINING.md)). To regenerate only the data:
@@ -390,7 +394,6 @@ Releases: see [MAINTAINING.md](MAINTAINING.md#releasing-a-version).
 ## Not done yet
 
 - Only lightly tested in the game client so far.
-- Dungeons and raids can't be picked as places yet.
 - No drag-to-reorder, due dates or categories.
 - Subzone pins match by name, so they don't carry over if you change the game's language.
 - City district names in search are English only (other languages would need locale exports from wago.tools).

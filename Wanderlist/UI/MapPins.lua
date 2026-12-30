@@ -256,7 +256,7 @@ function MapPins.StitchedPins(host, map)
     for _, task in ipairs(tasks) do
         for _, location in ipairs(task.done and {} or Places.Of(task)) do
             local mapID = location.place.mapID
-            if not seen[mapID] then
+            if mapID and not seen[mapID] then
                 seen[mapID] = true
                 zones[#zones + 1] = mapID
             end
@@ -303,7 +303,7 @@ function MapPins.StitchedPins(host, map)
     for _, task in ipairs(tasks) do
         for _, location in ipairs(Places.Of(task)) do
             local place = location.place
-            if overview[place.mapID] and not (placed[task.id] and placed[task.id][Places.Key(place)]) then
+            if place.mapID and overview[place.mapID] and not (placed[task.id] and placed[task.id][Places.Key(place)]) then
                 zoneTasks[#zoneTasks + 1] = { id = task.id, done = task.done, owner = task.owner, quest = task.quest, place = place }
             end
         end
@@ -431,7 +431,7 @@ function MapPins.RefreshMinimap()
     hideAll(mini)
     local here = Minimap and app:Get('minimapIcons') and Locator.Here()
     local data = {}
-    if here then
+    if here and here.zoneMapID then
         mini.mapID = here.zoneMapID
         data = Pins.ForMap(openTasks(), ns.CharacterKey(), here.zoneMapID, lookupFor(here.zoneMapID, false))
         fill(mini, Minimap, data)

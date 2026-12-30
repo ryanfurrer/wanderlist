@@ -23,7 +23,8 @@ end
 --   childCenter(zoneMapID) -> x, y | nil   the middle of that zone on this map
 --   subzoneCenter(subzone) -> x, y | nil   the middle of a subzone of this map
 --   spotOn(place) -> x, y | nil            a spot's point on this map
--- A task with several locations has an icon at each.
+-- A task with several locations has an icon at each. Dungeons and raids aren't
+-- on any map, so they have none.
 -- Returns { { key, kind, x, y, label, section, ids = { taskID, ... },
 -- shows = { [task id] = { [place key] = true } } }, ... }, in the order the
 -- tasks come. section: the list section (Groups.KeyOfPlace) of its places.
@@ -47,6 +48,7 @@ function Pins.ForMap(tasks, character, mapID, lookup)
         add(string.format('%s:%.4f:%.4f', kind, x, y), kind, x, y, place.label, task, place)
     end
     local function addPlace(task, place)
+        if place.kind == 'instance' then return end
         if place.mapID == mapID then
             if place.kind == 'subzone' and lookup.subzoneCenter then
                 local x, y = lookup.subzoneCenter(place.subzone)

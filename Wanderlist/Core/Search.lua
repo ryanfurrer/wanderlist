@@ -1,9 +1,10 @@
 -- Type-to-search over places. Plain Lua only.
 --
--- entries: { { name = 'Goldshire', detail = 'Elwynn Forest', zone = true|nil, ... }, ... }
--- Every word typed must appear in the entry's name or detail. Best matches first:
+-- entries: { { name = 'Goldshire', detail = 'Elwynn Forest', zone = true|nil, instance = true|nil,
+--   aliases = { other names }|nil, ... }, ... }
+-- Every word typed must appear in the entry's name, detail or aliases. Best matches first:
 -- exact name, name prefix, a word in the name starting with the query, then
--- anything else. Zones win ties over subzones, then alphabetical.
+-- anything else. Zones win ties, then dungeons and raids, then alphabetical.
 local _, ns = ...
 ns = ns or {}
 
@@ -43,7 +44,11 @@ local function score(name, haystack, query, tokens)
         if startsWith(word, tokens[1]) then return 2 end
     end
     if name:find(tokens[1], 1, true) then return 3 end
-    return 4 -- matched only through the detail (e.g. the zone name)
+    return 4 -- matched only through the detail (e.g. the zone name) or an alias
+end
+
+local function size(entry)
+    return entry.zone and 2 or entry.instance and 1 or 0
 end
 
 -- Adds normalized search keys to entries in place. Call once per entry list.
@@ -51,6 +56,7 @@ function Search.Prepare(entries)
     for _, entry in ipairs(entries) do
         entry.key = Search.Normalize(entry.name)
         entry.haystack = entry.key .. ' ' .. Search.Normalize(entry.detail)
+            .. ' ' .. Search.Normalize(table.concat(entry.aliases or {}, ' '))
     end
     return entries
 end
@@ -66,8 +72,8 @@ function Search.Find(entries, query, limit)
     end
     table.sort(hits, function(a, b)
         if a.rank ~= b.rank then return a.rank < b.rank end
-        local aZone, bZone = a.entry.zone == true, b.entry.zone == true
-        if aZone ~= bZone then return aZone end
+        local aSize, bSize = size(a.entry), size(b.entry)
+        if aSize ~= bSize then return aSize > bSize end
         if a.entry.key ~= b.entry.key then return a.entry.key < b.entry.key end
         return Search.Normalize(a.entry.detail) < Search.Normalize(b.entry.detail)
     end)

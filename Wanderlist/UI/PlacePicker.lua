@@ -1,4 +1,4 @@
--- Location pickers. Both search every zone and subzone, or offer where you are
+-- Location pickers. Both search every zone, subzone, dungeon and raid, or offer where you are
 -- and your map pin, and share this code:
 --   ns.PlacePicker    a dialog with its own search box, opened beside a button
 --                     (a task's "Set location..."). Up/Down or Tab move the
@@ -64,7 +64,7 @@ function Picker:Build()
         input.placeholder:SetPoint('LEFT', 8, 0)
         input.placeholder:SetPoint('RIGHT', -8, 0)
         input.placeholder:SetWordWrap(false)
-        input.placeholder:SetText('Search zones and subzones...')
+        input.placeholder:SetText('Search for a place...')
         input:HookScript('OnTextChanged', function(box)
             box.placeholder:SetShown(box:GetText() == '')
             self:SetQuery(box:GetText())
@@ -116,7 +116,9 @@ function Picker:QuickItems()
         items[#items + 1] = { name = 'No location', detail = 'The task is not tied to a place', none = true }
     end
     local here = ns.Locator.Here()
-    if here and here.zone ~= '' then
+    if here and here.instanceID then
+        items[#items + 1] = { name = here.zone, detail = 'Where you are: this ' .. here.instanceKind, capture = 'zone' }
+    elseif here and here.zone ~= '' then
         items[#items + 1] = { name = here.zone, detail = 'Where you are: whole zone', capture = 'zone' }
         if here.subzone ~= '' and here.subzone ~= here.zone then
             items[#items + 1] = { name = here.subzone, detail = 'Where you are: subzone of ' .. here.zone, capture = 'subzone' }
@@ -158,7 +160,7 @@ function Picker:Refresh()
         f.hint:SetText(#items == 0 and 'No matches' or (#items >= LIMIT and 'Showing the first ' .. LIMIT .. ' matches' or ' '))
     else
         items = self:QuickItems()
-        f.hint:SetText('Type to search every zone and subzone')
+        f.hint:SetText('Type to search zones, subzones, dungeons and raids')
     end
     self.items = items
     self.selected = 0

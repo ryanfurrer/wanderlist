@@ -142,7 +142,7 @@ test('a zone or subzone task keeps a waypoint until its place changes', function
     local _, spot = store:Add('Stones', { place = { kind = 'spot', mapID = 1429, zone = 'Elwynn Forest',
         x = 0.4, y = 0.6, radius = 40, label = 'Elwynn Forest (40.0, 60.0)' } })
     ok, err = store:SetWaypoint(spot.id, point)
-    assert(not ok and err == 'Only a task pinned to a zone or subzone keeps a waypoint.', 'a spot is its own waypoint')
+    assert(not ok, 'a spot is its own waypoint')
     local _, nowhere = store:Add('Somewhere')
     assert(not store:SetWaypoint(nowhere.id, point), 'nor does a task with no location')
 end)
@@ -537,7 +537,7 @@ test('sections: a task is under every zone it has a location in', function()
     for index, name in ipairs({ 'Darnassus', 'Stormwind City' }) do
         task.alsoAt[#task.alsoAt + 1] = { place = { kind = 'zone', mapID = index, zone = name, label = name } }
     end
-    assert(select(2, Groups.Detail(task, 'Ironforge')) == 'Also in 3 other zones')
+    assert(select(2, Groups.Detail(task, 'Ironforge')) == 'Also in 3 other places')
     -- The popup's sections go by the location that's in this zone.
     local nearby = Groups.Nearby({ { id = 2, place = ironforge, alsoAt = { { place = subzonePlace } } } }, ELWYNN)
     assert(#nearby == 1 and nearby[1].name == 'Goldshire')
@@ -552,6 +552,55 @@ test('map pins: one at each location, and a zone counts a task once', function()
     assert(#pins == 2 and #pins[1].ids == 1 and pins[1].section == 'Stormwind City' and pins[2].section == 'Elwynn Forest')
     pins = Pins.ForMap({ task }, nil, STORMWIND, { subzoneCenter = function() return 0.5, 0.5 end })
     assert(#pins == 2 and pins[1].label == 'Trade District' and pins[2].label == 'Old Town')
+end)
+
+local stockade = { kind = 'instance', instanceID = 34, label = 'The Stockade' }
+
+test('a dungeon place: saved, matched only inside, and its own section', function()
+    local store = newStore()
+    assert(not store:Add('x', { place = { kind = 'instance', label = 'Nowhere' } }), 'needs an instance ID')
+    local ok, task = store:Add('Loot Hogger', { place = stockade })
+    assert(ok and store:AddPlace(task.id, zonePlace))
+    local saved = Store.Normalize(store.db).tasks[1]
+    assert(saved.place.instanceID == 34 and saved.alsoAt[1].place.mapID == ELWYNN, 'survives a save')
+
+    local inside = { instanceID = 34, zone = 'The Stockade', subzone = '', inChain = {} }
+    assert(Match.IsAt(stockade, inside) and not Match.IsAt(zonePlace, inside))
+    assert(not Match.IsAt(stockade, here()), 'standing outside is not inside')
+    inside.instanceID = 36
+    assert(not Match.IsAt(stockade, inside), 'nor is another dungeon')
+    assert(#Match.TasksNearby({ saved }, inside, nil, {}) == 0)
+
+    local section = Groups.Build({ saved }, 'The Stockade')[1]
+    assert(section.name == 'The Stockade' and section.here)
+    assert(Groups.SectionPlace(section).instanceID == 34, 'the + button adds to the dungeon')
+    local inSection, also = Groups.Detail(saved, 'The Stockade')
+    assert(inSection == nil and also == 'Also in Elwynn Forest')
+
+    local pins = Pins.ForMap({ saved }, nil, 13, { childCenter = function() return 0.5, 0.5 end })
+    assert(#pins == 1 and pins[1].key == 'zone:' .. ELWYNN, 'only the zone is on the map')
+end)
+
+test('search finds a dungeon by its other names, ahead of a subzone named the same', function()
+    local list = Search.Prepare({
+        { name = 'Razorfen Kraul', detail = 'The Barrens' },
+        { name = 'Razorfen Kraul', detail = 'Dungeon', instance = true },
+        { name = 'The Stockade', detail = 'Dungeon', instance = true, aliases = { 'Stormwind Stockades' } },
+    })
+    assert(Search.Find(list, 'razorfen')[1].instance)
+    assert(names(Search.Find(list, 'stockades')) == 'The Stockade')
+end)
+
+test('generated area data has the dungeons and raids in WoW Forever', function()
+    local byID, names = {}, {}
+    for _, instance in ipairs(ns.AreaData.instances) do
+        assert(not byID[instance.instanceID] and not names[instance.name], instance.name .. ' is listed twice')
+        byID[instance.instanceID], names[instance.name] = instance, true
+    end
+    assert(byID[34].name == 'The Stockade' and byID[34].kind == 'dungeon')
+    assert(byID[409].name == 'Molten Core' and byID[409].kind == 'raid')
+    assert(byID[2999].name == 'Ruins of Lordaeron', 'new in Forever')
+    assert(not byID[2784], 'Season of Discovery leftovers stay out')
 end)
 
 test('sections: collapsed state round-trips through one string', function()

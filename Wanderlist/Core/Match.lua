@@ -3,6 +3,7 @@
 -- `here` is a location snapshot built by Locator.lua (or a test fixture):
 --   {
 --     mapID, zoneMapID, zone, subzone,
+--     instanceID,                            -- in a dungeon or raid, which has no maps: inChain is empty
 --     inChain = { [mapID] = true },          -- player's map and every parent map
 --     positionOn = function(mapID) -> x, y   -- player's 0..1 position on that map, or nil
 --     yardsBetween = function(mapID, x1, y1, x2, y2) -> yards or nil
@@ -25,6 +26,7 @@ end
 -- wasHere: whether this place matched on the previous check (for spot hysteresis).
 function Match.IsAt(place, here, wasHere)
     if type(place) ~= 'table' or type(here) ~= 'table' or not here.inChain then return false end
+    if place.kind == 'instance' then return here.instanceID == place.instanceID end
     if not here.inChain[place.mapID] then return false end
     if place.kind == 'zone' then return true end
     if place.kind == 'subzone' then

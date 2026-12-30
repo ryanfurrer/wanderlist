@@ -89,8 +89,12 @@ def unlua(text):
     return re.sub(r"\\(.)", r"\1", text)
 
 
+INSTANCES = "dungeons and raids"
+
+
 def read_areas():
-    """Returns (build, {zone name: set of subzone names}) from Areas.lua."""
+    """Returns (build, {zone name: set of subzone names}) from Areas.lua. Dungeons and
+    raids are listed as if they were the subzones of INSTANCES."""
     if not os.path.exists(AREAS):
         return None, {}
     text = read_text(AREAS)
@@ -100,6 +104,10 @@ def read_areas():
         zone = re.search(r"mapID = \d+, name = " + LUA_STRING, line)
         if zone:
             current = zones.setdefault(unlua(zone.group(1)), set())
+            continue
+        instance = re.search(r"instanceID = \d+, name = " + LUA_STRING, line)
+        if instance:
+            zones.setdefault(INSTANCES, set()).add(unlua(instance.group(1)))
             continue
         sub = re.search(r"\{ -?\d+, " + LUA_STRING + r" \}", line)
         if sub and current is not None:
@@ -242,7 +250,7 @@ def main():
         build_areas.main()
         _, after = read_areas()
         differences = describe_area_changes(before, after)
-        print("\n".join(differences) if differences else "  (same zones and subzones)")
+        print("\n".join(differences) if differences else "  (same zones, subzones, dungeons and raids)")
         changed = True
 
     # 4. Framework.
