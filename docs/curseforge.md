@@ -57,7 +57,8 @@ Made for **WoW Forever**.
 - **Resizable list.** Drag its corner; double-click the corner to reset it.
 - **Opens at login** (optional), so your list is there when you log in.
 - **What's new** after an update, so you know what changed (you can turn it off).
-- Minimap button (drag it around, or hide it) and an addon-menu entry.
+- Minimap button (drag it around, or hide it), an addon-menu entry, and a feed
+  for Titan Panel, ChocolateBar and other LibDataBroker displays.
 
 ## Commands
 

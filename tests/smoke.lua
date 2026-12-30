@@ -3117,6 +3117,35 @@ step('recipes: missing reagents of all tracked recipes become tasks', function()
     C_TradeSkillUI, bags = nil, {}
 end)
 
+step('broker feed: counts for Titan Panel and the like, only when one is there', function()
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    assert(ns.Launcher.feed == nil, 'no library, no feed')
+    local objects = {}
+    local real = LibStub
+    LibStub = function(name)
+        if name == 'LibDataBroker-1.1' then
+            return { NewDataObject = function(_, id, object) assert(not objects[id]); objects[id] = object; return object end }
+        end
+    end
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    settle()
+    local feed = objects.Wanderlist
+    local here, open = feed.text:match('^(%d+) here, (%d+) open$')
+    assert(here, feed.text)
+    ns.AddTask('Feed me', false)
+    settle()
+    assert(feed.text == here .. ' here, ' .. (open + 1) .. ' open', feed.text)
+    local shown = ns.List.frame:IsShown()
+    feed.OnClick(nil, 'LeftButton')
+    assert(ns.List.frame:IsShown() ~= shown, 'clicking opens the list')
+    feed.OnClick(nil, 'LeftButton')
+    local all = ns.tasks:All()
+    ns.Command('Remove', all[#all].id)
+    LibStub = real
+    settle()
+end)
+
 step('no errors reported', function()
     assert(#W.errors == 0, 'errors: ' .. table.concat(W.errors, ' | '))
     for _, entry in ipairs(app.log:Entries()) do
