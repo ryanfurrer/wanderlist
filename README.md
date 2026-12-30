@@ -217,6 +217,17 @@ The bank doesn't count, and if you already have enough when you add it, it
 waits until you get more. The number in the text is the count: edit the text to
 change it, and take the item's name out to make it an ordinary task.
 
+**When**: a task's menu (or the menu for several selected tasks) can give it a
+due date, or make it repeat; not both.
+
+- **Due dates** are days on your own computer's calendar. Within a section,
+  after tasks for where you are, dated tasks come first, soonest first. What's due today or
+  overdue is in the accent color. Logging in puts one line in chat: "Due today:
+  2 tasks. Overdue: 1 task."
+- **Every day** and **Every week** tasks come back unticked at the game's daily
+  or weekly reset, whether or not you're playing then. **Clear completed**
+  leaves them alone. A quest's task can't repeat: it follows its quest.
+
 **Farming goals**: type "Gather 40 Copper Ore" (or farm, mine, collect or
 pick, then a number and the name; "copper" will do for Copper Ore) for any ore or herb Wanderlist knows, or any
 material you've looted; for anything else, Shift-click the item as above. It
@@ -344,6 +355,7 @@ Wanderlist/
   Wanderlist.toc
   Core/Places.lua      A task's locations (plain Lua, unit tested)
   Core/Items.lua       What a shopping task's text says to buy (plain Lua, unit tested)
+  Core/Due.lua         Due dates and repeats (plain Lua, unit tested)
   Core/TaskStore.lua   Task data, validation, WanderlistDB (plain Lua, unit tested)
   Core/Farm.lua        Where to farm an item: learning, ranking, typed goals (plain Lua, unit tested)
   Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
@@ -361,6 +373,7 @@ Wanderlist/
   Locator.lua          Reads the player's location and the maps (all C_Map calls)
   Tracker.lua          Location events -> popup
   Quests.lua           Quests as tasks (all C_QuestLog calls), and the quest log's button and menu
+  Schedule.lua         Midnight, the daily and weekly resets, the login reminder (all C_DateAndTime calls)
   Shopping.lua         Items in task boxes, and counting your bags (all C_Item calls)
   Farming.lua          Farming spots: learns from loot, reads GatherMate2 (all its calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
@@ -449,6 +462,6 @@ Releases: see [MAINTAINING.md](MAINTAINING.md#releasing-a-version).
 ## Not done yet
 
 - Only lightly tested in the game client so far.
-- No drag-to-reorder, due dates or categories.
+- No drag-to-reorder or categories.
 - Subzone pins match by name, so they don't carry over if you change the game's language.
 - City district names in search are English only (other languages would need locale exports from wago.tools).

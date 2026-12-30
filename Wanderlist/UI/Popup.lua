@@ -206,8 +206,11 @@ function Popup:Render()
         row.check:SetChecked(task.done == true)
         row.check:SetEnabled(not self.preview)
         row.text:SetWidth(textWidth)
+        local lines = { Kit.Escape(task.text) }
+        lines[#lines + 1] = not self.preview and ns.Schedule.Describe(task) or nil
         local progress = ns.Shopping.Progress(task)
-        row.text:SetText(Kit.Escape(task.text) .. (progress and '\n' .. Kit.ColorText(progress, 'muted') or ''))
+        lines[#lines + 1] = progress and Kit.ColorText(progress, 'muted')
+        row.text:SetText(table.concat(lines, '\n'))
         row:SetAlpha(task.done and 0.55 or 1)
         -- The box lines up with the first line of text.
         local textY, checkY = Kit.FirstLineOffsets(row.text, CHECK)

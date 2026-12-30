@@ -90,6 +90,11 @@ local function decorate(node, baseCreateButton)
     function node:CreateTitle(label) local row = self:CreateButton(label); row.title = true; return row end
     function node:CreateDivider() end
     function node:CreateCheckbox(label, selected, choose) return self:CreateButton(label, choose) end
+    function node:CreateRadio(label, selected, choose)
+        local row = self:CreateButton(label, choose)
+        row.selected = selected
+        return row
+    end
     function node:SetEnabled(value) self.disabled = not value end
     function node:SetScrollMode(extent) self.scrollExtent = extent end
     return node
@@ -124,7 +129,14 @@ UISpecialFrames = {}
 SOUNDKIT = { MAP_PING = 1 }
 local sounds = 0
 function PlaySound() sounds = sounds + 1 end
-function time() return 1700000000 end
+local clock = 1700000000
+function time() return clock end
+date = os.date
+local resets = { daily = 3600, weekly = 90000 }
+C_DateAndTime = {
+    GetSecondsUntilDailyReset = function() return resets.daily end,
+    GetSecondsUntilWeeklyReset = function() return resets.weekly end,
+}
 function UnitName() return 'Tester' end
 function GetNormalizedRealmName() return 'Realm' end
 function IsShiftKeyDown() return false end
@@ -2990,6 +3002,74 @@ step('farming: a typed goal, spots from loot and GatherMate2, and the count', fu
     assert(labels() == 'Wetlands (looted once)', 'anything on an open task is remembered: ' .. labels())
     ns.Command('Remove', id)
     MAPS[1411], UnitFactionGroup, bags = nil, nil, {}
+    settle()
+end)
+
+step('when: due dates and repeats, from the menu to the reset', function()
+    local Due, today = ns.Due, ns.Schedule.Today()
+    assert(app:Set('showCompleted', true))
+    ns.List:Open()
+    ns.AddTask('Pay the guild', false)
+    local all = ns.tasks:All()
+    local id = all[#all].id
+    ns.AddTask('Undated', false)
+    all = ns.tasks:All()
+    local other = all[#all].id
+    local function choose(prefix, ids)
+        if ids then
+            ns.List:SetSelecting(true)
+            for _, each in ipairs(ids) do ns.List.selected[each] = true end
+            ns.List:OpenBulkMenu(UIParent)
+        else
+            ns.List:OpenMenu(UIParent, id)
+        end
+        local item = menuItem(menuItem(lastMenu, 'When'), prefix)
+        assert(item, prefix)
+        item.choose()
+        assert(item.selected(), prefix .. ' shows as chosen')
+        settle()
+    end
+    local function meta(taskID)
+        for _, row in ipairs(ns.List.rows) do
+            if row:IsShown() and row.taskID == taskID then return row.meta:IsShown() and row.meta:GetText() or '' end
+        end
+    end
+    choose('Due today')
+    assert(meta(id):find('|cff%x+Due today|r'), meta(id))
+    choose('Due today', { id, other })
+    assert(ns.tasks:Get(other).due == today, 'for several at once')
+    ns.List:SetSelecting(false)
+    ns.Command('SetWhen', other, Due.Add(today, -1))
+    W.event('PLAYER_ENTERING_WORLD', true, false)
+    settle()
+    assert(chat[#chat]:find('Due today: 1 task. Overdue: 1 task.', 1, true), chat[#chat])
+    choose(Due.Weekday(Due.Add(today, 8)) .. ', ')
+    assert(ns.tasks:Get(id).due == Due.Add(today, 8), 'a date later on')
+
+    choose('Every day')
+    assert(ns.tasks:Get(id).due == nil and meta(id):find('Every day', 1, true), meta(id))
+    ns.Command('SetDone', id, true)
+    settle()
+    assert(meta(id):find('Comes back at the daily reset', 1, true), meta(id))
+    ns.Command('ClearCompleted', ns.CharacterKey())
+    assert(ns.tasks:Get(id), 'clearing keeps what comes back')
+    clock, resets.daily = clock + 3600, 86400
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    settle()
+    assert(ns.tasks:Get(id).done == false, 'back after the reset')
+
+    resets.daily = 2
+    W.event('PLAYER_ENTERING_WORLD', false, false)
+    ns.Command('SetDone', id, true)
+    clock, resets.daily = clock + 7, 86395
+    settle(8)
+    assert(ns.tasks:Get(id).done == false, 'back at a reset while playing')
+    resets.daily = nil
+    ns.List:OpenMenu(UIParent, id)
+    assert(not menuItem(menuItem(lastMenu, 'When'), 'Every day'), 'not offered when the game does not know the reset')
+    ns.Command('Remove', id)
+    ns.Command('Remove', other)
+    ns.List.frame:Hide()
     settle()
 end)
 

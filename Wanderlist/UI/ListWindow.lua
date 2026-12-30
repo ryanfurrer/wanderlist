@@ -1,7 +1,7 @@
 -- The main task list: add, complete, edit, pin and delete tasks, in sections
 -- per zone that expand and collapse.
 local _, ns = ...
-local app, Kit, Match, Groups, Places = ns.app, ns.Kit, ns.Match, ns.Groups, ns.Places
+local app, Kit, Match, Groups, Places, Due = ns.app, ns.Kit, ns.Match, ns.Groups, ns.Places, ns.Due
 
 local List = { rows = {}, headers = {}, selected = {} }
 ns.List = List
@@ -27,6 +27,8 @@ local INDENT, CHECK, GAP = 8, 18, 8
 local TEXT_X = INDENT + CHECK + GAP
 local ACTION, ACTION_INSET = 24, 4
 local BAR = 14
+-- Weeks offered under "Due later" in a task's menu, after the next seven days.
+local WEEKS_AHEAD = 8
 -- The footer's height, and the selection bar above it while selecting.
 local FOOTER = 24
 -- The toolbar above the tasks, and the row of actions under it while selecting.
@@ -396,6 +398,8 @@ local function sortTasks(tasks, here)
         if a.done ~= b.done then return not a.done end
         local aHere, bHere = here[a.id] == true, here[b.id] == true
         if aHere ~= bHere then return aHere end
+        local sooner = Due.Before(a, b)
+        if sooner ~= nil then return sooner end
         return a.id < b.id
     end)
 end
@@ -424,7 +428,7 @@ function List:Render()
     for _, task in ipairs(ns.tasks and ns.tasks:All() or {}) do
         if Match.Visible(task, character) then
             for _, key in ipairs(Groups.KeysOf(task)) do self.sectionKeys[key] = true end
-            if task.done then anyDone = true end
+            if task.done and not task.repeats then anyDone = true end
             if showDone or not task.done then tasks[#tasks + 1] = task end
         end
     end
@@ -530,12 +534,13 @@ function List:LayoutRow(row, task, sectionKey, y, width, textWidth)
 
     local meta = {}
     local inside, also = Groups.Detail(task, sectionKey)
+    meta[#meta + 1] = ns.Schedule.Describe(task)
     meta[#meta + 1] = ns.Shopping.Progress(task)
-    meta[#meta + 1] = inside
-    meta[#meta + 1] = also
+    meta[#meta + 1] = inside and Kit.Escape(inside)
+    meta[#meta + 1] = also and Kit.Escape(also)
     if task.owner == nil then meta[#meta + 1] = 'All characters' end
     row.meta:SetWidth(textWidth)
-    row.meta:SetText(Kit.Escape(table.concat(meta, ' - ')))
+    row.meta:SetText(table.concat(meta, ' - '))
     row.meta:SetShown(#meta > 0)
 
     row:SetAlpha(task.done and 0.55 or 1)
@@ -587,6 +592,7 @@ function List:Activate()
     view:Watch(Kit.SelectPlacement(f), function(values) Kit.ApplyPlacement(f, values) end)
     view:Watch(ns.tasksState:Select(function(state) return state.revision end), function() self:RequestRender() end)
     view:Watch(ns.hereState:Select(function(state) return state end), function() self:RequestRender() end)
+    view:Watch(ns.dayState:Select(function(state) return state.today end), function() self:RequestRender() end)
     view:Watch(ns.bagState:Select(function(state) return state.revision end), function() self:RequestRender() end)
     view:Watch(app:SelectAppearance(function(value) return value end), function() self:RequestRender() end)
     view:Watch(app:SelectSettings(function(values)
@@ -833,6 +839,45 @@ function List:AddFarmingItems(root, task)
     end
 end
 
+-- When these tasks are for: any time, a date, or every reset.
+function List:AddWhenItems(root, ids)
+    local today = ns.Schedule.Today()
+    local submenu = root:CreateButton('When')
+    local anyQuest = false
+    for _, id in ipairs(ids) do anyQuest = anyQuest or ns.tasks:Get(id).quest ~= nil end
+    local function choice(menu, label, due, repeats)
+        menu:CreateRadio(label, function()
+            for _, id in ipairs(ids) do
+                local task = ns.tasks:Get(id)
+                if not task or task.due ~= due or task.repeats ~= repeats then return false end
+            end
+            return true
+        end, function()
+            for _, id in ipairs(ids) do ns.Command('SetWhen', id, due, repeats) end
+        end)
+    end
+
+    choice(submenu, 'Any time')
+    submenu:CreateDivider()
+    for days = 0, 6 do
+        local date = Due.Add(today, days)
+        choice(submenu, Due.Text(date, today), date)
+    end
+    local later = submenu:CreateButton('Due later')
+    for week = 1, WEEKS_AHEAD do
+        local first = Due.Add(today, week * 7)
+        local days = later:CreateButton(string.format('%s to %s', Due.Name(first, today), Due.Name(Due.Add(first, 6), today)))
+        for day = 0, 6 do
+            local date = Due.Add(first, day)
+            choice(days, string.format('%s, %s', Due.Weekday(date), Due.Name(date, today)), date)
+        end
+    end
+    if anyQuest then return end
+    submenu:CreateDivider()
+    if ns.Schedule.Knows('daily') then choice(submenu, 'Every day, unticked at the daily reset', nil, 'daily') end
+    if ns.Schedule.Knows('weekly') then choice(submenu, 'Every week, unticked at the weekly reset', nil, 'weekly') end
+end
+
 function List:AddWaypointItems(root, task)
     local id = task.id
     if ns.Waypoints.Target(task) == 'quest' then
@@ -880,6 +925,7 @@ function List:OpenMenu(owner, id)
         self:AddLocationItems(root, owner, task)
         self:AddFarmingItems(root, task)
         self:AddWaypointItems(root, task)
+        self:AddWhenItems(root, { id })
         root:CreateDivider()
         root:CreateCheckbox('Shared by all characters', function()
             local current = ns.tasks:Get(id)
@@ -1112,6 +1158,7 @@ function List:OpenBulkMenu(owner)
         root:CreateButton(allDone(ids) and 'Mark not done' or 'Mark done', function() self:BulkDone() end)
         root:CreateButton('Set location...', function() self:BulkPlace(owner) end)
         root:CreateButton('Remove location', function() self:BulkSetPlace(nil) end)
+        self:AddWhenItems(root, ids)
         root:CreateDivider()
         root:CreateButton('Shared by all characters', function() self:BulkShare(true) end)
         root:CreateButton('This character only', function() self:BulkShare(false) end)
