@@ -16,8 +16,20 @@ function methods:SetColorTexture(...) self.color = { ... } end
 function methods:HighlightText() end
 function methods:SetCursorPosition() end
 function methods:SetAltArrowKeyMode() end
-function methods:IsMouseOver() return false end
+function methods:IsMouseOver() return self.mouseOver == true end
+local function point(frame, on)
+    frame.mouseOver = on
+    frame.scripts[on and 'OnEnter' or 'OnLeave'](frame)
+end
 function methods:SetHighlightTexture(value) self.highlight = value end
+function methods:SetClipsChildren(value) self.clipsChildren = value end
+function methods:SetParent(parent)
+    for index, child in ipairs(self.parent and self.parent.children or {}) do
+        if child == self then table.remove(self.parent.children, index) break end
+    end
+    self.parent = parent
+    table.insert(parent.children, self)
+end
 function methods:SetFrameLevel(value) self.level = value end
 function methods:GetFrameLevel() return self.level or 1 end
 function methods:SetNormalTexture(value) self.normalTexture = value end
@@ -25,6 +37,7 @@ function methods:SetPushedTexture(value) self.pushedTexture = value end
 function methods:SetResizable(value) self.resizable = value end
 function methods:SetResizeBounds(...) self.resizeBounds = { ... } end
 function methods:StartSizing(corner) self.sizingFrom = corner end
+function methods:GetPoint() return unpack(self.points or {}) end
 function methods:GetVerticalScroll() return self.offset or 0 end
 -- MenuTemplates.lua: the dropdown template's OnLoad sets the text translator
 -- the game's menu code calls on every selection.
@@ -58,7 +71,8 @@ end
 C_Texture = {
     GetAtlasInfo = function(name)
         if name:find('^uitools%-icon%-') or name:find('^common%-button%-tertiary%-') or name:find('^ui%-dialogbox%-button%-')
-            or name == 'options_list_hover' or name == 'UI-QuestPoi-OuterGlow' or name == 'questnormal' then
+            or name == 'options_list_hover' or name == 'UI-QuestPoi-OuterGlow' or name == 'questnormal'
+            or name == 'common-search-magnifyingglass' then
             return { width = 20, height = 20 }
         end
     end,
@@ -404,6 +418,7 @@ for line in io.lines('Wanderlist/Wanderlist.toc') do
 end
 
 local total = 0
+local function rightClick(row) row.scripts.OnClick(row, 'RightButton') end
 local function step(name, run)
     run()
     total = total + 1
@@ -417,6 +432,20 @@ local function zone(event)
     settle()
 end
 local app = ns.app
+-- The lines of the open card (UI/TaskCard.lua) that you can click, by text.
+local function cardLines()
+    local lines = {}
+    for _, value in ipairs(ns.TaskCard.values) do
+        if value:IsVisible() then lines[#lines + 1] = value.text:GetText() end
+    end
+    return table.concat(lines, '\n')
+end
+local function clickCard(text)
+    for _, value in ipairs(ns.TaskCard.values) do
+        if value:IsVisible() and value.text:GetText() == text then return value.scripts.OnClick(value) end
+    end
+    error('no "' .. text .. '" on the card: ' .. cardLines())
+end
 local popup = function() return ns.Popup.frame end
 local function questTask(questID) return ns.Quests.TasksFor(questID)[1] end
 local function popupIDs()
@@ -513,15 +542,23 @@ step('task list renders, filters and edits', function()
     assert(f.points[1] == 'CENTER' and f.points[4] == 0, 'saved spot used after dragging, got x=' .. tostring(f.points[4]))
     -- Sections: the zone you're in first ("You are here"), "No location" last.
     local headers = ns.List.headers
-    assert(headers[1].name.text == 'Stormwind City' and headers[1].hereLabel:IsShown())
-    assert(headers[1].count.text == 'done', 'only a done task in Stormwind')
-    assert(headers[2].name.text == 'No location' and headers[2].count.text == '1')
-    assert(ns.List.rows[1].taskID == 1 and ns.List.rows[2].taskID == 2)
-    assert(ns.List.rows[1].meta.text == 'Trade District', 'the row names the subzone; the section names the zone')
-    assert(app:Set('showCompleted', false))
+    -- Finished tasks have their own section at the end, closed to begin with.
+    assert(headers[1].name.text == 'No location' and headers[1].count.text == '1')
+    assert(headers[2].name.text == 'Done' and headers[2].count.text == '1' and not headers[2].add:IsShown())
+    assert(ns.List.rows[1].taskID == 2 and not (ns.List.rows[2] and ns.List.rows[2]:IsShown()), 'Done starts closed')
+    headers[2].scripts.OnClick(headers[2])
     settle()
-    assert(ns.List.rows[1]:IsShown() and ns.List.rows[1].taskID == 2 and not ns.List.rows[2]:IsShown())
-    assert(headers[1].name.text == 'No location' and not headers[2]:IsShown(), 'a section with nothing to show is gone')
+    assert(app:Get('showCompleted') and ns.List.rows[2]:IsShown() and ns.List.rows[2].taskID == 1)
+    assert(ns.List.rows[2].meta.text == 'Trade District, Stormwind City', ns.List.rows[2].meta.text)
+    headers[2].scripts.OnClick(headers[2])
+    settle()
+    assert(not ns.List.rows[2]:IsShown())
+    ns.Command('SetDone', 1, false)
+    settle()
+    assert(headers[1].name.text == 'Stormwind City' and headers[1].hereLabel:IsShown())
+    assert(ns.List.rows[1].meta.text == 'Trade District', 'the row names the subzone; the section names the zone')
+    ns.Command('SetDone', 1, true)
+    settle()
     ns.List:BeginEdit(2)
     f.input:SetText('Call mom back')
     ns.List:Submit(false)
@@ -531,7 +568,7 @@ end)
 
 step('row menu pins a task to a spot', function()
     local row = ns.List.rows[1]
-    row.more.scripts.OnClick(row.more)
+    rightClick(row)
     assert(lastMenu, 'menu opened')
     local setLocation = menuItem(lastMenu, 'Set location')
     assert(setLocation and setLocation.choose, 'Set location present')
@@ -583,7 +620,7 @@ step('an open popup hides in combat and comes back after', function()
     zone()
     local f = popup()
     assert(f:IsShown() and popupIDs() == '2', 'arrived, got ' .. popupIDs())
-    f.input:SetFocus()
+    ns.Popup:SetAdding(true)
     f.input:SetText('Buy a')
 
     combat = true
@@ -595,7 +632,7 @@ step('an open popup hides in combat and comes back after', function()
     W.event('PLAYER_REGEN_ENABLED')
     settle()
     assert(f:IsShown() and popupIDs() == '2', 'back after combat, got ' .. popupIDs())
-    assert(f.input:GetText() == 'Buy a', 'half-typed task kept')
+    assert(f.input:IsVisible() and f.input:GetText() == 'Buy a', 'half-typed task kept')
     assert(sounds == soundsBefore, 'coming back is quiet')
 
     -- Everything done during combat: it stays closed.
@@ -655,13 +692,41 @@ step('skins, scale and options panel', function()
     ok, err = ns.options:Open('profiles')
     assert(ok, err and err.message)
     menusCanShowSelection('profiles')
-    ok, err = ns.options:Open('popup')
+    ok, err = ns.options:Open('general')
     assert(ok, err and err.message)
+    -- Groups say what they're set to, and open in place.
+    local function groupNamed(name)
+        for _, frame in ipairs(W.frames) do
+            if frame.group and frame:IsVisible() and frame.name.text == name then return frame end
+        end
+    end
+    local function control(label)
+        for _, candidate in pairs(ns.options._pool) do
+            if candidate:IsShown() and candidate.text and candidate.text.text == label then return candidate end
+        end
+        for id, text in pairs(ns.options._texts) do
+            if text:IsVisible() and text.text == label then return text end
+        end
+    end
+    assert(groupNamed('Look').value.text == 'Minimal, text size 13, 120% scale', groupNamed('Look').value.text)
+    assert(not control('Play a sound') and not control('Preview popup'), 'groups start closed')
+    local group = groupNamed('Popup')
+    assert(group.value.text == 'On, with sound', group.value.text)
+    group.scripts.OnClick(group)
+    assert(control('Play a sound') and control('Preview popup'), 'the group opens')
+    assert(app:Set('popupEnabled', false))
+    settle()
+    assert(not control('Play a sound') and control('Preview popup'), 'what the popup being off makes pointless is gone')
+    assert(group.value.text == 'Only when you open it yourself', group.value.text)
+    assert(app:Set('popupEnabled', true))
+    settle()
     local hint
     for id, text in pairs(ns.options._texts or {}) do
         if tostring(id):find(':hint$') and tostring(text.text):find('Stormwind City') then hint = text end
     end
     assert(hint and hint:IsShown(), 'the nearby setting explains itself')
+    group.scripts.OnClick(group)
+    assert(not control('Play a sound'), 'and closes')
     ns.options:Close()
     ns.Popup:Preview()
     assert(popup():IsShown() and ns.Popup.rows[1].text.text:find('innkeeper'))
@@ -718,14 +783,18 @@ step('add a task for a zone you are not in, and for the map pin', function()
     local f = ns.List.frame
     assert(field():GetText() == '' and field().placeholder:IsShown(), 'no location yet')
 
-    -- Location and Add wait for a task.
-    assert(not field():IsEnabled() and not f.add:IsEnabled(), 'nothing to add yet')
-    field().scripts.OnMouseUp(field(), 'LeftButton')
-    assert(not ns.PlaceDropdown:IsOpen(), 'a disabled Location field does not open')
+    -- Everything but the task box waits for a task.
+    assert(not f.card:IsShown(), 'only the task box')
+    local closed = f.form:GetHeight()
     typeInto(f.input, 'Buy fish')
-    assert(field():IsEnabled() and f.add:IsEnabled())
+    assert(field():IsVisible() and f.when.link:IsVisible() and f.add:IsVisible() and f.add:IsEnabled())
+    assert(f.form:GetHeight() > closed and not f.items.value:IsShown() and f.when.value.text == 'Any time')
+    assert(not f.keep:IsShown(), 'no location to keep yet')
     typeInto(f.input, '   ')
-    assert(not field():IsEnabled(), 'spaces alone are not a task')
+    assert(not f.card:IsShown() and f.form:GetHeight() == closed, 'spaces alone are not a task')
+    typeInto(f.input, 'Buy fish')
+    f.cancel.scripts.OnClick(f.cancel)
+    assert(f.input:GetText() == '' and not f.card:IsShown(), 'Cancel drops it')
 
     local dropdown = ns.PlaceDropdown
     local function openDropdown()
@@ -757,7 +826,7 @@ step('add a task for a zone you are not in, and for the map pin', function()
     assert(fish.text == 'Buy fish' and fish.place.kind == 'zone' and fish.place.mapID == 1437)
     assert(field():GetText() == 'Wetlands', 'location kept')
     assert(f.input:HasFocus(), 'focus back in the task box after adding')
-    assert(not f.add:IsEnabled(), 'Add waits for the next task')
+    assert(not f.card:IsShown(), 'the card goes until the next task')
 
     -- Subzones from the generated data, without being there.
     typeInto(f.input, 'Drink at the inn')
@@ -936,15 +1005,13 @@ step('keyboard only: tab through the new-task form like a web form', function()
     ns.List:Open()
     local f = ns.List.frame
     local dropdown = ns.PlaceDropdown
-    local add, keep = f.add.focus, f.keep.focus
+    local add, keep, when, cancel = f.add.focus, f.keep.focus, f.when.link.focus, f.cancel.focus
     local function ringShown(frame) return frame.focusRing[1]:IsShown() end
 
     f.input:SetFocus()
     assert(ringShown(f.input), 'focus ring on the task box')
-    -- With no task typed, Tab skips the disabled Location and Add.
+    -- With no task typed, there's nowhere else to go.
     press(f.input, 'TAB')
-    assert(keep:HasFocus(), 'only the Keep location toggle is reachable')
-    press(keep, 'TAB')
     assert(f.input:HasFocus())
     typeInto(f.input, 'Sell herbs')
 
@@ -953,20 +1020,19 @@ step('keyboard only: tab through the new-task form like a web form', function()
     assert(field():HasFocus() and ringShown(field()) and not ringShown(f.input))
     assert(not dropdown:IsOpen())
     press(field(), 'TAB')
-    assert(add:HasFocus() and ringShown(f.add), 'Tab reaches the Add button')
+    assert(when:HasFocus() and ringShown(f.when.link), 'then When')
     assert(ns.List.draftPlace == nil, 'tabbing straight through picks nothing')
+    press(when, 'TAB')
+    assert(cancel:HasFocus(), 'no Keep location without a location')
+    press(cancel, 'TAB')
+    assert(add:HasFocus() and ringShown(f.add), 'Add comes last')
     press(add, 'TAB')
-    assert(keep:HasFocus() and ringShown(f.keep), 'then the Keep location toggle')
-    press(keep, 'SPACE')
-    assert(app:Get('keepLocation') == true and f.keep:GetChecked(), 'Space toggles it')
-    press(keep, 'SPACE')
-    assert(app:Get('keepLocation') == false)
-    press(keep, 'TAB')
     assert(f.input:HasFocus(), 'Tab wraps around to the task box')
     press(f.input, 'TAB', true)
-    assert(keep:HasFocus(), 'Shift+Tab goes backwards')
-    press(keep, 'TAB', true)
+    assert(add:HasFocus(), 'Shift+Tab goes backwards')
     press(add, 'TAB', true)
+    press(cancel, 'TAB', true)
+    press(when, 'TAB', true)
     assert(field():HasFocus())
 
     -- Down opens the quick choices; Down again and Enter picks where you are.
@@ -976,22 +1042,35 @@ step('keyboard only: tab through the new-task form like a web form', function()
     assert(dropdown.items[dropdown.selected].capture == 'zone')
     press(field(), 'ENTER')
     assert(not dropdown:IsOpen() and field():GetText() == 'Stormwind City')
+    press(field(), 'TAB')
+    press(when, 'TAB')
+    assert(keep:HasFocus() and ringShown(f.keep), 'with a location, Keep location is in the order')
+    press(keep, 'SPACE')
+    assert(app:Get('keepLocation') == true and f.keep:GetChecked(), 'Space toggles it')
+    press(keep, 'SPACE')
+    assert(app:Get('keepLocation') == false)
+    press(keep, 'TAB', true)
+    press(when, 'TAB', true)
+    assert(field():HasFocus())
 
     -- Type, then Tab: the highlighted match is kept and focus moves on.
     typeInto(field(), 'wetl')
     assert(dropdown:IsOpen())
     press(field(), 'TAB')
-    assert(not dropdown:IsOpen() and add:HasFocus())
+    assert(not dropdown:IsOpen() and when:HasFocus())
     assert(ns.List.draftPlace.mapID == 1437 and field():GetText() == 'Wetlands')
 
     -- A search with no matches is dropped on Tab.
-    press(add, 'TAB', true)
+    press(when, 'TAB', true)
     typeInto(field(), 'zzzz')
     assert(#dropdown.items == 0)
     press(field(), 'TAB')
     assert(field():GetText() == 'Wetlands' and ns.List.draftPlace.mapID == 1437)
 
     -- Enter on the Add button adds the task; focus goes back to the task box.
+    press(when, 'TAB')
+    press(keep, 'TAB')
+    press(cancel, 'TAB')
     assert(add:HasFocus())
     press(add, 'ENTER')
     local herbs = ns.tasks:All()[#ns.tasks:All()]
@@ -1005,13 +1084,12 @@ step('keyboard only: tab through the new-task form like a web form', function()
     press(field(), 'ENTER')
     assert(ns.tasks:All()[#ns.tasks:All()].text == 'Buy a boat')
     typeInto(f.input, 'Buy bait')
-    press(f.input, 'TAB', true)
-    assert(keep:HasFocus())
+    ns.List:SetDraftPlace({ kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' })
+    keep:SetFocus()
     press(keep, 'ENTER')
     assert(ns.tasks:All()[#ns.tasks:All()].text == 'Buy bait' and app:Get('keepLocation') == false)
     typeInto(f.input, 'Fish')
-    press(f.input, 'TAB')
-    press(field(), 'TAB')
+    press(f.input, 'TAB', true)
     typeInto(add, ' ')
     press(add, 'SPACE')
     local fish = ns.tasks:All()[#ns.tasks:All()]
@@ -1020,15 +1098,14 @@ step('keyboard only: tab through the new-task form like a web form', function()
     -- While editing a task, Location and the toggle are hidden and skipped.
     ns.List:BeginEdit(fish.id)
     press(f.input, 'TAB')
-    assert(add:HasFocus(), 'Tab skips the hidden Location field')
+    assert(cancel:HasFocus(), 'Tab skips the hidden Location field')
+    press(cancel, 'TAB')
+    assert(add:HasFocus())
     press(add, 'TAB')
-    assert(f.cancel.focus:HasFocus(), 'on to Cancel, past the hidden toggle')
-    press(f.cancel.focus, 'TAB')
     assert(f.input:HasFocus())
-    ns.List:CancelEdit()
     press(f.input, 'TAB', true)
     f:Hide()
-    assert(not keep:HasFocus(), 'closing the window lets go of the keyboard')
+    assert(not add:HasFocus(), 'closing the window lets go of the keyboard')
     assert(not dropdown:IsOpen())
 end)
 
@@ -1091,7 +1168,10 @@ step('the popup adds tasks for where you are, and opens by hand', function()
     assert(f.input.placeholder.text == 'Add a task for Ashenvale...', f.input.placeholder.text)
 
     -- Type a task and press Enter: added for Ashenvale and listed right there.
-    f.input:SetFocus()
+    assert(not f.input:IsShown(), 'the box waits until you ask for it')
+    local short = f:GetHeight()
+    f.addTask.scripts.OnClick(f.addTask)
+    assert(f.input:IsVisible() and f.input:HasFocus() and not f.addTask:IsShown() and f:GetHeight() > short)
     typeInto(f.input, 'Chop wood')
     press(f.input, 'ENTER')
     settle()
@@ -1102,7 +1182,7 @@ step('the popup adds tasks for where you are, and opens by hand', function()
     press(f.input, 'ENTER')
     assert(last().id == wood.id, 'Enter on an empty box adds nothing')
     press(f.input, 'ESCAPE')
-    assert(not f.input:HasFocus())
+    assert(not f.input:HasFocus() and not f.input:IsShown() and f.addTask:IsShown() and f:GetHeight() < 1000)
 
     -- Ticking everything off doesn't close a popup you opened yourself.
     local row = ns.Popup.rows[1]
@@ -1143,7 +1223,7 @@ step('the popup adds tasks for where you are, and opens by hand', function()
     moveTo(1440, '', 0.5, 0.5)
     zone()
     assert(f:IsShown() and popupIDs() == tostring(fish.id), 'arrival announces, got ' .. popupIDs())
-    f.input:SetFocus()
+    ns.Popup:SetAdding(true)
     typeInto(f.input, 'Half typed')
     row = ns.Popup.rows[1]
     row.check:SetChecked(true)
@@ -1201,7 +1281,8 @@ step('the popup lists the rest of the zone, and cities inside it', function()
     arriveInElwynn()
     assert(f:IsShown() and sounds == before + 2, 'entering the zone shows the rest of it')
     assert(popupIDs() == '', 'nothing is here itself')
-    assert(f.title.text == 'To do nearby', f.title.text)
+    assert(f.where.text == 'To do nearby' and f.title.text == 'Elwynn Forest', f.where.text .. ' / ' .. f.title.text)
+    assert(not f.fold:IsShown(), 'nothing right here, so the rest is not folded away')
     assert(headers() == 'Goldshire,Stormwind City', headers())
     assert(rowIDs() == '5,2', rowIDs())
     assert(not f.empty:IsShown())
@@ -1211,7 +1292,10 @@ step('the popup lists the rest of the zone, and cities inside it', function()
     zone('ZONE_CHANGED')
     assert(popupIDs() == '5' and sounds == before + 3, 'Goldshire announced, got ' .. popupIDs())
     settle()
-    assert(f.title.text == 'To do here')
+    assert(f.where.text == 'To do here' and f.title.text == 'Goldshire')
+    assert(headers() == '' and rowIDs() == '5' and f.fold:IsShown(), 'the rest of the zone folds into a line')
+    assert(f.fold.label.text == '1 more in Elwynn Forest', f.fold.label.text)
+    f.fold.scripts.OnClick(f.fold)
     assert(headers() == 'Stormwind City' and rowIDs() == '5,2', headers() .. ' / ' .. rowIDs())
     -- Walking back out doesn't announce it again.
     moveTo(1429, '', 0.4, 0.6)
@@ -1255,6 +1339,8 @@ step('the popup lists the rest of the zone, and cities inside it', function()
 
     -- The preview shows a sample section.
     ns.Popup:Preview()
+    assert(headers() == '' and f.fold:IsShown())
+    f.fold.scripts.OnClick(f.fold)
     assert(headers() == 'Goldshire')
     f:Hide()
 
@@ -1283,17 +1369,17 @@ step('buttons come in variants, and the list keeps to its grid', function()
     local function at(frame, point) return frame.anchors and frame.anchors[point] end
 
     -- Title bar: ghost icon buttons, their icons PAD in from the corner.
-    assert(f.settings.variant == 'ghost' and f.settings.icon.atlas == 'uitools-icon-settings')
-    assert(not f.settings.label:IsShown() and f.settings.width == 24 and f.settings.height == 24)
-    assert(f.close.icon.atlas == 'uitools-icon-close')
+    assert(f.close.variant == 'ghost' and f.close.icon.atlas == 'uitools-icon-close')
+    assert(not f.close.label:IsShown() and f.close.width == 24 and f.close.height == 24)
     local corner = at(f.close, 'TOPRIGHT')
     assert(corner[2] == -(Kit.PAD - 4) and corner[3] == -(Kit.PAD - 4), 'close sits PAD - 4 in')
-    f.settings.scripts.OnClick(f.settings)
-    assert(ns.options:IsShown(), 'the cog opens settings')
+    f.more.scripts.OnClick(f.more)
+    menuLabel(lastMenu, 'Settings').choose()
+    assert(ns.options:IsShown(), 'the ... menu opens settings')
     ns.options:Close()
 
     -- Ghost: quiet until pointed at, faded when disabled.
-    local ghost = f.settings
+    local ghost = f.close
     assert(ghost.fill:GetAlpha() == 0 and ghost.content:GetAlpha() < 1)
     ghost.scripts.OnEnter(ghost)
     assert(ghost.fill:GetAlpha() > 0 and ghost.content:GetAlpha() == 1)
@@ -1305,11 +1391,10 @@ step('buttons come in variants, and the list keeps to its grid', function()
     missing:Hide()
     -- Default buttons are SND's themed control, sized to fit unless given a width.
     assert(f.add.variant == 'default' and f.add.width >= 64 and f.add.label.text == 'Add')
-    assert(f.clear.variant == 'destructive' and f.clear.width == f.clear.label:GetStringWidth() + 24)
 
     -- The grid: form controls at 0; arrows and checkboxes 8 in; names and
     -- task text 34 in; + and ... in one column on the right.
-    assert(f.cancel.width == f.add.width, 'Save and Cancel share a column')
+    assert(f.cancel.width == f.add.width, 'Cancel and Add are the same size')
     -- The form hangs off the title and "You are in" line, so they get sizes
     -- of their own (a font not ready at login left them unsized).
     assert(f.title:GetHeight() > 0 and f.here:GetHeight() > 0 and at(f.title, 'RIGHT'), 'the header has a size')
@@ -1319,8 +1404,8 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(at(header.name, 'LEFT')[4] == 34 and at(row.text, 'TOPLEFT')[2] == 34)
     assert(at(row.check, 'TOPLEFT')[2] == 8)
     assert(header.add.icon.atlas == 'uitools-icon-plus' and header.add.variant == 'ghost')
-    assert(header.add.width == row.more.width and at(header.add, 'RIGHT')[2] == at(row.more, 'TOPRIGHT')[2])
-    local dotsY = select(5, unpack(at(row.more.label, 'CENTER')))
+    assert(at(row.arrow, 'CENTER')[4] == at(header.add, 'RIGHT')[2] - header.add.width / 2, 'arrows center under the +')
+    local dotsY = select(5, unpack(at(f.more.label, 'CENTER')))
     assert(dotsY > 0, 'the dots are raised to the middle')
 
     -- The task area reaches the inputs' right edge unless the scrollbar shows.
@@ -1593,7 +1678,7 @@ step('the task menu is filled inside its border, not past it', function()
     local function openFills()
         local row = ns.List.rows[1]
         assert(row, 'a task row')
-        row.more.scripts.OnClick(row.more)
+        rightClick(row)
         local fills, host = {}, CreateFrame('Frame')
         local menu = { AttachTexture = function()
             local texture = host:CreateTexture()
@@ -1986,19 +2071,21 @@ step('quests: pick them from the log, and they follow the quest', function()
     end
     local row = rowFor(mine.id)
     assert(row and row.quest == 62 and row.text:GetText():find('|A:questnormal:', 1, true), 'quest icon')
-    row.scripts.OnEnter(row)
+    point(row, true)
     assert(row.band.alpha > 0, 'lit on hover')
-    row.scripts.OnLeave(row)
+    point(row, false)
     assert(row.band.alpha == 0)
     QuestMapFrame.DetailsFrame.questID = nil
     row.scripts.OnClick(row, 'LeftButton')
+    row = rowFor(mine.id)
+    assert(row.open and questLogOpened == nil, 'a click opens the task')
+    clickCard('Show in quest log')
     assert(questLogOpened == 62 and QuestMapFrame.DetailsFrame.questID == 62, 'opened at the quest')
     local added, plain = ns.AddTask('Not a quest', false)
     assert(added and plain and plain.id, tostring(plain))
     settle()
     local plainRow = rowFor(plain.id)
-    plainRow.scripts.OnEnter(plainRow)
-    assert(plainRow.band.alpha == 0 and not plainRow.text:GetText():find('|A:', 1, true), 'plain tasks stay plain')
+    assert(not plainRow.text:GetText():find('|A:', 1, true), 'plain tasks stay plain')
     -- In combat it waits; a quest no longer in the log says so.
     questLogOpened = nil
     combat = true
@@ -2192,9 +2279,11 @@ step('task rows line the box up with the first line of text', function()
     ns.List:Open()
     settle()
     local row = ns.List.rows[1]
-    -- The fixture's font is 13: the letters' middle is 4.8 down, the box's 10.
-    assert(row.text.anchors.TOPLEFT[3] == -5 and row.check.anchors.TOPLEFT[3] == -1,
-        row.text.anchors.TOPLEFT[3] .. ' ' .. row.check.anchors.TOPLEFT[3])
+    -- The letters, the box and the arrow share a middle.
+    local _, size = row.text:GetFont()
+    local letters = -row.text.anchors.TOPLEFT[3] + size / 2
+    local box = -row.check.anchors.TOPLEFT[3] + row.check:GetHeight() / 2
+    assert(math.abs(letters - box) < 0.01 and -row.arrow.anchors.CENTER[5] == box, letters .. ' ' .. box)
     ns.List.frame:Hide()
 end)
 
@@ -2204,25 +2293,44 @@ step('select several tasks and change them together', function()
     list:Open()
     settle()
     local f = list.frame
-    local mode = f.selMode
-    assert(not f.actions:IsShown() and not f.selAll:IsShown() and mode.label:GetText() == 'Multi-select')
-    -- Multi-select starts with nothing picked and becomes Cancel in the same
-    -- place and width; Select all picks every task shown; again, none.
-    local modeWidth, modeRight = mode:GetWidth(), mode.anchors.RIGHT
-    mode.scripts.OnClick(mode, 'LeftButton')
-    assert(list.selecting and #list:SelectedIDs() == 0 and f.actions:IsShown() and mode.label:GetText() == 'Cancel')
-    assert(mode:GetWidth() == modeWidth, 'the mode button keeps its width')
-    assert(mode.anchors.RIGHT == modeRight and modeRight[2] == 0 and modeRight[3] == 0, 'and its place')
+    assert(not f.actions:IsShown() and not f.selAll:IsShown() and f.select.label:GetText() == 'Select')
+    -- Select starts with nothing picked, and turns into Cancel. Select all
+    -- picks every task shown; again, none.
+    local function click(button) button.scripts.OnClick(button, 'LeftButton') end
+    local above = f.toolbar.anchors.TOPLEFT[2]
+    click(f.select)
+    assert(list.selecting and #list:SelectedIDs() == 0 and f.actions:IsShown() and f.select.label:GetText() == 'Cancel')
     assert(f.selAll:IsShown() and not f.selAll:GetChecked() and f.selAll.label:GetText() == 'Select all')
+    -- What to do with them is where the filters were, right above the tasks.
+    assert(not f.filters:IsShown() and f.toolbar.anchors.TOPLEFT[2] == f.actions and above == f.filters)
+    -- It fits the window: one line, or two rows of two.
+    local normal = app:Get('listWidth')
+    for _, width in ipairs({ 300, 380, 600 }) do
+        assert(app:Set('listWidth', width))
+        settle()
+        list:Render()
+        local room, right, bottom = width - ns.Kit.PAD * 2, {}, 0
+        for _, button in ipairs(f.actionButtons) do
+            local _, x, y = button:GetPoint(1)
+            local before = right[y]
+            assert(x >= 0 and x + button:GetWidth() <= room + 0.5, width .. ' wide: ' .. button.label:GetText())
+            assert(not before or x > before, 'no two touch')
+            right[y] = x + button:GetWidth()
+            bottom = math.max(bottom, button:GetHeight() - y)
+        end
+        assert(f.actions:GetHeight() == bottom, 'the bar is as tall as its buttons')
+    end
+    assert(app:Set('listWidth', normal))
+    settle()
     f.selAll:SetChecked(true)
-    f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
+    click(f.selAll)
     assert(list.selecting and #list:SelectedIDs() == #list.order and #list.order > 0, 'all of them')
     assert(f.actions:IsShown() and f.selAll:GetChecked() and f.selAll.label:GetText() == #list.order .. ' selected')
-    f.selAll.scripts.OnClick(f.selAll, 'LeftButton')
+    click(f.selAll)
     assert(list.selecting and #list:SelectedIDs() == 0 and f.selAll.label:GetText() == 'Select all')
     assert(not f.selDone:IsEnabled(), 'nothing to act on')
-    mode.scripts.OnClick(mode, 'LeftButton')
-    assert(not list.selecting and not f.actions:IsShown() and not f.selAll:IsShown() and mode.label:GetText() == 'Multi-select')
+    click(f.select)
+    assert(not list.selecting and not f.actions:IsShown() and f.filters:IsShown() and not f.selAll:IsShown())
     local function rowFor(id)
         for _, row in ipairs(list.rows) do
             if row:IsShown() and row.taskID == id then return row end
@@ -2236,8 +2344,8 @@ step('select several tasks and change them together', function()
     row.scripts.OnClick(row, 'LeftButton')
     ctrlDown = false
     assert(list.selecting and list.selected[first.id], 'started with the task clicked')
-    assert(f.actions:IsShown() and not f.showDone:IsShown() and f.selAll.label:GetText() == '1 selected')
-    assert(row.picked.alpha > 0 and row.check:GetChecked() and not row.more:IsShown())
+    assert(f.actions:IsShown() and not f.tally:IsShown() and f.selAll.label:GetText() == '1 selected')
+    assert(row.picked.alpha > 0 and row.check:GetChecked() and not row.arrow:IsShown())
     -- Shift-click: everything between.
     local third = elwynn.tasks[3]
     local shiftKey = IsShiftKeyDown
@@ -2268,29 +2376,39 @@ step('select several tasks and change them together', function()
     list:BulkSetPlace(wetlands)
     settle()
     assert(ns.tasks:Get(first.id).place.zone == 'Wetlands' and list.selected[first.id], 'moved, still selected')
-    -- Done tasks drop out of the selection when completed tasks are hidden;
-    -- shown, they stay.
-    assert(app:Set('showCompleted', true))
-    settle()
+    -- Marking them done finishes selecting, and Undo takes it back.
     list:BulkDone()
     settle()
-    assert(ns.tasks:Get(first.id).done, 'done')
-    assert(f.selDone.label:GetText() == 'Not done', 'all done: the button undoes it')
-    local ids = list:SelectedIDs()
-    assert(#ids == count, 'done tasks on show stay selected')
-
-    -- Delete asks first.
-    list:BulkDelete()
-    local confirm = ns.Confirm
-    assert(confirm:IsOpen() and confirm.frame.title:GetText() == 'Delete ' .. count .. ' tasks?')
-    assert(ns.tasks:Get(first.id), 'not until you say so')
-    confirm.frame.cancel.scripts.OnClick(confirm.frame.cancel, 'LeftButton')
-    assert(not confirm:IsOpen() and ns.tasks:Get(first.id))
-    list:BulkDelete()
-    confirm:Choose()
+    assert(ns.tasks:Get(first.id).done and not list.selecting and not f.actions:IsShown())
+    assert(f.tally:GetText() == count .. ' done' and f.undo:IsVisible(), f.tally:GetText())
+    click(f.undo)
     settle()
-    assert(not ns.tasks:Get(first.id) and not list.selecting, 'deleted, and done selecting')
-    assert(not f.actions:IsShown())
+    assert(not ns.tasks:Get(first.id).done and not f.undo:IsShown())
+    -- When all of them are done already, the button undoes it.
+    assert(app:Set('showCompleted', true))
+    for _, task in ipairs(elwynn.tasks) do ns.Command('SetDone', task.id, true) end
+    settle()
+    list:SetSelecting(true)
+    local ids = {}
+    for index, task in ipairs(elwynn.tasks) do
+        ids[index] = task.id
+        list.selected[task.id] = true
+    end
+    list:Render()
+    assert(#list:SelectedIDs() == count and f.selDone.label:GetText() == 'Not done')
+
+    -- Deleting is undone the same way, with everything the tasks had.
+    list:BulkDelete()
+    settle()
+    assert(not ns.tasks:Get(first.id) and not list.selecting and not ns.Confirm:IsOpen())
+    assert(f.tally:GetText() == count .. ' deleted' and f.undo:IsVisible(), f.tally:GetText())
+    click(f.undo)
+    settle()
+    for _, id in ipairs(ids) do assert(ns.tasks:Get(id), 'back again') end
+    assert(ns.tasks:Get(first.id).place.zone == 'Wetlands' and ns.tasks:Get(first.id).done)
+    list:DeleteTasks(ids)
+    settle(21)
+    assert(not f.undo:IsShown() and f.tally:GetText():find('to do', 1, true), 'offered for a while')
 
     -- The menu's Select, and closing the list, end it too.
     local other = ns.tasks:All()[1]
@@ -2334,13 +2452,13 @@ step('set waypoint: map pin, WaypointUI and TomTom for a spot; the game for a qu
         end
     end
     local zoneRow = rowFor(zoneTask.id)
-    zoneRow.more.scripts.OnClick(zoneRow.more)
+    rightClick(zoneRow)
     assert(not menuLabel(lastMenu, 'Set waypoint'), 'a zone has no one place to go to')
     assert(menuItem(lastMenu, 'Set waypoint...'), 'so you pick one on the map')
 
     mapPin, superTracked = nil, false
     local row = rowFor(task.id)
-    row.more.scripts.OnClick(row.more)
+    rightClick(row)
     local item = menuItem(lastMenu, 'Set waypoint')
     assert(item and item.choose, 'a spot task offers Set waypoint')
     item.choose()
@@ -2373,7 +2491,7 @@ step('set waypoint: map pin, WaypointUI and TomTom for a spot; the game for a qu
     local _, gone = ns.Command('Add', 'An abandoned quest', { place = wetlands, quest = 999 })
     settle()
     local questRow = rowFor(quest.id)
-    questRow.more.scripts.OnClick(questRow.more)
+    rightClick(questRow)
     item = menuItem(lastMenu, 'Set waypoint')
     assert(item, 'a quest in your log offers Set waypoint, wherever its task is pinned')
     trackedQuest = nil
@@ -2396,7 +2514,7 @@ step('set waypoint... on a zone task: pick it on the map, then it is remembered'
     settle()
     local function menuFor(id)
         for _, row in ipairs(ns.List.rows) do
-            if row.taskID == id and row:IsShown() then row.more.scripts.OnClick(row.more) return lastMenu end
+            if row.taskID == id and row:IsShown() then rightClick(row) return lastMenu end
         end
     end
     mapPin, superTracked = nil, false
@@ -2524,12 +2642,13 @@ step('settings open Wanderlist\'s key bindings', function()
             return { EnumerateInitializers = function() return ipairs({ other, section }) end }
         end,
     }
+    ns.SettingsGroups.open.shortcuts = true
     assert(ns.options:Open())
     local button
     for _, candidate in pairs(ns.options._buttons) do
         if candidate.text and candidate.text.text == 'Key bindings' then button = candidate end
     end
-    assert(button, 'General has a Key bindings button')
+    assert(button, 'the Minimap button and keys group has a Key bindings button')
     button.scripts.OnClick(button)
     assert(opened and opened.id == 7 and opened.element == 'Wanderlist', 'opens Key Bindings at the Wanderlist section')
     assert(section.data.expanded and not other.data.expanded, 'with only that section expanded')
@@ -2539,7 +2658,7 @@ end)
 
 local function openTaskMenu(id)
     for _, row in ipairs(ns.List.rows) do
-        if row.taskID == id and row:IsShown() then row.more.scripts.OnClick(row.more) return lastMenu end
+        if row.taskID == id and row:IsShown() then rightClick(row) return lastMenu end
     end
 end
 local function pickPlace(query)
@@ -2567,12 +2686,25 @@ step('several locations: add them from the menu, arrive at any, tick once', func
     for _, row in ipairs(ns.List.rows) do
         if row:IsShown() and row.taskID == task.id then
             assert(row.meta:GetText() == '+1 place', row.meta:GetText())
-            shown[#shown + 1] = row.others[1]
+            shown[#shown + 1] = row
         end
     end
-    table.sort(shown)
-    assert(#shown == 2 and shown[1] == 'Elwynn Forest' and shown[2] == 'Stormwind City',
-        'a row in each zone, naming the other: ' .. table.concat(shown, ' | '))
+    assert(#shown == 2, 'a row in each zone')
+    -- Only the row you click is marked; the card's Set waypoint asks which place.
+    local clicked = shown[1]
+    clicked.scripts.OnClick(clicked, 'LeftButton')
+    local open = 0
+    for _, row in ipairs(ns.List.rows) do if row:IsShown() and row.open then open = open + 1 end end
+    assert(open == 1 and clicked.open)
+    assert(cardLines() == 'Stormwind City\nElwynn Forest\nAdd another place\nAny time', cardLines())
+    local waypoint = ns.TaskCard.frame.waypoint
+    waypoint.scripts.OnClick(waypoint)
+    assert(#lastMenu.rows == 2 and lastMenu.rows[2].label == 'Elwynn Forest...', 'one item per place')
+    -- Each place has its own menu.
+    clickCard('Elwynn Forest')
+    assert(menuItem(lastMenu, 'Change location') and menuLabel(lastMenu, 'Remove location'))
+    clicked.scripts.OnClick(clicked, 'LeftButton')
+    assert(not clicked.open)
 
     -- Straight from one to the other: it comes up in both.
     local function announced()
@@ -2646,7 +2778,7 @@ step('right-click a task in the popup for the menu the list has', function()
     rowOf(task.id).scripts.OnDragStop(rowOf(task.id))
 
     local menu = rightClick(task.id)
-    assert(menuLabel(menu, 'When') and menuLabel(menu, 'Delete') and menuItem(menu, 'Change location...'))
+    assert(menuLabel(menu, 'When') and menuLabel(menu, 'Delete...') and menuItem(menu, 'Change location...'))
     assert(not menuLabel(menu, 'Select'), 'selecting is for the list')
 
     menuLabel(menu, 'Edit text').choose()
@@ -2663,14 +2795,15 @@ step('right-click a task in the popup for the menu the list has', function()
     assert(not rowOf(copy.id) and rowOf(task.id), 'until it belongs somewhere else')
 
     local row = rowOf(task.id)
-    assert(not row.more:IsShown())
-    row.scripts.OnEnter(row)
-    assert(row.more:IsShown(), 'pointing at a task shows its ... button')
+    row.scripts.OnClick(row, 'LeftButton')
+    local card = ns.TaskCard
+    assert(rowOf(task.id).open and card.clip:IsVisible() and card.clip:GetParent() == popup(), 'the same card, beside the popup')
     lastMenu = nil
-    row.more.scripts.OnClick(row.more)
+    clickCard(ns.tasks:Get(task.id).place.label)
     menuItem(lastMenu, 'Change location...').choose()
+    assert(ns.PlacePicker:IsOpen())
     popup():Hide()
-    assert(not ns.PlacePicker:IsOpen(), 'closing the popup closes its picker')
+    assert(not ns.PlacePicker:IsOpen() and not card.clip:IsShown() and not card.id, 'closing the popup closes its card and picker')
     ns.Tracker.ShowHere()
     settle()
 
@@ -2693,7 +2826,10 @@ step('right-click a task in the popup for the menu the list has', function()
     for _, id in ipairs(ns.Popup.ids) do listed[id] = true end
     assert(not listed[copy.id] and rowOf(copy.id), 'and back down')
 
-    menuLabel(rightClick(copy.id), 'Delete').choose()
+    -- Undo is in the list's window, so here it asks first.
+    menuItem(rightClick(copy.id), 'Delete...').choose()
+    assert(ns.Confirm:IsOpen() and ns.tasks:Get(copy.id), 'not until you say so')
+    ns.Confirm:Choose()
     settle()
     assert(not ns.tasks:Get(copy.id) and not rowOf(copy.id))
     ns.Command('Remove', task.id)
@@ -3046,6 +3182,38 @@ step('farming: a typed goal, spots from loot and GatherMate2, and the count', fu
     assert(labels():find('Elwynn Forest (a good spot in original WoW)', 1, true), 'without GatherMate2\'s help it still works')
     GatherMate2 = nil
 
+    -- Its card offers where it was looted, until it's one of the goal's places.
+    ns.List:Open()
+    settle()
+    ns.TaskCard:Open(ns.List.cardHost, id)
+    settle()
+    assert(cardLines() == 'Anywhere\nFound in Wetlands\nAny time', cardLines())
+    clickCard('Found in Wetlands')
+    settle()
+    assert(not popup():IsShown(), 'no popup for the place you are in')
+    assert(cardLines() == 'Wetlands\nAdd another place\nAny time', cardLines())
+    ns.Command('SetPlace', id, { kind = 'zone', mapID = 1429, zone = 'Elwynn Forest', label = 'Elwynn Forest' })
+    settle()
+    assert(cardLines() == 'Elwynn Forest\nAlso found in Wetlands\nAdd another place\nAny time', cardLines())
+    -- A new find shows on the card while it's open.
+    moveTo(1411, 'Razor Hill', 0.5, 0.5)
+    zone()
+    settle()
+    assert(cardLines():find('Also found in Wetlands', 1, true), cardLines())
+    W.event('LOOT_OPENED', true, false)
+    bags[2770] = 1
+    W.event('BAG_UPDATE_DELAYED')
+    settle()
+    assert(cardLines():find('Also found in Durotar', 1, true), cardLines())
+    bags[2770] = nil
+    W.event('BAG_UPDATE_DELAYED')
+    WanderlistLoot.items[2770].places[2] = nil
+    moveTo(1437, 'Menethil Harbor', 0.5, 0.5)
+    zone()
+    settle()
+    ns.Command('SetPlace', id, nil)
+    ns.List.frame:Hide()
+
     spots()[1].choose()
     spots()[2].choose()
     assert(#ns.Places.Of(task()) == 2 and task().place.zone == 'Wetlands')
@@ -3124,7 +3292,9 @@ step('when: due dates and repeats, from the menu to the reset', function()
     assert(ns.tasks:Get(id).due == Due.Add(today, 8), 'a date later on')
 
     choose('Every day')
-    assert(ns.tasks:Get(id).due == nil and meta(id):find('Every day', 1, true), meta(id))
+    local repeating
+    for _, row in ipairs(ns.List.rows) do if row:IsShown() and row.taskID == id then repeating = row end end
+    assert(ns.tasks:Get(id).due == nil and meta(id) == '' and repeating.count:GetText() == 'Daily', repeating.count:GetText())
     ns.Command('SetDone', id, true)
     settle()
     assert(meta(id):find('Comes back at the daily reset', 1, true), meta(id))
@@ -3315,9 +3485,35 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
         return table.concat(names, ',')
     end
     local function controlsShown()
-        for _, name in ipairs({ 'input', 'add', 'location', 'keep', 'selMode', 'showDone', 'clear' }) do
+        for _, name in ipairs({ 'input', 'add', 'location' }) do
             assert(f[name]:IsVisible(), name .. ' is hidden in ' .. List.layoutID)
         end
+    end
+
+    -- A click slides a task's card out; the list stays as it is. Another closes it.
+    local function checkOpens(id)
+        local row = rowOf(id)
+        if not row then return end
+        local tall, content = row:GetHeight(), List.scroller.content:GetHeight()
+        row.scripts.OnClick(row, 'LeftButton')
+        row = rowOf(id)
+        assert(row.open and row:GetHeight() == tall and List.scroller.content:GetHeight() == content, List.layoutID)
+        assert(cardLines() == 'Stormwind City\nWetlands\nAdd another place\nAny time', cardLines())
+        row.scripts.OnClick(row, 'LeftButton')
+        assert(not rowOf(id).open)
+        settle()
+        assert(not ns.TaskCard.clip:IsShown())
+    end
+    -- Select is beside the tasks, and what you can do with them right above.
+    local function checkSelects()
+        local first = f.select:GetPoint(1)
+        f.select.scripts.OnClick(f.select, 'LeftButton')
+        local above = List.scroller.scroll.anchors.TOPLEFT[2]
+        assert(f.actions:IsVisible() and not f.filters:IsShown(), List.layoutID)
+        assert(above == f.actions or above == f.toolbar and f.toolbar.anchors.TOPLEFT[2] == f.actions, List.layoutID)
+        assert(f.select:GetPoint(1) == first and f.select.label:GetText() == 'Cancel')
+        f.select.scripts.OnClick(f.select, 'LeftButton')
+        assert(not f.actions:IsShown() and f.tally:IsVisible())
     end
 
     use('Filter')
@@ -3326,24 +3522,34 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     assert(rowOf(silk) and not rowOf(ore) and not rowOf(maces), 'only shopping')
     assert(rowOf(silk).count:GetText():find('12', 1, true) and rowOf(silk).count:GetText():find('/ 20', 1, true))
     assert(rowOf(silk).meta:GetText() == 'Any auction house', rowOf(silk).meta:GetText())
-    assert(not rowOf(silk).more:IsShown(), 'the ... waits for the mouse')
-    rowOf(silk).scripts.OnEnter(rowOf(silk))
-    assert(rowOf(silk).more:IsShown())
-    rowOf(silk).scripts.OnLeave(rowOf(silk))
+    assert(rowOf(silk).arrow:IsShown() and not rowOf(silk).open, 'the arrow is always there')
     typeInto(f.input, 'Call mom')
-    assert(f.location:IsEnabled() and f.add:IsEnabled())
+    assert(f.location:IsVisible() and f.add:IsEnabled())
     List:Submit(false)
     settle()
     assert(List.kind == 'all', 'the new task is on show')
     local all = ns.tasks:All()
     local mom = all[#all].id
     assert(rowOf(mom))
-    local top = f.toolbar.anchors.TOPLEFT
-    f.selMode.scripts.OnClick(f.selMode, 'LeftButton')
-    assert(List.selecting and f.actions:IsShown() and not f.clear:IsShown() and not f.tally:IsShown())
-    assert(f.toolbar.anchors.TOPLEFT == top, 'nothing moves')
-    List:SetSelecting(false)
-    assert(f.clear:IsShown() and f.tally:IsShown() and not f.actions:IsShown())
+    checkSelects()
+    -- Farming: a goal with several places shows once, in every layout.
+    ns.Command('AddPlace', ore, { kind = 'zone', mapID = 1453, zone = 'Stormwind City', label = 'Stormwind City' })
+    for _, choice in ipairs(List.LAYOUT_CHOICES) do
+        use(choice.label)
+        if choice.value == 'pages' then List:SetPage('farming') else List:SetKind('farming') end
+        settle()
+        local count = 0
+        for _, row in ipairs(List.rows) do if row:IsShown() and row.taskID == ore then count = count + 1 end end
+        assert(count == 1 and headers() == '' and rowOf(ore).bar.track:IsShown(), choice.label)
+        assert(rowOf(ore).meta:GetText():find('^|cff%x+Stormwind City|r, Wetlands$'), rowOf(ore).meta:GetText())
+        assert(f.tally:GetText():find('to do$'), f.tally:GetText())
+    end
+    use('Filter')
+    List:SetKind('farming')
+    List:Reveal({ ore }, 'Wetlands')
+    settle()
+    assert(List.headerByKey['Wetlands'], 'a map marker shows it under its zone')
+    ns.Command('RemovePlace', ore, 'zone:1453')
     List:SetKind('farming')
     ns.Command('SetDone', ore, true)
     assert(app:Set('showCompleted', false))
@@ -3357,8 +3563,8 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     assert(f.title:GetText() == 'Stormwind City' and f.here:GetText() == 'Trade District')
     assert(rowOf(silk) and rowOf(mail) and rowOf(maces) and not rowOf(ore), 'its auction house and bank count')
     assert(f.tally:GetText():find('to do here', 1, true) and f.elsewhere:IsShown())
-    assert(rowOf(maces).meta:GetText() == '+1 place' and rowOf(maces).others[1] == 'Wetlands')
-    assert(rowOf(silk).check.anchors.TOPLEFT[2] == 0, 'nothing to sit inside, so rows start at the edge')
+    assert(rowOf(maces).meta:GetText() == '+1 place' and not rowOf(maces).open)
+    checkOpens(maces)
     local wetlands = List.headerByKey['Wetlands']
     wetlands.scripts.OnClick(wetlands)
     settle()
@@ -3380,7 +3586,7 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     assert(List.draftPlace.service == 'auction')
     List:SetDraftPlace(nil)
     List:SetKind('farming')
-    assert(rowOf(ore).track:IsShown() and rowOf(ore).progress.width == rowOf(ore).track.width / 4, 'a quarter of the way')
+    assert(rowOf(ore).bar.track:IsShown() and rowOf(ore).bar.fill.width == rowOf(ore).bar.track.width / 4, 'a quarter of the way')
     resets.daily = 3600
     List:SetKind('repeating')
     assert(headers() == 'Every day' and List.headers[1].hereLabel:GetText() == 'Resets in 1 hour', List.headers[1].hereLabel:GetText())
@@ -3404,7 +3610,7 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     local fish = all[#all].id
     assert(rowOf(fish) and List.page == 'place:Wetlands')
     open('Farming')
-    assert(rowOf(ore).track:IsShown() and not rowOf(fish))
+    assert(rowOf(ore).bar.track:IsShown() and not rowOf(fish))
     List:Reveal({ silk }, '#anywhere')
     assert(f.title:GetText() == 'Anywhere' and rowOf(silk))
     ns.Command('Remove', silk)
@@ -3424,7 +3630,12 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
         List:Open()
         settle()
         assert(List.layoutID == choice.value)
+        typeInto(f.input, 'Call mom')
         controlsShown()
+        typeInto(f.input, '')
+        assert(not f.card:IsShown())
+        checkOpens(maces)
+        checkSelects()
     end
     use('Filter')
     assert(f.width == 380 and f.filters:IsShown() and not (f.nav:IsShown() or f.tabs:IsShown()))
@@ -3433,6 +3644,358 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     f:Hide()
     if popup():IsShown() then popup():Hide() end
     bags, UnitFactionGroup = {}, nil
+    settle()
+end)
+
+step("a task's card: one at a time, changed in place, beside the window", function()
+    local List, Card = ns.List, ns.TaskCard
+    local WETLANDS = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    local first = select(2, ns.AddTask('Mend the nets', WETLANDS)).id
+    local second = select(2, ns.AddTask('Paint the boat', WETLANDS)).id
+    List:Open()
+    settle()
+    local function rowOf(id)
+        for _, row in ipairs(List.rows) do if row:IsShown() and row.taskID == id then return row end end
+    end
+    local function click(button) button.scripts.OnClick(button, 'LeftButton') end
+    click(rowOf(first))
+    assert(Card.slide < 1 and Card.clip:IsVisible(), 'it slides')
+    settle()
+    assert(Card.slide == 1)
+    click(rowOf(second))
+    settle()
+    assert(rowOf(second).open and not rowOf(first).open, 'opening one closes the other')
+    local f = Card.frame
+    assert(f.title:GetText() == 'Paint the boat' and f.waypoint.label.text == 'Set waypoint...' and not f.items:IsShown())
+    assert(f.waypoint:GetWidth() == f.more:GetWidth(), 'two buttons share the width')
+
+    clickCard('Any time')
+    menuItem(lastMenu, 'Due tomorrow').choose()
+    settle()
+    assert(cardLines():find('Due tomorrow', 1, true) and rowOf(second).open)
+    clickCard('Wetlands')
+    menuItem(lastMenu, 'Change location...').choose()
+    pickPlace('Stormwind City')
+    settle()
+    assert(rowOf(second).open and rowOf(second).sectionKey == 'Stormwind City', 'it moved, and is still open')
+    assert(cardLines():find('^Stormwind City\n'), cardLines())
+    click(f.more)
+    menuLabel(lastMenu, 'Edit text').choose()
+    assert(List.editing == second and List.frame.card:IsShown() and not Card.id, 'editing is in the task box')
+    List:CancelEdit()
+    settle()
+
+    -- Ticking it, Escape, the x, and closing the window each close it.
+    click(rowOf(first))
+    rowOf(first).check:SetChecked(true)
+    click(rowOf(first).check)
+    settle()
+    assert(not Card.id and not Card.clip:IsShown(), 'done, so it closes')
+    ns.Command('SetDone', first, false)
+    settle()
+    click(rowOf(first))
+    Card.clip:Hide()
+    assert(not rowOf(first).open and not Card.id, 'Escape hides it')
+    click(rowOf(first))
+    settle()
+    click(f.close)
+    settle()
+    assert(not Card.clip:IsShown() and List.frame:IsShown())
+    click(rowOf(first))
+    List.frame:Hide()
+    assert(not Card.id and not Card.clip:IsShown())
+    List:Open()
+    settle()
+
+    -- It goes on the side with room, past the window's own tabs, and stays on
+    -- the screen when neither side has any.
+    local window, screen = List.frame, UIParent:GetWidth()
+    local tabs, width = Card.host and Card.host.tabs, nil
+    local function sideAt(left, windowWidth)
+        window.GetLeft = function() return left end
+        window.GetWidth = function() return windowWidth end
+        Card:ChooseSide()
+        window.GetLeft, window.GetWidth = nil, nil
+        return Card.side, Card.offset
+    end
+    click(rowOf(first))
+    settle()
+    width = Card.width
+    local side, offset = sideAt(100, 380)
+    assert(side == 'right' and offset == 0)
+    side = sideAt(screen - 380, 380)
+    assert(side == 'left')
+    Card.host.tabs = function() return 'right', 36 end
+    side = sideAt(500, 380)
+    assert(side == 'left', 'away from the tabs')
+    side, offset = sideAt(10, 380)
+    assert(side == 'right' and offset == 36, 'or past them')
+    Card.host.tabs = tabs
+    side, offset = sideAt(50, screen - 100)
+    local left = side == 'right' and 50 + screen - 100 + offset or 50 - offset - width
+    assert(left >= 0 and left + width <= screen, 'on the screen')
+
+    -- With animations off it's there at once.
+    Card:Hide()
+    assert(app:Set('animations', false))
+    settle()
+    click(rowOf(first))
+    assert(Card.slide == 1)
+    click(rowOf(first))
+    assert(not Card.clip:IsShown())
+    assert(app:Set('animations', true))
+    ns.Command('Remove', first)
+    ns.Command('Remove', second)
+    List.frame:Hide()
+    settle()
+end)
+
+step('ticked tasks stay a moment, then slide away to Done', function()
+    local List = ns.List
+    assert(app:Set('showCompleted', false))
+    local ids = {}
+    for index, text in ipairs({ 'Alpha', 'Bravo', 'Charlie' }) do ids[index] = select(2, ns.AddTask(text, false)).id end
+    List:Open()
+    settle()
+    local function rowOf(id)
+        for _, row in ipairs(List.rows) do if row:IsShown() and row.taskID == id then return row end end
+    end
+    local function drawnAt(id) return -rowOf(id).anchors.TOPLEFT[3] end
+    local function tick(id)
+        rowOf(id).check:SetChecked(true)
+        rowOf(id).check.scripts.OnClick(rowOf(id).check)
+    end
+    local scroll = List.scroller.scroll
+    local height = scroll.height
+    scroll.height = 400
+    local from = drawnAt(ids[3])
+    tick(ids[1])
+    W.tick(0.1)
+    assert(rowOf(ids[1]) and rowOf(ids[1]).check:GetChecked() and drawnAt(ids[3]) == from, 'ticked, still in its place')
+    local between = false
+    for _ = 1, 20 do
+        W.tick(0.05)
+        local at = drawnAt(ids[3])
+        if at < from and at > rowOf(ids[3]).y then between = true end
+    end
+    assert(between and not rowOf(ids[1]) and drawnAt(ids[3]) == rowOf(ids[3]).y, 'the rest slid up')
+    -- Ticks close together are undone together.
+    tick(ids[2])
+    settle(1)
+    local f = List.frame
+    assert(f.tally:GetText() == '2 done' and f.undo:IsVisible(), f.tally:GetText())
+    f.undo.scripts.OnClick(f.undo)
+    settle(1)
+    assert(not ns.tasks:Get(ids[1]).done and not ns.tasks:Get(ids[2]).done and rowOf(ids[1]) and drawnAt(ids[3]) == from)
+    -- Scrolling finishes the slide.
+    tick(ids[1])
+    settle(0.4)
+    W.tick(0.05)
+    List.scroller.onWheel()
+    if not rowOf(ids[1]) then assert(drawnAt(ids[3]) == rowOf(ids[3]).y) end
+    scroll.height = height
+    for _, id in ipairs(ids) do ns.Command('Remove', id) end
+    f:Hide()
+    settle()
+end)
+
+step('the new-task card: a date, the item, and the places it gets by itself', function()
+    local List = ns.List
+    List:Open()
+    settle()
+    local f = List.frame
+    typeInto(f.input, 'Gather 40 Copper Ore')
+    assert(f.items.value:IsVisible() and f.items.value.text == '0 of 40 in your bags', f.items.value.text)
+    f.when.link.scripts.OnClick(f.when.link)
+    menuItem(lastMenu, 'Every day').choose()
+    assert(f.when.value.text == 'Every day')
+    List:Submit(false)
+    settle()
+    local all = ns.tasks:All()
+    local ore = all[#all]
+    assert(ore.repeats == 'daily' and ore.item.count == 40 and List.draftWhen == nil and not f.card:IsShown())
+    typeInto(f.input, 'Feed the cat')
+    assert(f.when.value.text == 'Any time', 'the date is for one task')
+    typeInto(f.input, '')
+    ns.Command('Remove', ore.id)
+    f:Hide()
+    settle()
+end)
+
+step('done tasks: one group at the end, with a link that deletes them', function()
+    local List = ns.List
+    assert(app:Set('showCompleted', false))
+    local ids = {}
+    for index, text in ipairs({ 'One', 'Two', 'Three' }) do ids[index] = select(2, ns.AddTask(text, false)).id end
+    ns.Command('SetWhen', ids[3], nil, 'daily')
+    List:Open()
+    settle()
+    local f = List.frame
+    for _, id in ipairs(ids) do ns.Command('SetDone', id, true) end
+    settle()
+    for _, layout in ipairs(List.LAYOUT_CHOICES) do
+        assert(app:Set('windowLayout', layout.value))
+        settle()
+        List:Reveal({ ids[1] }, '#anywhere')
+        settle()
+    end
+    assert(app:Set('windowLayout', 'filter'))
+    settle()
+    local header = List.headerByKey[List.DONE]
+    local done = List.sectionByKey[List.DONE]
+    assert(header:IsShown() and header.count:GetText() == tostring(#done.tasks) and not f.cleanup:IsShown())
+    local bar = List.scroller.bar
+    bar:SetValue(0)
+    header.scripts.OnClick(header, 'LeftButton')
+    settle()
+    assert(bar:GetValue() > 0 and bar:GetValue() <= List.headerByKey[List.DONE].y, 'scrolled to what it opened')
+    local deletable = #List.doneIDs
+    local staying = #done.tasks - deletable
+    assert(app:Get('showCompleted') and f.cleanup:IsShown())
+    assert(f.cleanup.delete.label.text == string.format('Delete %d done', deletable))
+    assert(f.cleanup.note:GetText() == (staying == 1 and '1 repeating task stays' or staying .. ' repeating tasks stay'))
+    f.cleanup.delete.scripts.OnClick(f.cleanup.delete)
+    settle()
+    assert(not ns.tasks:Get(ids[1]) and not ns.tasks:Get(ids[2]) and ns.tasks:Get(ids[3]), 'what repeats stays')
+    assert(f.undo:IsVisible() and not f.cleanup:IsShown(), 'nothing left to delete')
+    f.undo.scripts.OnClick(f.undo)
+    settle()
+    assert(ns.tasks:Get(ids[1]) and ns.tasks:Get(ids[2]) and f.cleanup:IsShown())
+    for _, id in ipairs(ids) do ns.Command('Remove', id) end
+    f:Hide()
+    settle()
+end)
+
+step('search: finds tasks in every layout, and leaves the list as it was', function()
+    local List = ns.List
+    local WETLANDS = { kind = 'zone', mapID = 1437, zone = 'Wetlands', label = 'Wetlands' }
+    assert(app:Set('showCompleted', false))
+    local swim = select(2, ns.AddTask('Swim | the zebra river', WETLANDS)).id
+    local feed = select(2, ns.AddTask('Feed the zebra', false)).id
+    local groom = select(2, ns.AddTask('Groom the zebra', false)).id
+    ns.Command('SetDone', groom, true)
+    List:Open()
+    settle()
+    local f = List.frame
+    local function click(button) button.scripts.OnClick(button, 'LeftButton') end
+    local function shown()
+        local ids = {}
+        for _, row in ipairs(List.rows) do if row:IsShown() then ids[#ids + 1] = row.taskID end end
+        return table.concat(ids, ',')
+    end
+    local function find(text)
+        typeInto(f.search, text)
+        settle()
+    end
+    for _, layout in ipairs(List.LAYOUT_CHOICES) do
+        assert(app:Set('windowLayout', layout.value))
+        settle()
+        if layout.value == 'pages' then List:SetPage('here') else List:SetKind('all') end
+        settle()
+        local before, tall = shown(), f.form:GetHeight()
+        click(f.find)
+        settle()
+        assert(f.search:IsVisible() and f.search:HasFocus() and not f.input:IsShown() and f.form:GetHeight() == tall)
+        find('zebra')
+        assert(shown() == table.concat({ swim, feed, groom }, ','), layout.value .. ': ' .. shown())
+        assert(f.tally:GetText() == '3 found' and f.elsewhere:GetText() == 'Done' and f.elsewhere:IsVisible())
+        press(f.search, 'ESCAPE')
+        settle()
+        assert(not f.search:IsShown() and f.input:IsVisible() and shown() == before, layout.value .. ' is as it was')
+    end
+    assert(app:Set('windowLayout', 'filter'))
+    settle()
+
+    -- By place, with the words lit up and pipes still safe.
+    click(f.find)
+    find('zebra wet')
+    assert(shown() == tostring(swim))
+    local row = List.rows[1]
+    assert(row.text:GetText():find('Swim || the |cff%x+zebra|r river'), row.text:GetText())
+    assert(row.meta:GetText():find('^|cff%x+Wet|rlands$'), row.meta:GetText())
+
+    -- A result works like any task: its card, and a tick that Undo takes back.
+    click(row)
+    assert(ns.TaskCard.id == swim)
+    find('zebra')
+    assert(not ns.TaskCard.id, 'typing closes it')
+    row = List.rows[1]
+    row.check:SetChecked(true)
+    click(row.check)
+    W.tick(0.1)
+    assert(shown() == table.concat({ swim, feed, groom }, ','), 'it keeps its place for a moment')
+    settle(1)
+    assert(List.rows[1].taskID == feed and f.undo:IsVisible())
+    click(f.undo)
+    settle()
+    assert(List.rows[1].taskID == swim)
+
+    -- Select picks from what was found.
+    click(f.select)
+    click(f.selAll)
+    assert(#List:SelectedIDs() == 3)
+    click(f.select)
+
+    -- Nothing found, here or anywhere.
+    List:SetKind('shopping')
+    settle()
+    assert(f.empty:GetText() == 'No shopping tasks match "zebra".' and f.searchAll:IsVisible() and not f.select:IsShown())
+    click(f.searchAll)
+    settle()
+    assert(f.tally:GetText() == '3 found' and not f.searchAll:IsShown())
+    find('zzz')
+    assert(f.empty:GetText():find('No tasks match "zzz"', 1, true) and not f.searchAll:IsShown())
+    find('')
+    assert(not f.empty:IsShown() and f.tally:GetText():find('to do', 1, true), 'blank shows the list')
+    click(f.closeSearch)
+    settle()
+
+    -- A task being typed waits; editing one, and closing the window, end the search.
+    typeInto(f.input, 'Half typed')
+    click(f.find)
+    settle()
+    assert(not f.card:IsVisible())
+    click(f.find)
+    settle()
+    assert(f.input:GetText() == 'Half typed' and f.card:IsVisible())
+    typeInto(f.input, '')
+    click(f.find)
+    List:BeginEdit(feed)
+    assert(f.input:IsVisible() and f.input:GetText() == 'Feed the zebra' and not List.finding)
+    List:CancelEdit()
+    click(f.find)
+    find('zebra')
+    f:Hide()
+    assert(not List.finding and f.search:GetText() == '')
+    for _, id in ipairs({ swim, feed, groom }) do ns.Command('Remove', id) end
+    settle()
+end)
+
+step('an empty list offers examples, and filters wait for tasks to filter', function()
+    local List, kept = ns.List, ns.tasks.db.tasks
+    ns.tasks.db.tasks = {}
+    assert(app:Set('windowLayout', 'filter'))
+    List:Open()
+    settle()
+    local f = List.frame
+    List:SetKind('all')
+    assert(f.empty:GetText():find('Try one:', 1, true) and List.examples[1]:IsVisible() and not f.filters:IsShown())
+    local bank = List.examples[3]
+    bank.scripts.OnClick(bank)
+    assert(f.input:GetText() == 'Deposit gold' and f.card:IsShown() and f.location:GetText() == 'Any bank')
+    List:Submit(false)
+    settle()
+    assert(not bank:IsShown() and #ns.tasks:All() == 1 and not f.filters:IsShown(), 'nothing to filter yet')
+    ns.AddTask('Buy bread', false)
+    settle()
+    assert(f.filters:IsShown() and List.words[2]:IsShown() and not List.words[3]:IsShown(), 'only the kinds you have')
+    for _, task in ipairs(ns.tasks:All()) do ns.Command('SetDone', task.id, true) end
+    assert(app:Set('showCompleted', false))
+    settle()
+    assert(f.empty:GetText() == 'Everything on your list is done.' and not List.examples[1]:IsShown())
+    assert(app:Set('showCompleted', true))
+    ns.tasks.db.tasks = kept
+    f:Hide()
     settle()
 end)
 
@@ -3449,7 +4012,7 @@ step('Escape goes back a step at a time: locations, task, then nothing typed', f
     press(field(), 'ESCAPE')
     assert(f.input:HasFocus() and f.input:GetText() == 'Sell the ore', 'back to the task')
     press(f.input, 'ESCAPE')
-    assert(f.input:GetText() == '' and not f.input:HasFocus() and not f.add:IsEnabled())
+    assert(f.input:GetText() == '' and not f.input:HasFocus() and not f.card:IsShown())
     assert(#ns.tasks:All() == count and f:IsShown())
 
     local id = select(2, ns.AddTask('Feed the cat')).id
@@ -3459,8 +4022,8 @@ step('Escape goes back a step at a time: locations, task, then nothing typed', f
     assert(not f.location:IsShown() and not f.keep:IsShown())
     typeInto(f.input, 'Feed the dog')
     f.cancel.scripts.OnClick(f.cancel, 'LeftButton')
-    assert(ns.tasks:Get(id).text == 'Feed the cat' and f.input:GetText() == '' and f.location:IsShown() and f.keep:IsShown())
-    assert(not f.cancel:IsShown() and f.add.label:GetText() == 'Add')
+    assert(ns.tasks:Get(id).text == 'Feed the cat' and f.input:GetText() == '' and not f.card:IsShown())
+    assert( f.add.label:GetText() == 'Add')
     ns.Command('Remove', id)
     f:Hide()
     settle()

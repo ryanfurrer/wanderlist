@@ -71,21 +71,61 @@ end
 
 -- A checkbox (or icon) beside wrapping text, lined up with the text's first
 -- line: returns how far down from the row's top the text and the box go.
--- The middle of a line's letters sits about LETTER_MIDDLE of the font size
--- below the line's top (estimated from the game's fonts in a screenshot).
-Kit.LETTER_MIDDLE = 0.37
+-- The middle of a line's letters is half the font size below the line's top
+-- (measured in a screenshot: 0.51). Not rounded: a whole unit off shows.
+Kit.LETTER_MIDDLE = 0.5
 function Kit.FirstLineOffsets(text, boxHeight)
     local _, size = text:GetFont()
     size = tonumber(size) or 12
     local letters = size * Kit.LETTER_MIDDLE
     local middle = math.max(letters, boxHeight / 2 + 1)
-    return math.floor(middle - letters + 0.5), math.floor(middle - boxHeight / 2 + 0.5)
+    return middle - letters, math.floor(middle - boxHeight / 2 + 0.5)
 end
 
 local function control(parent, id, kind)
     local ok, frame = app.ui:Control(parent, id, kind)
     if not ok then error('Wanderlist: could not create ' .. kind .. ': ' .. tostring(frame.message), 2) end
     return frame
+end
+
+---------------------------------------------------------------- motion
+-- Runs step(progress) every frame for `seconds`, with progress easing out from
+-- just over 0 to exactly 1. Starting another with the same key replaces it. With
+-- the animations setting off it goes straight to 1.
+local tweens, driver = {}, nil
+local function advance(_, elapsed)
+    local running = {}
+    for key, tween in pairs(tweens) do running[#running + 1] = { key, tween } end
+    for _, entry in ipairs(running) do
+        local key, tween = entry[1], entry[2]
+        if tweens[key] == tween then
+            tween.spent = tween.spent + elapsed
+            local part = math.min(1, tween.spent / tween.seconds)
+            if part == 1 then tweens[key] = nil end
+            tween.step(1 - (1 - part) ^ 3)
+        end
+    end
+    if not next(tweens) then driver:SetScript('OnUpdate', nil) end
+end
+function Kit.Tween(key, seconds, step)
+    tweens[key] = nil
+    if not app:Get('animations') then return step(1) end
+    driver = driver or CreateFrame('Frame')
+    tweens[key] = { seconds = seconds, spent = 0, step = step }
+    step(0)
+    driver:SetScript('OnUpdate', advance)
+end
+-- Leaves things where they are.
+function Kit.StopTween(key)
+    local running = tweens[key] ~= nil
+    tweens[key] = nil
+    return running
+end
+-- Puts things where they were going.
+function Kit.FinishTween(key)
+    local tween = tweens[key]
+    tweens[key] = nil
+    if tween then tween.step(1) end
 end
 
 ---------------------------------------------------------------- icons
@@ -97,6 +137,7 @@ Kit.ICONS = {
     settings = { 'uitools-icon-settings', 'questlog-icon-setting', 'gm-icon-settings' },
     quests = { 'questnormal' },
     close = { 'uitools-icon-close' },
+    search = { 'common-search-magnifyingglass' },
     plus = { 'uitools-icon-plus' },
     expanded = { 'uitools-icon-chevron-down' },
     collapsed = { 'uitools-icon-chevron-right' },
@@ -289,9 +330,9 @@ local PRIMARY = {
     color = { 0.05, 0.06, 0.07, 1 }, fill = 'accent', rest = 0.80, hover = 1, pressed = 0.66, shadow = false,
     disabled = { fill = 0.10, color = 'accent', content = 1 },
 }
--- Disabled buttons stay readable (Add and Clear completed are disabled
--- much of the time): the text in a quieter color at (nearly) full strength,
--- while the box, border or fill around it fades. Per look and variant; a
+-- Disabled buttons stay readable (Add is disabled until you type something):
+-- the text in a quieter color at (nearly) full strength, while the box, border
+-- or fill around it fades. Per look and variant; a
 -- style with its own `disabled` (PRIMARY) keeps that.
 local GREY_TEXT = { 0.75, 0.75, 0.75, 1 }      -- on the game's grey disabled button
 local quiet = { color = 'muted', content = 0.85, alpha = 1, frame = 0.45 }
@@ -1188,6 +1229,7 @@ function Kit.Scroller(parent)
 
     scroll:EnableMouseWheel(true)
     scroll:SetScript('OnMouseWheel', function(_, delta)
+        if scroller.onWheel then scroller.onWheel() end
         local low, high = bar:GetMinMaxValues()
         bar:SetValue(math.max(low, math.min(high, bar:GetValue() - delta * 40)))
     end)
@@ -1222,7 +1264,8 @@ function Kit.Scroller(parent)
         self:Fade()
     end
     -- What's in the content, for the edge fade: { frame, y (from the top),
-    -- height, alpha (the item's own, e.g. a finished task's) }. Set before
+    -- height, alpha (the item's own, e.g. a finished task's), entered (0 to 1,
+    -- while it's fading in) }. Set before
     -- SetContentHeight.
     function scroller:SetItems(items)
         self.items = items
@@ -1241,7 +1284,7 @@ function Kit.Scroller(parent)
             if moreBelow then alpha = math.min(alpha, (view - top) / fade) end
             if moreAbove then alpha = math.min(alpha, (top + item.height) / fade) end
             alpha = math.max(FADE_MIN, math.min(1, alpha))
-            item.frame:SetAlpha((item.alpha or 1) * alpha)
+            item.frame:SetAlpha((item.alpha or 1) * (item.entered or 1) * alpha)
         end
     end
     return scroller
@@ -1257,15 +1300,8 @@ end
 -- menus have no radios.)
 Kit.MENU_FILL_INSET = { left = 7, top = 6, right = 1, bottom = 12 }
 
--- A task row's ... button, for its menu; shown while the mouse is on the row.
+-- The column at a row's right end, for its arrow or button.
 Kit.MORE_WIDTH, Kit.MORE_INSET = 24, 4
-function Kit.MoreButton(row, onClick)
-    return Kit.Button(row, {
-        label = '...', variant = 'ghost', size = 'sm', width = Kit.MORE_WIDTH,
-        tooltip = { 'More', 'Edit, set the location, share with all characters, or delete. You can also right-click the task.' },
-        onClick = onClick,
-    })
-end
 
 -- Opens a styled context menu. build(root) adds rows with MenuUtil's API.
 function Kit.Menu(owner, build)

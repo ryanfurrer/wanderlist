@@ -1,17 +1,18 @@
--- The "you've arrived" popup listing tasks for the current place, with a box
--- to add another task for where you are. It also opens by hand (see
--- Tracker.ShowHere), and then stays open, even with nothing to show yet.
--- Below the tasks here, sections list what's open elsewhere in the zone
--- (setting popupNearby; Tracker.lua decides what counts):
+-- The "you've arrived" popup listing tasks for the current place. It also
+-- opens by hand (see Tracker.ShowHere), and then stays open, even with nothing
+-- to show yet. What's open elsewhere in the zone (setting popupNearby;
+-- Tracker.lua decides what counts) folds into one line that opens, unless
+-- there's nothing right here:
 --   To do here
---   Elwynn Forest
---   [ ] Kill wolves
---   | Goldshire           |   <- tinted band, like the list's sections
---   [ ] Buy a drink
---   | Stormwind City      |
---   [ ] Visit the bank
+--   Goldshire
+--   [ ] Buy a drink                 >
+--   > 2 more in Elwynn Forest
+--   Add a task      Open list [Dismiss]
+-- A click opens a task's card beside it, as in the list (UI/TaskCard.lua). "Add a
+-- task" brings up a box for a new one where you are.
 local _, ns = ...
-local app, Kit, Groups, Places = ns.app, ns.Kit, ns.Groups, ns.Places
+local app, Kit, Groups, Places, TaskRow = ns.app, ns.Kit, ns.Groups, ns.Places, ns.TaskRow
+local TaskCard = ns.TaskCard
 
 local Popup = { ids = {}, rows = {}, headers = {}, nearbyIDs = {}, placed = {} }
 ns.Popup = Popup
@@ -19,14 +20,10 @@ ns.Popup = Popup
 local WIDTH = 320
 local PAD = Kit.PAD
 local MAX_HERE, MAX_ROWS = 6, 10 -- rows for tasks here; rows in all
--- Same grid as the list: bands and the input box at 0, checkboxes and section
--- names INDENT in, task text at TEXT_X.
-local INDENT, CHECK, GAP = 8, 18, 8
-local TEXT_X = INDENT + CHECK + GAP
-local MORE_COLUMN = Kit.MORE_WIDTH + Kit.MORE_INSET * 2
-local HEADER, HEADER_GAP = 20, 6
+local INDENT, CHECK, GAP = TaskRow.GRID.INDENT, TaskRow.GRID.CHECK, TaskRow.GRID.GAP
+local HEADER, HEADER_GAP, FOLD = 20, 6, 24
 local BAND_ALPHA = 0.10
-local INPUT, BUTTON, GAP = 24, 24, 8
+local INPUT, BUTTON = 24, 24
 -- Where the popup opens until it's dragged: center at 66% of the screen's
 -- width and 70% of its height (measured from the bottom).
 local DEFAULT_CENTER = { 0.66, 0.7 }
@@ -44,18 +41,19 @@ function Popup:Build()
     local f = Kit.Window('WanderlistPopup', WIDTH, 160,
         { x = 'popupX', y = 'popupY', moved = 'popupMoved', default = DEFAULT_CENTER })
     self.frame = f
-
-    f.title = Kit.Text(f, 'heading', 'accent')
-    f.title:SetPoint('TOPLEFT', PAD, -PAD)
-    f.title:SetText('To do here')
+    self.cardHost = { frame = f, popup = self, onChange = function() self:Render() end }
 
     f.where = Kit.Text(f, 'muted', 'muted')
-    f.where:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -6)
-    f.where:SetWidth(WIDTH - PAD * 2)
-    f.where:SetWordWrap(false)
+    f.where:SetPoint('TOPLEFT', PAD, -PAD)
+    f.where:SetText('To do here')
+
+    f.title = Kit.Text(f, 'heading', 'accent')
+    f.title:SetPoint('TOPLEFT', f.where, 'BOTTOMLEFT', 0, -4)
+    f.title:SetWidth(WIDTH - PAD * 2)
+    f.title:SetWordWrap(false)
 
     f.body = CreateFrame('Frame', nil, f)
-    f.body:SetPoint('TOPLEFT', f.where, 'BOTTOMLEFT', 0, -12)
+    f.body:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
     f.body:SetSize(WIDTH - PAD * 2, 1)
 
     f.more = Kit.Text(f.body, 'muted', 'muted')
@@ -64,6 +62,26 @@ function Popup:Build()
     f.empty:SetPoint('TOPLEFT', 0, 0)
     f.empty:SetWidth(WIDTH - PAD * 2)
     f.empty:SetText('Nothing to do here yet.')
+
+    f.fold = CreateFrame('Button', nil, f.body)
+    f.fold:RegisterForClicks('LeftButtonUp')
+    f.fold:SetHeight(FOLD)
+    f.fold.arrow = Kit.Icon(f.fold, 12, 'muted')
+    f.fold.arrow:SetPoint('CENTER', f.fold, 'LEFT', INDENT + CHECK / 2, 0)
+    f.fold.label = Kit.Text(f.fold, 'body', 'muted')
+    f.fold.label:SetPoint('LEFT', INDENT + CHECK + GAP, 0)
+    f.fold.label:SetPoint('RIGHT', -INDENT, 0)
+    f.fold.label:SetJustifyV('MIDDLE')
+    f.fold.label:SetWordWrap(false)
+    local function paintFold(color)
+        for _, part in ipairs({ f.fold.label, f.fold.arrow.texture, f.fold.arrow.label }) do Kit.Paint(part, color) end
+    end
+    f.fold:SetScript('OnEnter', function() paintFold('text') end)
+    f.fold:SetScript('OnLeave', function() paintFold('muted') end)
+    f.fold:SetScript('OnClick', function()
+        self.unfolded = not self.unfolded
+        self:Render()
+    end)
 
     -- Add a task for where you are: type, Enter. Pinned like Shift+Enter in
     -- the list (Settings > pin precision, zone by default).
@@ -78,7 +96,11 @@ function Popup:Build()
     input:SetScript('OnEscapePressed', function(box)
         box:SetText('')
         box:ClearFocus()
+        self:SetAdding(false)
     end)
+    input:Hide()
+    f.addTask = Kit.Button(f, { label = 'Add a task', variant = 'link', onClick = function() self:SetAdding(true) end })
+    f.addTask:SetPoint('BOTTOMLEFT', PAD - f.addTask.sizeSpec.pad, PAD)
 
     f.dismiss = Kit.Button(f, { label = 'Dismiss', width = 84, onClick = function() f:Hide() end })
     f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
@@ -102,26 +124,20 @@ end
 function Popup:Row(index)
     local row = self.rows[index]
     if row then return row end
-    row = CreateFrame('Button', nil, self.frame.body)
-    row:RegisterForClicks('RightButtonUp')
-    row:SetScript('OnClick', function(button) ns.List:OpenMenu(button, button.taskID, self) end)
-    Kit.DragWindow(row, self.frame)
-    row.more = Kit.MoreButton(row, function(button) ns.List:OpenMenu(button, row.taskID, self) end)
-    row.more:Hide()
-    row.check = Kit.Checkbox(row, 'done', function(box)
-        if row.taskID and row.taskID > 0 then
-            ns.Command('SetDone', row.taskID, box:GetChecked() and true or false)
-        end
-    end)
-    local function leave()
-        if not row:IsMouseOver() then row.more:Hide() end
-    end
-    row:SetScript('OnEnter', function() row.more:SetShown(not self.preview) end)
-    row:SetScript('OnLeave', leave)
-    row.check:HookScript('OnLeave', leave)
-    row.more:HookScript('OnLeave', leave)
-    row.text = Kit.Text(row, 'body', 'text')
-    row.text:SetWordWrap(true)
+    row = TaskRow.New(self.frame.body, {
+        window = self.frame,
+        onClick = function(clicked)
+            if not self.preview then TaskCard:Toggle(self.cardHost, clicked.taskID) end
+        end,
+        onMenu = function(clicked)
+            if not self.preview then ns.List:OpenMenu(clicked, clicked.taskID, self) end
+        end,
+        onCheck = function(clicked, checked)
+            if self.preview then return end
+            if TaskCard:Shows(self.cardHost, clicked.taskID) then TaskCard:Close() end
+            ns.Command('SetDone', clicked.taskID, checked)
+        end,
+    })
     self.rows[index] = row
     return row
 end
@@ -249,44 +265,28 @@ function Popup:Render()
         return
     end
 
-    local label = self.preview and 'Preview' or ns.hereState:Read().label
-    f.where:SetText(label ~= '' and label or ' ')
-    f.title:SetText((#tasks == 0 and #sections > 0) and 'To do nearby' or 'To do here')
+    local state = ns.hereState:Read()
+    local label = self.preview and 'Preview' or state.label:match('^(.-), ') or state.label
+    f.title:SetText(label ~= '' and Kit.Escape(label) or 'Where you are')
+    f.where:SetText((#tasks == 0 and #sections > 0) and 'To do nearby' or 'To do here')
 
     -- The hint names where a new task would be pinned.
     local place = not self.preview and ns.CaptureHere() or nil
     f.input.placeholder:SetText(place and ('Add a task for ' .. place.label .. '...') or 'Add a task here...')
     f.input:SetEnabled(not self.preview)
+    f.addTask:SetEnabled(not self.preview)
     Kit.UpdatePlaceholder(f.input)
 
     local width = WIDTH - PAD * 2
-    local textWidth = width - TEXT_X - MORE_COLUMN
     local y, openHere, openNearby, rowCount, hidden = 0, 0, 0, 0, 0
     local function addRow(task)
         rowCount = rowCount + 1
         local row = self:Row(rowCount)
-        row.taskID = task.id
         row:ClearAllPoints()
         row:SetPoint('TOPLEFT', 0, -y)
-        row:SetWidth(width)
-        row.check:SetChecked(task.done == true)
-        row.check:SetEnabled(not self.preview)
-        row.text:SetWidth(textWidth)
-        local lines = { Kit.Escape(task.text) }
-        lines[#lines + 1] = not self.preview and ns.Schedule.Describe(task) or nil
-        local progress = ns.Shopping.Progress(task)
-        lines[#lines + 1] = progress and Kit.ColorText(progress, 'muted')
-        row.text:SetText(table.concat(lines, '\n'))
-        row:SetAlpha(task.done and 0.55 or 1)
-        -- The box lines up with the first line of text.
-        local textY, checkY = Kit.FirstLineOffsets(row.text, CHECK)
-        row.text:SetPoint('TOPLEFT', TEXT_X, -textY)
-        row.check:SetPoint('TOPLEFT', INDENT, -checkY)
-        row.more:SetPoint('TOPRIGHT', -Kit.MORE_INSET, -textY)
-        row.more:SetShown(not self.preview and row:IsMouseOver())
-        local height = math.max(checkY + CHECK + 2, textY + row.text:GetStringHeight()) + 6
-        row:SetHeight(height)
-        row:Show()
+        local height = row:Update(task, {
+            width = width, indent = INDENT, open = TaskCard:Shows(self.cardHost, task.id), sample = self.preview,
+        })
         y = y + height
     end
 
@@ -295,8 +295,26 @@ function Popup:Render()
         if not task.done then openHere = openHere + 1 end
     end
 
-    local headerCount = 0
     for _, section in ipairs(sections) do
+        for _, task in ipairs(section.tasks) do
+            if not task.done then openNearby = openNearby + 1 end
+        end
+    end
+    local folds = #tasks > 0 and #sections > 0 and (openNearby > 0 or self.unfolded)
+    f.fold:SetShown(folds)
+    if folds then
+        local zone = self.preview and 'Elwynn Forest' or state.zone
+        y = y + HEADER_GAP
+        f.fold:ClearAllPoints()
+        f.fold:SetPoint('TOPLEFT', 0, -y)
+        f.fold:SetWidth(width)
+        f.fold.label:SetText(string.format('%d more in %s', openNearby, Kit.Escape(zone)))
+        f.fold.arrow:Set(self.unfolded and Kit.ICONS.expanded or Kit.ICONS.collapsed, self.unfolded and '-' or '+')
+        y = y + FOLD
+    end
+
+    local headerCount = 0
+    for _, section in ipairs((#tasks == 0 or self.unfolded) and sections or {}) do
         local room = MAX_ROWS - rowCount
         if room > 0 then
             headerCount = headerCount + 1
@@ -307,11 +325,10 @@ function Popup:Render()
             header:SetWidth(width)
             header.name:SetText(Kit.Escape(section.name))
             header:Show()
-            y = y + HEADER + 4
+            y = y + HEADER
         end
         for index, task in ipairs(section.tasks) do
             if index <= room then addRow(task) else hidden = hidden + 1 end
-            if not task.done then openNearby = openNearby + 1 end
         end
     end
     for index = rowCount + 1, #self.rows do self.rows[index]:Hide() end
@@ -329,8 +346,8 @@ function Popup:Render()
     if empty then y = f.empty:GetStringHeight() + 6 end
     f.body:SetHeight(math.max(1, y))
 
-    local top = PAD + f.title:GetStringHeight() + 6 + f.where:GetStringHeight() + 12
-    f:SetHeight(top + y + 12 + INPUT + GAP + BUTTON + PAD)
+    local top = PAD + f.where:GetStringHeight() + 4 + f.title:GetStringHeight() + 8
+    self:FitHeight(top + y + 12 + (f.input:IsShown() and INPUT + 12 or 0) + BUTTON + PAD)
 
     -- Everything here checked off (or, when nothing's here, everything
     -- elsewhere in the zone): close shortly after the last tick. Not when you
@@ -347,6 +364,28 @@ function Popup:Render()
             self.autoclose = nil
         end
     end
+end
+
+-- Grows and shrinks downward: the popup hangs by its center, so a
+-- change of height would otherwise move what's under the mouse.
+function Popup:FitHeight(height)
+    local f = self.frame
+    local before = f:GetHeight()
+    f:SetHeight(height)
+    if self.fitted and height ~= before then
+        local point, relative, relativePoint, x, y = f:GetPoint(1)
+        if point == 'CENTER' then f:SetPoint(point, relative, relativePoint, x, y - (height - before) / 2) end
+    end
+    self.fitted = true
+end
+
+-- The box for a new task where you are, or the link that brings it up.
+function Popup:SetAdding(on)
+    local f = self.frame
+    f.input:SetShown(on)
+    f.addTask:SetShown(not on)
+    if on then f.input:SetFocus() end
+    self:Render()
 end
 
 function Popup:RequestRender()
@@ -377,11 +416,16 @@ function Popup:Deactivate()
     self.placed = {}
     self.nearbyZone = nil
     self.preview = nil
-    for _, row in ipairs(self.rows) do
-        if ns.PlacePicker.anchor == row or ns.PlacePicker.anchor == row.more then ns.PlacePicker:Close() end
-    end
+    local anchor = ns.PlacePicker.anchor
+    while anchor and anchor ~= self.frame do anchor = anchor:GetParent() end
+    if anchor then ns.PlacePicker:Close() end
     self.manual = nil
-    if self.frame then self.frame.input:SetText('') end
+    self.unfolded, self.fitted = nil, nil
+    if self.frame then
+        self.frame.input:SetText('')
+        self.frame.input:Hide()
+        self.frame.addTask:Show()
+    end
 end
 
 -- Enter in the popup's box: add the task where you are and list it here.
@@ -471,7 +515,12 @@ function Popup:Restore(saved)
     self.preview = nil
     self.manual = saved.manual
     if f:IsShown() then self:RequestRender() else f:Show() end
-    if saved.text and saved.text ~= '' then f.input:SetText(saved.text) end
+    if saved.text and saved.text ~= '' then
+        f.input:SetText(saved.text)
+        f.input:Show()
+        f.addTask:Hide()
+        self:RequestRender()
+    end
     return true
 end
 

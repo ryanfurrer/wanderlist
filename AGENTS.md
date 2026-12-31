@@ -61,6 +61,16 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   in full color, so they read like the game's map and quest art.
 - Lay out on the grid in `ListWindow.lua` (controls at the content edge,
   checkboxes and arrows 8 in, text 34 in); keep the popup on the same one.
+- A task's row is drawn by `UI/TaskRow.lua` and its card by `UI/TaskCard.lua`, in
+  both the list and the popup. Change them there, never in one window. The
+  new-task form uses the row's `Line`s too.
+- Controls for a mode go where it starts: Select's buttons are right above the tasks,
+  in every layout. In the list, deleting offers Undo instead of asking first.
+- Move things with `Kit.Tween` (never your own OnUpdate): it respects the Animations
+  setting. Parts that move together share one tween, and scrolling finishes it.
+- Show what matters now and keep the rest one click away, behind something
+  visible: an arrow, a named link or the `...` menu, never only right-click.
+  Settings go in a group in `Options.lua`, whose summary line says how it's set.
 - The list's parts are made in `ListWindow.lua`; `ListLayouts.lua` places them
   for each window layout and picks the tasks shown. Check a change to either in
   every layout.

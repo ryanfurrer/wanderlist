@@ -61,6 +61,12 @@ function Farming.Spots(itemID)
     return Farm.Suggest(Farm.Learned(db, itemID), item and mapped(item) or {}, item and listed(item) or {}, LIMIT)
 end
 
+-- Somewhere you looted an open farming goal's item that isn't one of its places.
+function Farming.Offer(task)
+    if task.done or not (task.item and ns.Views.Is(task, 'farming')) then return nil end
+    return Farm.Offer(db, task.item.id, task, ns.hereState:Read().zone)
+end
+
 -- Why a spot is suggested, for its menu row.
 function Farming.Reason(spot)
     if spot.times then
