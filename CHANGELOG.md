@@ -1,3 +1,25 @@
+# Wanderlist v0.6.0
+
+## New
+
+- **Task cards:** click a task in the list or the popup and a card slides out beside it, showing where, when and how many are in your bags. Change any of it right there, or set a waypoint. Right-click still opens the full menu.
+- **Search:** click the magnifying glass at the top of the list and type part of a task, a place or an item. Escape brings your list back.
+- **Undo:** tick or delete something in the list by mistake? Click **Undo** above your tasks. It stays for 8 seconds after a tick and 20 after deleting.
+- **New places for farming goals:** loot a goal's item in a zone the goal doesn't have, and its card offers to add that zone.
+
+## Improved
+
+- **Farming:** each goal shows once, with all its places on one line and a progress bar. Goals you can work on where you are come first. **All** still groups them by zone.
+- **Better zones for new goals:** a zone where you looted something once or twice no longer beats one where GatherMate2 has known spots.
+- **Done tasks** are together at the end of the list, folded until you open them. **Delete done** is in there too, and leaves repeating tasks alone.
+- **Select**, which used to be **Multi-select**, has its buttons right above your tasks.
+- **Motion:** tasks slide to their new places. Turn off **Animations** in Settings if you'd rather they didn't.
+- **Settings** are in groups, and each group's line tells you how it's set.
+
+## Fixed
+
+- Checkboxes, task names and arrows line up.
+
 # Wanderlist v0.5.1
 
 ## Improved
