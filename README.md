@@ -277,6 +277,10 @@ another place to this task...**. The zones come from, in this order:
    most of it came from one) of every material you loot, and of anything on an
    open task. It's shared by your characters and never leaves your computer.
 2. **GatherMate2**, if it's installed: the nodes it has, both yours and imported.
+   For the best suggestions, install **GatherMate2_Data** too, which has thousands
+   of known herb and ore spots. Then open GatherMate2's options, go to **Import
+   Data**, tick **Herbalism** and **Mining**, and press **Import GatherMate2Data**.
+   Both are optional.
 3. Where you've looted it once or twice, which may have been luck.
 4. A short built-in list for ores and herbs (`Data/Farming.lua`), checked against
    WoW Forever farming guides. Few of its zones have been seen in game yet.
