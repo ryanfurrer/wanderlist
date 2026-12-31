@@ -23,8 +23,7 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   `Wanderlist/Data/Changelog.lua` by `tools/build-changelog.py` from
   `CHANGELOG.md`; never edit them by hand. Regenerate them instead.
 - `Wanderlist/Data/Services.lua` (where the banks and auction houses are) and
-  `Wanderlist/Data/Farming.lua` (zones for ores and herbs) are kept by hand. Don't
-  fill them from another addon's data without checking that addon's license.
+  `Wanderlist/Data/Farming.lua` (zones for ores and herbs) are kept by hand.
 - All `C_Map`, `C_MapExplorationInfo`, `C_Minimap`, instance and zone-text calls live in
   `Locator.lua`, all `C_QuestLog` calls in `Quests.lua`, and all `OpenMapAPI`
   calls (another addon's world map) in `OpenMap.lua`, and all TomTom and
