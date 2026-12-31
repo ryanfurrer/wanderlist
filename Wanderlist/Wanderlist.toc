@@ -56,8 +56,11 @@ Vendors.lua
 Recipes.lua
 UI\PlacePicker.lua
 UI\Confirm.lua
+UI\TaskRow.lua
+UI\TaskCard.lua
 UI\ListWindow.lua
 UI\ListLayouts.lua
+UI\ListSearch.lua
 UI\Popup.lua
 UI\QuickAdd.lua
 UI\QuestPicker.lua

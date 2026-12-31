@@ -4,7 +4,7 @@
 --   filter    a word per kind of task above the list
 --   tabs      an icon per kind of task down the window's side
 --   pages     a wide window: views and places on the left, tasks on the right
--- Every one has the same form, toolbar and footer in the same places.
+-- Every one has the same form and toolbar in the same places.
 local _, ns = ...
 local app, Kit, Groups, Views = ns.app, ns.Kit, ns.Groups, ns.Views
 local List, GRID = ns.List, ns.List.GRID
@@ -31,12 +31,13 @@ local PAGES_SIZE = {
 
 local TITLES = { all = 'All tasks' }
 local EMPTY = {
-    none = 'No tasks yet. Type one in the box and choose a location, and Wanderlist reminds you when you get there.',
+    none = 'Wanderlist reminds you when you get there. Try one:',
+    done = 'Everything on your list is done.',
     all = 'Nothing here.',
     shopping = 'Nothing to buy. To add something, type "Buy 20 " and Shift-click the item.',
     farming = 'Nothing to farm. To add something, type a goal like "Gather 40 Copper Ore".',
-    quests = 'No quests on your list. The ! at the top adds them from your quest log.',
-    repeating = 'No repeating tasks. To make a task repeat, right-click it and choose When.',
+    quests = 'No quests on your list. The ... menu at the top adds them from your quest log.',
+    repeating = 'No repeating tasks. To make a task repeat, click it and change When.',
 }
 
 local WORD_GAP, WORD_GAP_MIN, WORD_HEIGHT = 16, 8, 20
@@ -111,17 +112,35 @@ function List:FilterWord(kind)
     return word
 end
 
+-- The kinds worth offering: those that pick out some of these tasks but not
+-- all of them. The one you're on stays until you leave it.
+function List:ShownKinds(tasks)
+    local shown, count = { all = true }, 0
+    for _, kind in ipairs(Views.KINDS) do
+        if kind ~= 'all' then
+            local matching = #Views.OfKind(tasks, kind)
+            shown[kind] = matching > 0 and matching < #tasks or kind == self.kind or kind == self.page
+            if shown[kind] then count = count + 1 end
+        end
+    end
+    return shown, count > 0
+end
+
 -- Spreads the words over one line, closer together when it's narrow, and onto
 -- another line when they still don't fit.
 function List:LayoutFilters(width)
-    local total = 0
+    local words, total = {}, 0
     for _, word in ipairs(self.words) do
-        word:SetWidth(math.ceil(word.label:GetStringWidth()))
-        total = total + word:GetWidth()
+        word:SetShown(self.shownKinds == nil or self.shownKinds[word.kind] == true)
+        if word:IsShown() then
+            words[#words + 1] = word
+            word:SetWidth(math.ceil(word.label:GetStringWidth()))
+            total = total + word:GetWidth()
+        end
     end
-    local gap = math.max(WORD_GAP_MIN, math.min(WORD_GAP, math.floor((width - total) / (#self.words - 1))))
+    local gap = math.max(WORD_GAP_MIN, math.min(WORD_GAP, math.floor((width - total) / math.max(1, #words - 1))))
     local x, y = 0, 0
-    for _, word in ipairs(self.words) do
+    for _, word in ipairs(words) do
         if x > 0 and x + word:GetWidth() > width then x, y = 0, y + WORD_HEIGHT + 4 end
         word:ClearAllPoints()
         word:SetPoint('TOPLEFT', x, -y)
@@ -132,6 +151,31 @@ function List:LayoutFilters(width)
     self.frame.filters:SetHeight(y + WORD_HEIGHT)
 end
 
+-- Selecting swaps the filters for what you can do with the tasks, so nothing
+-- under them moves. Without filters it goes under the toolbar instead, which
+-- keeps Cancel where Select was. Returns what the tasks hang from.
+function List:PlaceBars()
+    local f = self.frame
+    local filters = self.layout.filters == true and self.anyKinds ~= false
+    local selecting = self.selecting == true
+    f.filters:SetShown(filters and not selecting)
+    f.actions:SetShown(selecting)
+    for _, bar in ipairs({ f.filters, f.actions, f.toolbar }) do bar:ClearAllPoints() end
+    local function under(bar, above, gap)
+        bar:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, -gap)
+        bar:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    end
+    if not filters then
+        under(f.toolbar, f.form, BLOCK_GAP)
+        if selecting then under(f.actions, f.toolbar, 6) end
+        return selecting and f.actions or f.toolbar
+    end
+    local bar = selecting and f.actions or f.filters
+    under(bar, f.form, BLOCK_GAP + 4)
+    under(f.toolbar, bar, BLOCK_GAP)
+    return f.toolbar
+end
+
 -- The tabs hang off the window's right side, or its left when that's where
 -- there's room on the screen.
 function List:PlaceTabs()
@@ -139,10 +183,23 @@ function List:PlaceTabs()
     if self.layoutID ~= 'tabs' then return end
     local left = f:GetLeft()
     local right = left and (left + f:GetWidth() + TAB) * f:GetEffectiveScale()
+    local y = 0
+    for _, tab in ipairs(self.tabs) do
+        tab:SetShown(self.shownKinds == nil or self.shownKinds[tab.kind] == true)
+        if tab:IsShown() then
+            tab:ClearAllPoints()
+            tab:SetPoint('TOPLEFT', 0, -y)
+            y = y + TAB + TAB_GAP
+        end
+    end
+    f.tabs:SetHeight(math.max(TAB, y - TAB_GAP))
+    f.tabs:SetShown(self.anyKinds ~= false)
     f.tabs:ClearAllPoints()
     if right and right > UIParent:GetWidth() * UIParent:GetEffectiveScale() then
+        self.tabsSide = 'left'
         f.tabs:SetPoint('TOPRIGHT', f, 'TOPLEFT', 0, -TAB_TOP)
     else
+        self.tabsSide = 'right'
         f.tabs:SetPoint('TOPLEFT', f, 'TOPRIGHT', 0, -TAB_TOP)
     end
 end
@@ -237,13 +294,14 @@ function List:Arrange()
     local f, id = self.frame, app:Get('windowLayout')
     local layout = LAYOUTS[id]
     if self.selecting then self:SetSelecting(false) end
+    ns.TaskCard:Hide()
+    self:CloseSearch()
     self:CancelEdit()
     self.layoutID, self.layout = id, layout
     self.kind, self.page = 'all', 'here'
 
     local left = PAD + (id == 'pages' and NAV or 0)
     self.contentLeft = left
-    f.filters:SetShown(layout.filters == true)
     f.tabs:SetShown(id == 'tabs')
     f.nav:SetShown(id == 'pages')
     f.here:SetShown(id ~= 'pages')
@@ -251,17 +309,17 @@ function List:Arrange()
     local big = (id == 'here' or id == 'pages') and { size = BIG_TITLE } or nil
     Kit.Check(app.fonts:Apply(f.title, 'heading', big))
 
-    for _, part in ipairs({ f.title, f.here, f.form, f.filters, f.toolbar, f.showDone, f.actions }) do part:ClearAllPoints() end
+    for _, part in ipairs({ f.title, f.here, f.form }) do part:ClearAllPoints() end
 
     local header = f.title
     if id == 'here' then
         f.here:SetPoint('TOPLEFT', left, -PAD)
-        f.here:SetPoint('RIGHT', f.quests, 'LEFT', -8, 0)
+        f.here:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
         f.title:SetPoint('TOPLEFT', f.here, 'BOTTOMLEFT', 0, -6)
         f.title:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     else
         f.title:SetPoint('TOPLEFT', left, -PAD)
-        f.title:SetPoint('RIGHT', f.quests, 'LEFT', -8, 0)
+        f.title:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
         if id ~= 'pages' then
             f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
             f.here:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
@@ -271,24 +329,39 @@ function List:Arrange()
 
     f.form:SetPoint('TOPLEFT', header, 'BOTTOMLEFT', 0, -HEADER_GAP)
     f.form:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
-    header = f.form
-    if layout.filters then
-        f.filters:SetPoint('TOPLEFT', header, 'BOTTOMLEFT', 0, -BLOCK_GAP - 4)
-        f.filters:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
-        header = f.filters
-    end
-    f.toolbar:SetPoint('TOPLEFT', header, 'BOTTOMLEFT', 0, -BLOCK_GAP)
-    f.toolbar:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
-    f.showDone:SetPoint('BOTTOMLEFT', left, PAD + 3)
-    f.actions:SetPoint('BOTTOMLEFT', left, PAD)
-    f.actions:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    self.shownKinds, self.anyKinds = nil, nil
+    self:PlaceBars()
 
     Kit.UseSize(f, id == 'pages' and PAGES_SIZE or SIZE)
     self:PlaceTabs()
     self.formReady = false
     self:UpdateForm()
-    self:UpdateSelectionBar()
+    self:UpdateToolbar()
     self.scroller.bar:SetValue(0)
+end
+
+-- What you can do with the picked tasks: one line, or two even rows when the
+-- window is too narrow for that.
+local ACTION_GAP, ACTION_PAD_MIN, ACTION_MAX = 6, 6, 120
+function List:LayoutActions(width)
+    if not self.selecting then return end
+    local f = self.frame
+    local buttons, text = f.actionButtons, 0
+    f.selDone.label:SetText('Mark done')
+    for _, button in ipairs(buttons) do text = text + math.ceil(button.label:GetStringWidth()) end
+    local spare = (width - text - ACTION_GAP * (#buttons - 1)) / #buttons
+    local columns = spare >= ACTION_PAD_MIN * 2 and #buttons or 2
+    local x, y = 0, 0
+    for index, button in ipairs(buttons) do
+        local own = math.ceil(button.label:GetStringWidth()) + spare
+        button.fixedWidth = columns == 2 and (width - ACTION_GAP) / 2 or math.min(ACTION_MAX, own)
+        button:Fit()
+        button:ClearAllPoints()
+        button:SetPoint('TOPLEFT', x, -y)
+        x = x + button.fixedWidth + ACTION_GAP
+        if index % columns == 0 then x, y = 0, y + button:GetHeight() + ACTION_GAP end
+    end
+    f.actions:SetHeight(y - ACTION_GAP)
 end
 
 -- The task area spans the same width as the form, minus room for the
@@ -298,35 +371,46 @@ function List:FitScroller(withBar)
     local bar = withBar and GRID.BAR or 0
     local full = (f:GetWidth() or GRID.WIDTH) - self.contentLeft - PAD
     if self.layout.filters then self:LayoutFilters(full) end
+    self:LayoutActions(full)
+    local above = self:PlaceBars()
     scroll:ClearAllPoints()
-    scroll:SetPoint('TOPLEFT', f.toolbar, 'BOTTOMLEFT', 0, -6)
-    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - bar, PAD + GRID.FOOTER + 12)
+    scroll:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, -6)
+    scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - bar, PAD)
     return full - bar
 end
 
 ---------------------------------------------------------------- what's shown
 
 function List:SetKind(kind)
+    ns.TaskCard:Close()
     self.kind = kind
     self.scroller.bar:SetValue(0)
     self:Render()
 end
 
 function List:SetPage(page)
+    ns.TaskCard:Close()
     self.page = page
     self.scroller.bar:SetValue(0)
     self:Render()
 end
 
--- Progress bars go on the page of farming goals, where they're all it lists.
+-- Progress bars go with farming goals, where they're all that's listed.
 function List:ShowsBars()
-    return self.layoutID == 'tabs' and self.kind == 'farming' or self.layoutID == 'pages' and self.page == 'farming'
+    if self.layoutID == 'pages' then return self.page == 'farming' end
+    return self.kind == 'farming'
+end
+
+local function progress(task)
+    local have = task.item and ns.Shopping.Count(task.item.id)
+    return have and have / task.item.count
 end
 
 -- Sections for one kind of task: shopping by where to buy it, repeating tasks
--- by their reset, the rest by zone.
-local function byKind(tasks, kind, zone)
-    local shown = Views.OfKind(tasks, kind)
+-- by their reset, farming goals once each, the rest by zone.
+local function byKind(tasks, kind, here)
+    local shown, zone = Views.OfKind(tasks, kind), here.zone
+    if kind == 'farming' then return Views.Goals(shown, here, progress) end
     if kind == 'repeating' then return Views.Resets(shown) end
     return Groups.Build(shown, zone, kind == 'shopping')
 end
@@ -339,6 +423,7 @@ function List:HereSections(tasks, here)
     local subzone = state.label:match('^(.-), ') or ''
     f.here:SetText(subzone ~= '' and Kit.Escape(subzone) or 'You are in')
     f.title:SetText(here.zone ~= '' and Kit.Escape(here.zone) or 'Wanderlist')
+    if self.kind == 'farming' then return byKind(tasks, 'farming', here) end
     local sections = {}
     if #now.tasks > 0 then sections[1] = now end
     for index, section in ipairs(Groups.Build(rest, '')) do
@@ -350,21 +435,31 @@ function List:HereSections(tasks, here)
 end
 
 -- The page's own tasks, and the nav beside them.
-function List:PageSections(tasks, here)
+function List:PageSections(tasks, here, all)
     local now = Views.Here(tasks, here)
     local places = Groups.Build(tasks, here.zone)
     local items = { { page = 'here', name = 'Here', open = now.open, icon = Kit.ICONS.here } }
     for _, kind in ipairs(Views.KINDS) do
-        items[#items + 1] = {
-            page = kind, name = Views.NAMES[kind], open = Views.Open(Views.OfKind(tasks, kind)),
-            icon = kindIcon(kind),
-        }
+        if self.shownKinds[kind] then
+            items[#items + 1] = {
+                page = kind, name = Views.NAMES[kind], open = Views.Open(Views.OfKind(tasks, kind)),
+                icon = kindIcon(kind),
+            }
+        end
     end
     local first, title = #items + 1, nil
     for _, section in ipairs(places) do
         local page = 'place:' .. section.key
         items[#items + 1] = { page = page, name = section.name, open = section.open }
         if page == self.page then title = section.name end
+    end
+    -- A place whose tasks are all done keeps its page while you're on it.
+    if self.page:find('^place:') and not title then
+        local place = Views.Place(all, self.page:sub(#'place:' + 1))
+        if place then
+            title = place.name
+            items[#items + 1] = { page = self.page, name = title, open = 0 }
+        end
     end
     -- The last task for the place you're looking at is gone.
     if self.page:find('^place:') and not title then self.page = 'here' end
@@ -376,34 +471,47 @@ function List:PageSections(tasks, here)
         sections = #now.tasks > 0 and { now } or {}
     elseif Views.NAMES[self.page] then
         title = TITLES[self.page] or Views.NAMES[self.page]
-        sections = byKind(tasks, self.page, here.zone)
+        sections = byKind(tasks, self.page, here)
     else
-        sections = { Views.Place(tasks, self.page:sub(#'place:' + 1)) }
+        local place = Views.Place(tasks, self.page:sub(#'place:' + 1))
+        sections = { place }
     end
     self.frame.title:SetText(Kit.Escape(title))
     return sections, self.page
 end
 
+-- The tasks of the kind or page on show.
+function List:InView(tasks, here)
+    if self.layoutID ~= 'pages' then return Views.OfKind(tasks, self.kind) end
+    if self.page == 'here' then return (Views.Here(tasks, here)).tasks end
+    if Views.NAMES[self.page] then return Views.OfKind(tasks, self.page) end
+    local place = Views.Place(tasks, self.page:sub(#'place:' + 1))
+    return place and place.tasks or {}
+end
+
 -- The sections to show and what to say when there are none; also fills in
--- the header.
-function List:SectionsFor(tasks, here)
+-- the header. all: the done ones too.
+function List:SectionsFor(tasks, here, all)
     local f, label = self.frame, ns.hereState:Read().label
+    self.shownKinds, self.anyKinds = self:ShownKinds(tasks)
     f.here:SetText(label ~= '' and ('You are in ' .. label) or ' ')
     f.title:SetText('Wanderlist')
     local sections, view = nil, self.kind
     if self.layoutID == 'here' then
         sections = self:HereSections(tasks, here)
     elseif self.layoutID == 'pages' then
-        sections, view = self:PageSections(tasks, here)
+        sections, view = self:PageSections(tasks, here, all)
     elseif self.layoutID == 'tabs' then
         self:PlaceTabs()
         for _, tab in ipairs(self.tabs) do Kit.SelectButton(tab, tab.kind == self.kind) end
         f.title:SetText(TITLES[self.kind] or Views.NAMES[self.kind])
-        sections = byKind(tasks, self.kind, here.zone)
+        sections = byKind(tasks, self.kind, here)
     else
-        sections = Groups.Build(Views.OfKind(tasks, self.kind), here.zone)
+        sections = self.kind == 'farming' and byKind(tasks, 'farming', here)
+            or Groups.Build(Views.OfKind(tasks, self.kind), here.zone)
     end
-    if #tasks == 0 then return sections, EMPTY.none end
+    if #all == 0 then return sections, EMPTY.none end
+    if #tasks == 0 then return sections, EMPTY.done end
     if view == 'here' then return sections, 'Nothing to do in ' .. (here.zone ~= '' and here.zone or 'this place') .. '.' end
     return sections, EMPTY[view] or EMPTY.all
 end
@@ -411,7 +519,9 @@ end
 -- Makes sure a task is on show: the kind or page it's on, its section open.
 -- key: the section to show it in (default: its first location's).
 function List:ShowTask(task, key)
-    if not Views.Is(task, self.kind) then self.kind = 'all' end
+    self:CloseSearch()
+    -- Farming goals have no section per place to show it in.
+    if not Views.Is(task, self.kind) or key and self.kind == 'farming' then self.kind = 'all' end
     if self.layoutID == 'pages' then
         local page = self.page
         local here = Views.Here({ task }, self:HereNow())
@@ -427,6 +537,12 @@ function List:ShowTask(task, key)
     end
 end
 
+-- The side the tabs are on and how far they stick out, for a task's card.
+function List:TabsBeside()
+    if self.layoutID ~= 'tabs' or not self.frame.tabs:IsShown() then return nil, 0 end
+    return self.tabsSide, TAB
+end
+
 -- The location a new task starts with: the place whose page you're on.
 function List:PagePlace()
     local key = self.layoutID == 'pages' and self.page:match('^place:(.+)$')
@@ -438,11 +554,14 @@ end
 
 function List:OpenWindowMenu(owner)
     Kit.Menu(owner, function(root)
-        root:CreateTitle('Window layout')
+        root:CreateButton('Add from quest log...', function() ns.QuestPicker:Open() end)
+        local layouts = root:CreateButton('Window layout')
         for _, choice in ipairs(List.LAYOUT_CHOICES) do
-            root:CreateRadio(choice.label, function() return app:Get('windowLayout') == choice.value end, function()
+            layouts:CreateRadio(choice.label, function() return app:Get('windowLayout') == choice.value end, function()
                 Kit.Check(app:Set('windowLayout', choice.value))
             end)
         end
+        root:CreateDivider()
+        root:CreateButton('Settings', function() Kit.Check(ns.options:Open()) end)
     end)
 end

@@ -49,17 +49,25 @@ popup for where you are, right-click: settings; drag it around the minimap;
 hide it in settings) or the Wanderlist entry in the minimap's addon menu, where
 the client has one. **Key Bindings > Wanderlist** has keys for the list,
 the popup, and **Add a task here** (the popup with the cursor in its box,
-ready to type). **Key bindings** in Settings > General opens it there.
+ready to type). Settings > Minimap button and keys > **Key bindings** opens it there.
 
-The popup has a box at the bottom: type a task and press Enter to add it for
-where you are (pinned at your Settings' pin precision, the zone by default).
-Right-click a task in the popup, or click its `...` button, for the same menu as in the list (without
-**Select**, which is for the list). **Edit text** opens the list to edit it there.
+**Click a task**, in the list or the popup, and a card slides out from the
+window's side: where, when, what's in your bags, and a button to set a waypoint.
+Click a place or the date to change it, or **More** for everything else. The list
+itself doesn't move. Click the task again, press Escape or use the card's x to
+close it; clicking another task swaps it. The card goes on whichever side of the
+window has room. Right-click a task to go straight to its full menu. The popup's
+menu leaves out **Select**, which is for the list, and **Edit text** there opens
+the list to edit it.
+
+**Add a task** at the popup's bottom turns into a box: type a task and press
+Enter to add it for where you are (pinned at your Settings' pin precision, the
+zone by default).
 
 The list opens when you log in (or reload); turn off **Open the list at
-login** (Settings > General) to keep it closed until you open it. Escape
+login** (Settings > List) to keep it closed until you open it. Escape
 doesn't close the list unless you turn on **Escape closes the list**
-(Settings > General), so it stays put while you do other things.
+(Settings > List), so it stays put while you do other things.
 
 With **Titan Panel**, **ChocolateBar** or another LibDataBroker display,
 Wanderlist offers a feed ("3 here, 12 open") with the same clicks as the
@@ -68,7 +76,7 @@ minimap button.
 ### On the map
 
 A Wanderlist marker (the mark on a green disc with a gold rim, like the game's
-quest markers) shows places with open tasks (Settings > Map & quests):
+quest markers) shows places with open tasks (Settings > Map):
 
 - **World map, on a continent:** one per zone with tasks (Stormwind City gets its own).
 - **World map, on a zone:** one per subzone with tasks, at its middle, and one
@@ -105,11 +113,10 @@ click, Wanderlist adds the task from it anyway and `/wl mapdebug` says so.
 
 ### Quests
 
-- **Add from quest log**: the **!** button at the top of the list (or
-  `/wl quests`) opens a checklist of your quests, all ticked except those
+- **Add from quest log...**: in the list's **...** menu (or `/wl quests`), it opens a checklist of your quests, all ticked except those
   already on the list. In the game's quest log, right-click a quest, or use the
   **Add to Wanderlist** button on its page.
-- **Add quests when I accept them** (Settings > Map & quests, off by default)
+- **Add quests when I accept them** (Settings > Quests, off by default)
   does it for you.
 
 A quest becomes a task named after it, for this character, in its zone (the
@@ -124,13 +131,14 @@ it follows the quest:
 - Turned in or abandoned while Wanderlist wasn't running: caught up on login
   (ticked if the game says it's completed, else deleted).
 
-On the list, quest tasks have the quest log's yellow **!**. Click one (or pick
-**Show in quest log** from its menu) to open the quest log at that quest. Not
-in combat: it asks you to try again after combat.
+On the list, quest tasks have the quest log's yellow **!**. Click one to open
+it, then **Show in quest log** (also in its menu) to open the
+quest log at that quest. Not in combat: it asks you to try again after combat.
 
-In the list, type a task, pick a **Location**, and press **Add** (or Enter).
-Location and Add stay disabled until you've typed a task. The Location field
-is a combobox:
+In the list, type a task and press Enter. As you type, the box opens into a
+small form: **Where**, **When**, and for an item, what's in your bags, with
+**Cancel** and **Add**. It closes again once the task is added. The Where field is a
+combobox:
 
 - **Type in it to search** every zone, subzone, dungeon and raid in the game, from anywhere
   ("gold" finds Goldshire, "menethil" finds Menethil Harbor and Menethil Keep).
@@ -141,20 +149,20 @@ is a combobox:
 
 The form works from the keyboard like one on the web:
 
-| Key | Task box | Location field | Add button | Keep |
+| Key | Task box | Where field | When, Cancel and Add | Keep location |
 | --- | --- | --- | --- | --- |
 | Tab / Shift+Tab | Next / previous (wraps around) | Next / previous; keeps the highlighted match if you typed or arrowed | Next / previous | Next / previous |
 | Up / Down | | Open the list, then move through it | | |
-| Enter | Add the task | Pick the highlighted match (list open), or add the task (list closed) | Add the task | Add the task |
-| Space | | | Add the task | Turn on or off |
+| Enter | Add the task | Pick the highlighted match (list open), or add the task (list closed) | Press it | Add the task |
+| Space | | | Press it | Turn on or off |
 | Escape | Drop the task (cancels an edit) | Close the list and put back the previous choice; again to go back to the task | Stop typing | Stop typing |
 
-Tab skips Location and Add while they're disabled. The focused field has an accent outline. While any of them has focus, your
+Tab skips whatever isn't showing. The focused field has an accent outline. While any of them has focus, your
 movement and keybinds are paused, as in chat; Escape gives them back. Adding a
 task puts you back in the task box for the next one.
 
-After you add a task the Location field clears, unless **Keep** beside it is
-switched on: then it stays filled in (even after closing the list)
+After you add a task the Where field clears, unless **Keep location** (it shows
+once you've picked one) is switched on: then it stays filled in (even after closing the list)
 for jotting down several errands for the same place. **Shift+Enter** ignores
 it and pins the task to where you are (precision set in settings).
 
@@ -167,14 +175,13 @@ header starts a new task in that zone: it fills in the location and puts the
 cursor in the task box (on "No location" it clears the location). Rows only name the subzone or spot,
 since the section names the zone.
 
-Right-click a task, or click its `...` button, to set or change its location
-(same choices), remove it, share the task across characters, edit it,
-copy it or delete it. Tasks for where you are now sort first in their section.
+Right-click a task to set or change its location (same choices), remove it,
+share the task across characters, edit it, copy it or delete it. Tasks for where you are now sort first in their section.
 
 **Several locations**: for something you can do in more than one place (a
 reagent vendor, say), pick **Add another place to this task...** from its menu. The
-task shows in the section of every zone it has a location in ("+1 place"; point
-at the task to see which), has a map marker at each, and pops up at any of them. It's still
+task shows in the section of every zone it has a location in ("+1 place"; click
+the task to see which), has a map marker at each, and pops up at any of them. It's still
 one task: tick it once and it's done everywhere. With several, **Change
 location**, **Remove location** and **Set waypoint** ask which one. Setting the
 location of selected tasks replaces all the locations they had.
@@ -202,20 +209,30 @@ installed, WaypointUI shows the way on screen instead, named after the task
 The first time you log in after Wanderlist updates, a line in chat says so,
 with a **See what's new** link, and a window lists what changed since the
 version you had (every release you skipped). Turn off **Show what's new after
-an update** (Settings > General) to get only the chat line. A new install
-shows nothing. `/wl new` or Settings > General > What's new opens it any time.
+an update** (Settings > Updates) to get only the chat line. A new install
+shows nothing. `/wl new` or Settings > Updates > What's new opens it any time.
 The notes are `CHANGELOG.md`, built into `Data/Changelog.lua` by
 `tools/build-changelog.py`.
 
-**Selecting several tasks**: click **Multi-select** above the tasks (it then
-reads **Cancel**), Ctrl-click
-or Shift-click a task, or choose **Select** in a task's menu. Then click tasks
-(or their boxes) to pick them, Shift-click to pick everything between, tick a
-section's box for all of it, or **Select all** for every task shown (again for
-none); it shows how many are picked. The buttons at the bottom become:
-**Mark done** (or **Not done** when they all are), **Location...**,
-**Share...** and **Delete** (which asks first). Right-click any task for the
-same choices. **Cancel**, or closing the list, stops selecting.
+**Finding a task**: click the magnifying glass at the top of the list. The task box
+becomes a search box: type any part of a task's text, its place or its item, and
+the matches replace the list, finished ones last. Capitals and accents don't matter,
+and the words can be in any order. It starts from every task; the filters, tabs or
+pages narrow it. **Close**, Escape or the magnifying glass goes back to the list as
+it was, with anything you were typing.
+
+**Selecting several tasks**: click **Select** above the tasks (it then reads
+**Cancel**), Ctrl-click or Shift-click a task, or choose **Select** in a task's
+menu. Then click tasks (or their boxes) to pick them, Shift-click to pick
+everything between, tick a section's box for all of it, or **Select all** for
+every task shown (again for none); it shows how many are picked. What you can do
+with them is right above: **Mark done** (or **Not done** when they all are),
+**Location...**, **Share...** and **Delete**. Right-click any task for the same
+choices. **Mark done**, **Delete**, **Cancel** or closing the list stops selecting.
+
+**Undo**: after you tick or delete tasks in the list, **Undo** shows above them
+for a few seconds (8 for ticks, 20 for deleting). Closing the list ends it. The
+popup has no Undo, so deleting a task there asks first.
 
 **Shopping tasks**: while typing a task, Shift-click an item (in the Auction
 House, a recipe, your bags or chat) or drop one on the box. An empty box becomes
@@ -233,15 +250,19 @@ auction house** on or off. A vendor counts from the first time you open it, so
 the more you shop, the more it knows. It's shared by your characters and never
 leaves your computer.
 
-**When**: a task's menu (or the menu for several selected tasks) can give it a
-due date, or make it repeat; not both.
+**Done tasks** go to a **Done** group at the end of the list, folded until you
+click it. While it's open, **Delete 3 done** clears them; repeating tasks stay, as
+they come back at their reset.
+
+**When**: the When line (on a new task or a task's card), or the menu for one or
+several tasks, can give a due date or make it repeat; not both.
 
 - **Due dates** are days on your own computer's calendar. Within a section,
   after tasks for where you are, dated tasks come first, soonest first. What's due today or
   overdue is in the accent color. Logging in puts one line in chat: "Due today:
   2 tasks. Overdue: 1 task."
 - **Every day** and **Every week** tasks come back unticked at the game's daily
-  or weekly reset, whether or not you're playing then. **Clear completed**
+  or weekly reset, whether or not you're playing then. **Delete done**
   leaves them alone. A quest's task can't repeat: it follows its quest.
 
 **Farming goals**: type "Gather 40 Copper Ore" (or farm, mine, collect or
@@ -252,18 +273,27 @@ in its menu lists up to five zones to try; tick the ones you want and they
 become the task's locations, so it pops up there. Add your own with **Add
 another place to this task...**. The zones come from, in this order:
 
-1. Where you've looted it. Wanderlist remembers the zone (and the subzone, once
+1. Where you've looted it at least three times. Wanderlist remembers the zone (and the subzone, once
    most of it came from one) of every material you loot, and of anything on an
    open task. It's shared by your characters and never leaves your computer.
 2. **GatherMate2**, if it's installed: the nodes it has, both yours and imported.
-3. A short built-in list for ores and herbs (`Data/Farming.lua`), checked against
+   For the best suggestions, install **GatherMate2_Data** too, which has thousands
+   of known herb and ore spots. Then open GatherMate2's options, go to **Import
+   Data**, tick **Herbalism** and **Mining**, and press **Import GatherMate2Data**.
+   Both are optional.
+3. Where you've looted it once or twice, which may have been luck.
+4. A short built-in list for ores and herbs (`Data/Farming.lua`), checked against
    WoW Forever farming guides. Few of its zones have been seen in game yet.
 
 If you didn't choose a location, a new goal gets the best zones by itself, up
-to three, and chat names them. That uses only 1, 2, and built-in zones marked
+to three, and chat names them. That uses only 1 to 3, and built-in zones marked
 as checked; when none are known, the task has no location.
 
-The last two leave out the other faction's starting areas.
+Loot a goal's item in a zone it doesn't have, and its card offers that zone: "Also
+found in Dustwallow Marsh", with **Add**. It offers one at a time: the zone you're in,
+or else the one you've looted it in most. Nothing is added until you click.
+
+GatherMate2's zones and the built-in ones leave out the other faction's starting areas.
 
 **Recipes**: track recipes in your profession's window, then type
 `/wl reagents` (or right-click a recipe in the game's tracker). Every reagent
@@ -273,7 +303,7 @@ start with "Gather", the rest with "Get".
 
 **Exporting and importing**: pick tasks, then **Share... > Export...** (or
 `/wl export` for every open task) gives a code to send, on Discord say.
-Whoever gets it types `/wl import` (or Settings > General > **Import
+Whoever gets it types `/wl import` (or Settings > Export and import > **Import
 tasks...**) and pastes it: the window names what's in it before anything is
 added, and leaves out tasks already open on their list. The text holds each
 task, its locations and its waypoints. Whose task it was, whether it was done,
@@ -283,32 +313,36 @@ and every field is checked before it's added (`Core/Share.lua`).
 
 ### Window layouts
 
-Settings > General > Window layout, or the **...** at the top of the list:
+Settings > List > Window layout, or the **...** at the top of the list:
 
 - **Here first** (the default): what you can do in your zone, with its banks, auction
   house and the vendors you know, then everywhere else, folded. Words above the list
-  show one kind of task: Shopping, Farming, Quests or Repeating.
+  show one kind of task: Shopping, Farming, Quests or Repeating. Only kinds you have
+  show, so with none of them there are no words.
 - **Filter**: the same words over the whole list, by zone.
 - **Side tabs**: the same kinds as icons down the window's side. Shopping goes by
-  where to buy it, farming goals have progress bars, and repeating tasks go by their reset.
+  where to buy it, and repeating tasks go by their reset.
 - **Two pages**: a wide window with the views and your places on the left. It keeps
   its own size. A task typed on a place's page starts with that place.
 
+**Farming** looks the same in every layout: each goal once, with a progress bar and
+all its places on one line. Goals you can work on where you are come first, with that
+place first and in the accent color, then the ones nearest to finished. **All** still
+groups them by zone, so you can see what one trip covers.
+
 A task's kind comes from the task: a quest, a repeat, a farming goal (or a text
 starting with "farm", "gather" or "mine"), or an item (or a text starting with "buy").
-Every layout has the same form at the top, Multi-select above the tasks, and Show
-completed and Clear completed at the bottom. While you select tasks, what you can do
-with them takes the bottom's place. The `...` and `+` buttons show when you point at
-a task or section.
+Every layout has the same form at the top, Select above the tasks and Done at the
+end, and a task's card works the same way in all of them. A section's `+` shows when you point at it. An empty list offers three examples to try.
 
 **Escape** goes back a step at a time: it closes the locations, returns to the task,
 then drops what you typed. While you edit a task, it cancels the edit.
 
 Drag the list's bottom-right corner to **resize** it; it keeps that size.
-Double-click the corner, or use Settings > General > Reset list size, to put
+Double-click the corner, or use Settings > List > Reset list size, to put
 it back to the default size. When the list is too long to fit, the rows
 nearest its top or bottom edge fade out, so you can tell there's more to
-scroll to; Settings > General > List scroll fade turns that off.
+scroll to; Settings > List > List scroll fade turns that off.
 
 New tasks belong to the current character unless "New tasks are shared by all
 characters" is on. If the game hasn't reported which character you're on,
@@ -344,8 +378,10 @@ Current behavior, open to change after in-game testing:
   So does going straight from one of its locations to another.
 - Logging in and zoning through a loading screen pop up whatever is here; `/reload` doesn't.
 - Adding, pinning or reopening a task where you're standing doesn't pop it up.
-- Below the tasks here, the popup lists open tasks elsewhere in the zone you're
-  in, in sections: other subzones, spots you're not at, and capital cities that
+- Below the tasks here, a line counts the open tasks elsewhere in the zone you're
+  in ("2 more in Elwynn Forest"). Click it to list them in sections; with nothing
+  right here they're listed from the start. They cover other subzones, spots
+  you're not at, and capital cities that
   sit inside the zone (Stormwind City in Elwynn Forest, Ironforge in Dun Morogh,
   Darnassus in Teldrassil, Orgrimmar in Durotar, Thunder Bluff in Mulgore,
   Undercity in Tirisfal Glades). Entering a zone with such tasks pops it up.
@@ -365,7 +401,7 @@ Current behavior, open to change after in-game testing:
 - You can open it yourself (Shift-click the minimap button, `/wl here`, or a key
   binding). Then it shows what's here even if that's nothing yet, so you can add
   the first task, and it stays open until you dismiss it. It doesn't take the
-  keyboard: click its box to type.
+  keyboard: click **Add a task** to type.
 - The popup opens right of center (its center at 66% across and 70% up the
   screen) and the list at 66% across, mid-height. Drag either one and it
   remembers that spot instead.
@@ -373,9 +409,17 @@ Current behavior, open to change after in-game testing:
 The rules live in `Wanderlist/Tracker.lua` (when to check and announce) and
 `Wanderlist/Core/Match.lua` (what counts as "here").
 
+### Settings
+
+Settings > General is a short list of groups, each with a line saying how it's set
+now ("Here first, opens at login"). Click one to open it. A setting that needs
+another one shows only while that one is on (the popup's sound, say).
+
+Things slide and fade into place; Settings > Look > **Animations** turns that off.
+
 ### Skins
 
-Settings > General > Skin (Forever first, then A-Z):
+Settings > Look > Skin (Forever first, then A-Z):
 
 - **Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
@@ -409,7 +453,7 @@ Wanderlist/
   Core/Services.lua    Places found in many towns, such as banks (plain Lua, unit tested)
   Core/Vendors.lua     The vendors you've opened and what they sell (plain Lua, unit tested)
   Core/Match.lua       "Is this task here?" rules (plain Lua, unit tested)
-  Core/Search.lua      Type-to-search ranking (plain Lua, unit tested)
+  Core/Search.lua      Type-to-search over places and tasks (plain Lua, unit tested)
   Core/Groups.lua      Task list sections per zone (plain Lua, unit tested)
   Core/Views.lua       Kinds of task, what you can do here, resets (plain Lua, unit tested)
   Core/Pins.lua        Map icons per place, and the minimap's math (plain Lua, unit tested)
@@ -430,13 +474,16 @@ Wanderlist/
   Recipes.lua          Tracked recipes' missing reagents (all C_TradeSkillUI calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Kit.lua           Shared window/button/text/scroll helpers
+  UI/TaskRow.lua       A task's row, in the list and the popup
+  UI/TaskCard.lua      The card a click on a task slides out, beside either window
   UI/ListWindow.lua    Task list window: its parts, rows, menus and form
   UI/ListLayouts.lua   The window's layouts, and which tasks each shows
+  UI/ListSearch.lua    Searching the list
   UI/Popup.lua         Arrival popup
   UI/PlacePicker.lua   Location search: the dialog and the Location dropdown
   OpenMap.lua          OpenMap's stitched world map (all OpenMapAPI calls)
   UI/QuickAdd.lua      The box Alt-clicking a map opens
-  UI/Confirm.lua       "Delete 3 tasks?" confirmation box
+  UI/Confirm.lua       "Delete this task?" confirmation box
   UI/QuestPicker.lua   "Add from quest log" checklist
   UI/WaypointPicker.lua "Set waypoint...": pick a zone task's waypoint on the map
   UI/MapPins.lua       Markers on the world map and minimap, and Alt-click to add
@@ -515,6 +562,6 @@ Releases: see [MAINTAINING.md](MAINTAINING.md#releasing-a-version).
 ## Not done yet
 
 - Only lightly tested in the game client so far.
-- No drag-to-reorder or categories.
+- No drag-to-reorder.
 - Subzone pins match by name, so they don't carry over if you change the game's language.
 - City district names in search are English only (other languages would need locale exports from wago.tools).

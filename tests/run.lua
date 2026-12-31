@@ -132,6 +132,19 @@ test('done, text, place, owner, remove', function()
     assert(not store:Remove(task.id))
 end)
 
+test('a removed task can be put back as it was, in its old place', function()
+    local store = newStore()
+    local _, first = store:Add('First')
+    local _, second = store:Add('Second')
+    store:Add('Third')
+    store:SetDone(second.id, true)
+    local removed = store:Get(second.id)
+    assert(store:Remove(second.id) and store:Restore(removed))
+    local all = store:All()
+    assert(#all == 3 and all[1].id == first.id and all[2].id == second.id and all[2].text == 'Second' and all[2].done)
+    assert(not store:Restore(removed), 'only once')
+end)
+
 test('a zone or subzone task keeps a waypoint until its place changes', function()
     local store = newStore()
     local point = { mapID = 1429, x = 0.42, y = 0.65, label = 'Elwynn Forest (42.0, 65.0)' }
@@ -436,6 +449,72 @@ end)
 
 test('search limit', function()
     assert(#Search.Find(entries(), 'e', 3) == 3)
+end)
+
+local function found(tasks, query)
+    local result = {}
+    for index, hit in ipairs(Search.Tasks(tasks, query)) do result[index] = hit.task.text end
+    return table.concat(result, ', ')
+end
+
+test('task search: every word, in any order, in the text, places or item', function()
+    local store = newStore()
+    store:Add('Hand in the crate', { place = subzonePlace })
+    store:Add('Empty my bags', { place = ns.Services.Place('bank') })
+    store:Add('Buy 20 Silk Cloth', { item = { id = 4306, name = 'Silk Cloth', count = 20 }, place = spotPlace })
+    store:Add('No place at all')
+    local tasks = store:All()
+    assert(found(tasks, 'goldshire crate') == 'Hand in the crate')
+    assert(found(tasks, 'elwynn') == 'Hand in the crate, Buy 20 Silk Cloth')
+    assert(found(tasks, 'any bank') == 'Empty my bags')
+    assert(found(tasks, 'cloth elwynn silk') == 'Buy 20 Silk Cloth')
+    assert(found(tasks, '42.0') == '', 'a spot\'s coordinates are not its name')
+    assert(found(tasks, 'crate bank') == '', 'one word is not enough')
+    assert(found({ { text = 'Restock', item = { name = 'Silk Cloth' } } }, 'silk') == 'Restock')
+end)
+
+test('task search: a blank query is no search, not an empty result', function()
+    for _, query in ipairs({ '', '   ', '|', "'!" }) do assert(Search.Tasks({}, query) == nil, query) end
+    assert(#Search.Tasks({}, 'mail') == 0)
+end)
+
+test('task search: open tasks first, then the best match, then the list order', function()
+    local tasks = {
+        { text = 'Mail', done = true }, { text = 'Check the mailbox' }, { text = 'Blackmail Ada' },
+        { text = 'Mail Ada a potion' }, { text = 'Mail the ore' }, { text = 'Mail' },
+    }
+    local result = found(tasks, 'mail')
+    assert(result == 'Mail, Mail Ada a potion, Mail the ore, Check the mailbox, Blackmail Ada, Mail', result)
+end)
+
+test('task search: says which of a task\'s places matched', function()
+    local store = newStore()
+    local _, task = store:Add('Farm 20 Fadeleaf', { place = subzonePlace })
+    store:AddPlace(task.id, { kind = 'zone', mapID = STORMWIND, zone = 'Stormwind City', label = 'Stormwind City' })
+    assert(Search.Tasks(store:All(), 'stormwind')[1].place.mapID == STORMWIND)
+    assert(Search.Tasks(store:All(), 'fadeleaf')[1].place.subzone == 'Goldshire', 'the first when none is named')
+end)
+
+test('task search: accents, curly quotes and pipes do not get in the way', function()
+    local tasks = { { text = 'Meet Zoë at the CAFÉ' }, { text = 'Khadgar’s Whisker' }, { text = 'Tin|Copper' } }
+    assert(found(tasks, 'cafe zoe') == 'Meet Zoë at the CAFÉ')
+    assert(found(tasks, 'ZOË') == 'Meet Zoë at the CAFÉ')
+    assert(found(tasks, "khadgar's") == 'Khadgar’s Whisker')
+    assert(found(tasks, 'copper||tin') == 'Tin|Copper')
+    assert(found(tasks, '%a+') == '', 'a query is text, not a pattern')
+end)
+
+test('task search: highlights cover the text as it was typed', function()
+    local function marked(text, query)
+        local result = {}
+        for index, range in ipairs(Search.Ranges(text, query)) do result[index] = text:sub(range[1], range[2]) end
+        return table.concat(result, '/')
+    end
+    assert(marked('Meet Zoë at the CAFÉ', 'cafe zoe') == 'Zoë/CAFÉ')
+    assert(marked("Lion's Pride, lions", 'lions') == "Lion's/lions")
+    assert(marked('Tin||Copper', 'copper') == 'Copper')
+    assert(marked('Mailbox', 'mail ilbo') == 'Mailbo', 'overlapping words make one highlight')
+    assert(marked('Buy bread', 'ironforge') == '')
 end)
 
 test('generated area data has zones, subzones and city districts', function()
@@ -768,6 +847,50 @@ test('views: kinds of task, what you can do here, and resets', function()
     assert(ids(Views.Place(tasks, 'Elwynn Forest').tasks) == '2,3,5' and Views.Place(tasks, 'Durotar') == nil)
 end)
 
+test('farm: a goal is offered a zone its item was looted in, the one here first', function()
+    local Farm = ns.Farm
+    local marsh = { kind = 'zone', mapID = 1445, zone = 'Dustwallow Marsh', label = 'Dustwallow Marsh' }
+    local hills = { kind = 'zone', mapID = 1417, zone = 'Arathi Highlands', label = 'Arathi Highlands' }
+    local db = Farm.Normalize(nil)
+    local task = { id = 1, text = 'Farm 5 Fadeleaf', place = subzonePlace }
+    local function offer(here)
+        local place = Farm.Offer(db, 3818, task, here)
+        return place and place.zone
+    end
+    assert(offer('') == nil, 'nothing looted yet')
+    Farm.Learn(db, 3818, 'Fadeleaf', zonePlace)
+    assert(offer(zonePlace.zone) == nil, 'a spot in the zone covers it')
+    Farm.Learn(db, 3818, 'Fadeleaf', marsh)
+    Farm.Learn(db, 3818, 'Fadeleaf', hills)
+    Farm.Learn(db, 3818, 'Fadeleaf', hills)
+    assert(offer('') == 'Arathi Highlands' and offer('Dustwallow Marsh') == 'Dustwallow Marsh')
+    task.alsoAt = { { place = marsh }, { place = hills } }
+    assert(offer('Dustwallow Marsh') == nil, 'it has them all')
+end)
+
+test('views: farming goals once each, the ones here first, then the nearest to finished', function()
+    local Views = ns.Views
+    local marsh = { kind = 'zone', mapID = 1445, zone = 'Dustwallow Marsh', label = 'Dustwallow Marsh' }
+    local hills = { kind = 'zone', mapID = 1417, zone = 'Arathi Highlands', label = 'Arathi Highlands' }
+    local tasks = {
+        { id = 1, text = 'Farm A', place = marsh },
+        { id = 2, text = 'Farm B', place = marsh, alsoAt = { { place = hills }, { place = zonePlace } } },
+        { id = 3, text = 'Farm C', place = marsh },
+        { id = 4, text = 'Farm D' },
+        { id = 5, text = 'Farm E', due = '2026-01-01' },
+    }
+    local far = { 0.2, 0, 0.9 }
+    local here = { zone = 'Elwynn Forest', zoneMapID = ELWYNN, faction = 'Alliance', ids = {} }
+    local section = Views.Goals(tasks, here, function(task) return far[task.id] end)[1]
+    local ids = {}
+    for index, task in ipairs(section.tasks) do ids[index] = task.id end
+    assert(table.concat(ids, ',') == '2,5,3,1,4', table.concat(ids, ','))
+    local places = section.goals[2]
+    assert(#places == 3 and places[1].place == zonePlace and places[1].here and places[2].place == marsh and not places[2].here)
+    assert(#section.goals[4] == 0 and section.open == 5)
+    assert(#Views.Goals({}, here, function() end) == 0)
+end)
+
 local function sharedTasks()
     return {
         { text = 'Sell herbs', place = zonePlace, waypoint = { mapID = ELWYNN, x = 0.25, y = 0.5, label = 'The mill' },
@@ -1085,14 +1208,14 @@ test('farming: damaged loot data is dropped, and an unknown version is refused',
     assert(Farm.Normalize({ version = 2, items = {} }) == nil)
 end)
 
-test('farming: your own loot comes first, then mapped nodes, then the built-in list, each place once', function()
+test('farming: where you often loot it, then mapped nodes, then one-off loot, then the built-in list, each once', function()
     local spots = ns.Farm.Suggest(
         { { place = zoneOf(1, 'A'), times = 2 }, { place = zoneOf(2, 'B'), times = 9 } },
         { { place = zoneOf(2, 'B'), nodes = 50 }, { place = zoneOf(3, 'C'), nodes = 5 }, { place = zoneOf(4, 'D'), nodes = 40 } },
         { { place = zoneOf(3, 'C') }, { place = zoneOf(5, 'E') }, { place = zoneOf(6, 'F') } }, 5)
     local order = {}
     for index, spot in ipairs(spots) do order[index] = spot.place.label end
-    assert(table.concat(order) == 'BADCE', table.concat(order))
+    assert(table.concat(order) == 'BDCAE', table.concat(order))
     assert(spots[1].times == 9 and spots[1].nodes == nil)
 end)
 

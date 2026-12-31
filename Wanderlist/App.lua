@@ -41,7 +41,11 @@ app:Settings({
         -- The list's rows fade toward a scrolling edge (Kit.Scroller).
         listScrollFade = { type = 'boolean', default = true, label = 'List scroll fade' },
 
-        showCompleted = { type = 'boolean', default = true, label = 'Show completed tasks' },
+        -- Things slide and fade into place (Kit.Tween).
+        animations = { type = 'boolean', default = true, label = 'Animations' },
+
+        -- Whether the list's Done section is open.
+        showCompleted = { type = 'boolean', default = false, label = 'Show completed tasks' },
         pinPrecision = { type = 'enum', default = 'zone', values = { 'zone', 'subzone', 'spot' }, label = 'Shift+Enter pins to' },
         spotRadius = { type = 'integer', default = 40, min = 10, max = 200, label = 'Spot radius (yards)' },
         newTasksAllCharacters = { type = 'boolean', default = false, label = 'New tasks are shared by all characters' },

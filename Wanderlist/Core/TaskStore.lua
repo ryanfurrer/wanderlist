@@ -543,6 +543,15 @@ function Methods:Remove(id)
     return changed(self)
 end
 
+-- Puts back a task that Remove took out: `task` is what Get returned before.
+function Methods:Restore(task)
+    if find(self, task.id) then return false, 'That task is already there.' end
+    local index = #self.db.tasks + 1
+    while index > 1 and self.db.tasks[index - 1].id > task.id do index = index - 1 end
+    table.insert(self.db.tasks, index, copyTask(task))
+    return changed(self)
+end
+
 -- Removes completed tasks visible to `character` (nil = every completed task),
 -- except repeating ones, which come back.
 function Methods:ClearCompleted(character)
