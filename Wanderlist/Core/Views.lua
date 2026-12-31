@@ -2,7 +2,7 @@
 -- are, and by reset. Plain Lua only; UI/ListLayouts.lua draws them.
 local _, ns = ...
 ns = ns or {}
-local Groups, Places, Farm, Match, Services = ns.Groups, ns.Places, ns.Farm, ns.Match, ns.Services
+local Groups, Places, Farm, Match, Services, Due = ns.Groups, ns.Places, ns.Farm, ns.Match, ns.Services, ns.Due
 
 local Views = {}
 ns.Views = Views
@@ -79,6 +79,40 @@ function Views.Place(tasks, key)
             return section
         end
     end
+end
+
+-- Farming goals, each once however many places it has, as one section without a
+-- header: the ones you can work on where you are, then by date, then the nearest
+-- to finished. here: as for Views.Here. progress(task): 0 to 1, or nil if unknown.
+-- section.goals[task id]: { { place, here }, ... }, the ones here first.
+function Views.Goals(tasks, here, progress)
+    if #tasks == 0 then return {} end
+    local now, rest = Views.Here(tasks, here)
+    local section = { key = '#goals', zone = '', plain = true, tasks = {}, goals = {}, open = Views.Open(tasks) }
+    for _, list in ipairs({ now.tasks, rest }) do
+        local order, far = {}, {}
+        for index, task in ipairs(list) do
+            order[task.id], far[task.id] = index, math.min(1, progress(task) or 0)
+        end
+        table.sort(list, function(a, b)
+            local sooner = Due.Before(a, b)
+            if sooner ~= nil then return sooner end
+            if far[a.id] ~= far[b.id] then return far[a.id] > far[b.id] end
+            return order[a.id] < order[b.id]
+        end)
+        for _, task in ipairs(list) do
+            local places, others = {}, {}
+            for _, location in ipairs(Places.Of(task)) do
+                local covered = now.covers(location.place)
+                local into = covered and places or others
+                into[#into + 1] = { place = location.place, here = covered }
+            end
+            for _, other in ipairs(others) do places[#places + 1] = other end
+            section.goals[task.id] = places
+            section.tasks[#section.tasks + 1] = task
+        end
+    end
+    return { section }
 end
 
 local RESETS = { { repeats = 'daily', name = 'Every day' }, { repeats = 'weekly', name = 'Every week' } }

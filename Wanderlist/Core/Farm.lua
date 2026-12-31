@@ -12,7 +12,8 @@ ns.Farm = Farm
 
 Farm.VERSION = 1
 
--- A subzone is worth naming once most of a zone's loot came from it.
+-- Looting something this often in a zone is more than a lucky find. A subzone is
+-- worth naming once most of a zone's loot came from it.
 local ENOUGH_TIMES, MOST = 3, 0.6
 
 local VERBS = { gather = true, farm = true, mine = true, collect = true, pick = true }
@@ -96,6 +97,20 @@ function Farm.Learned(db, id)
     return result
 end
 
+-- The place to offer for a farming goal: somewhere the item was looted, in a
+-- zone the goal has no location in. The one you're in (here: a Groups key)
+-- comes first, then the one it was looted in most. nil when there's none.
+function Farm.Offer(db, id, task, here)
+    local covered, best, most = {}, nil, 0
+    for _, key in ipairs(ns.Groups.KeysOf(task)) do covered[key] = true end
+    for _, entry in ipairs(Farm.Learned(db, id)) do
+        local key = ns.Groups.KeyOfPlace(entry.place)
+        local times = key == here and math.huge or entry.times
+        if not covered[key] and times > most then best, most = entry.place, times end
+    end
+    return best
+end
+
 local function ranked(list, field)
     local result = {}
     for index, entry in ipairs(list) do result[index] = entry end
@@ -106,12 +121,17 @@ local function ranked(list, field)
     return result
 end
 
--- The best `limit` places, each once, most trusted first: where you looted it
--- (learned: by `times`), where a gathering addon has it (mapped: by `nodes`),
--- then the built-in list (listed: { { place }, ... }, in its own order).
+-- The best `limit` places, each once, most trusted first: where you've often
+-- looted it (learned: by `times`), where a gathering addon has it (mapped: by
+-- `nodes`), where you looted it once or twice, then the built-in list (listed:
+-- { { place }, ... }, in its own order).
 function Farm.Suggest(learned, mapped, listed, limit)
-    local result, seen = {}, {}
-    for _, source in ipairs({ ranked(learned, 'times'), ranked(mapped, 'nodes'), listed }) do
+    local result, seen, often, seldom = {}, {}, {}, {}
+    for _, entry in ipairs(learned) do
+        local group = entry.times >= ENOUGH_TIMES and often or seldom
+        group[#group + 1] = entry
+    end
+    for _, source in ipairs({ ranked(often, 'times'), ranked(mapped, 'nodes'), ranked(seldom, 'times'), listed }) do
         for _, entry in ipairs(source) do
             local key = Places.Key(entry.place)
             if not seen[key] and #result < limit then
