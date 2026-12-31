@@ -847,6 +847,28 @@ test('views: kinds of task, what you can do here, and resets', function()
     assert(ids(Views.Place(tasks, 'Elwynn Forest').tasks) == '2,3,5' and Views.Place(tasks, 'Durotar') == nil)
 end)
 
+test('views: All can leave farming goals out, and the kinds inside a section', function()
+    local Views = ns.Views
+    local tasks = {
+        { id = 1, text = 'Gather Peacebloom', place = zonePlace, repeats = 'daily' },
+        { id = 2, text = 'Buy bread', repeats = 'daily' },
+        { id = 3, text = 'Gather Rot Blossoms', quest = 156 },
+        { id = 4, text = 'Call mom' },
+        { id = 5, text = 'Buy milk', done = true },
+    }
+    local listed, hidden = Views.Listed(tasks, 'all', true)
+    assert(#listed == 4 and #hidden == 1 and hidden[1].id == 1, 'a quest that says Gather stays')
+    listed, hidden = Views.Listed(tasks, 'all', false)
+    assert(#listed == 5 and #hidden == 0)
+    listed, hidden = Views.Listed(tasks, 'repeating', true)
+    assert(#listed == 2 and #hidden == 0, 'only All leaves them out')
+
+    local kinds = {}
+    for index, each in ipairs(Views.KindsIn(tasks)) do kinds[index] = Views.CountText(each.kind, each.count) end
+    assert(table.concat(kinds, ', ') == '1 shopping task, 1 farming goal, 1 quest, 2 repeating tasks', table.concat(kinds, ', '))
+    assert(#Views.KindsIn({ tasks[4], tasks[5] }) == 0, 'nothing for a plain task or a done one')
+end)
+
 test('farm: a goal is offered a zone its item was looted in, the one here first', function()
     local Farm = ns.Farm
     local marsh = { kind = 'zone', mapID = 1445, zone = 'Dustwallow Marsh', label = 'Dustwallow Marsh' }

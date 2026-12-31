@@ -38,6 +38,7 @@ local EMPTY = {
     farming = 'Nothing to farm. To add something, type a goal like "Gather 40 Copper Ore".',
     quests = 'No quests on your list. The ... menu at the top adds them from your quest log.',
     repeating = 'No repeating tasks. To make a task repeat, click it and change When.',
+    goals = 'Only farming goals are left.',
 }
 
 local WORD_GAP, WORD_GAP_MIN, WORD_HEIGHT = 16, 8, 20
@@ -49,8 +50,6 @@ local NAV_ICON = 16
 -- Under the title, and between the form, the filters and the toolbar.
 local HEADER_GAP, BLOCK_GAP = 12, 10
 local BIG_TITLE = 22
-
-local function kindIcon(kind) return Kit.ICONS[kind == 'all' and 'list' or kind] end
 
 ---------------------------------------------------------------- parts
 
@@ -66,7 +65,7 @@ function List:BuildLayouts()
     self.tabs = {}
     for index, kind in ipairs(Views.KINDS) do
         local tab = Kit.Button(f.tabs, {
-            label = Views.NAMES[kind], icon = kindIcon(kind), variant = 'tab', size = 'icon-xl',
+            label = Views.NAMES[kind], icon = Kit.KindIcon(kind), variant = 'tab', size = 'icon-xl',
             tooltip = { TITLES[kind] or Views.NAMES[kind] },
             onClick = function() self:SetKind(kind) end,
         })
@@ -113,13 +112,15 @@ function List:FilterWord(kind)
 end
 
 -- The kinds worth offering: those that pick out some of these tasks but not
--- all of them. The one you're on stays until you leave it.
+-- all of them, and Farming while All leaves its goals out. The one you're on
+-- stays until you leave it.
 function List:ShownKinds(tasks)
     local shown, count = { all = true }, 0
     for _, kind in ipairs(Views.KINDS) do
         if kind ~= 'all' then
             local matching = #Views.OfKind(tasks, kind)
-            shown[kind] = matching > 0 and matching < #tasks or kind == self.kind or kind == self.page
+            local apart = matching < #tasks or kind == 'farming' and not app:Get('farmingInAll')
+            shown[kind] = matching > 0 and apart or kind == self.kind or kind == self.page
             if shown[kind] then count = count + 1 end
         end
     end
@@ -153,8 +154,20 @@ end
 
 -- Selecting swaps the filters for what you can do with the tasks, so nothing
 -- under them moves. Without filters it goes under the toolbar instead, which
--- keeps Cancel where Select was. Returns what the tasks hang from.
+-- keeps Cancel where Select was. The line about hidden farming goals is last,
+-- right above the tasks. Returns what the tasks hang from.
 function List:PlaceBars()
+    local f = self.frame
+    local above = self:PlaceTools()
+    f.goals:SetShown(self.goalsText ~= nil)
+    if not self.goalsText then return above end
+    f.goals:ClearAllPoints()
+    f.goals:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, above == f.actions and -6 or 0)
+    f.goals:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    return f.goals
+end
+
+function List:PlaceTools()
     local f = self.frame
     local filters = self.layout.filters == true and self.anyKinds ~= false
     local selecting = self.selecting == true
@@ -372,6 +385,7 @@ function List:FitScroller(withBar)
     local full = (f:GetWidth() or GRID.WIDTH) - self.contentLeft - PAD
     if self.layout.filters then self:LayoutFilters(full) end
     self:LayoutActions(full)
+    self:LayoutGoals(full)
     local above = self:PlaceBars()
     scroll:ClearAllPoints()
     scroll:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, -6)
@@ -401,6 +415,35 @@ function List:ShowsBars()
     return self.kind == 'farming'
 end
 
+-- 'all', a kind, or in Two pages, a page.
+function List:View()
+    if self.layoutID == 'pages' then return self.page end
+    return self.kind
+end
+
+-- Whether All leaves this task out.
+function List:Hides(task)
+    return self:View() == 'all' and not app:Get('farmingInAll') and Views.Is(task, 'farming')
+end
+
+local function listed(tasks, kind) return Views.Listed(tasks, kind, not app:Get('farmingInAll')) end
+
+-- What the line about hidden goals says, and how many there are where the count
+-- above it counts.
+function List:CountHidden(tasks, here)
+    self.goalsText, self.hiddenHere = nil, 0
+    if self:View() ~= 'all' then return end
+    local _, hidden = listed(tasks, 'all')
+    if #hidden == 0 then return end
+    self.hiddenHere = #hidden
+    local text = (self.addedGoal and 'Added. ' or '') .. Views.CountText('farming', #hidden) .. ' hidden'
+    if self.layoutID == 'here' then
+        self.hiddenHere = #Views.Here(hidden, here).tasks
+        if self.hiddenHere > 0 then text = text .. ', ' .. self.hiddenHere .. ' here' end
+    end
+    self.goalsText = text
+end
+
 local function progress(task)
     local have = task.item and ns.Shopping.Count(task.item.id)
     return have and have / task.item.count
@@ -409,7 +452,7 @@ end
 -- Sections for one kind of task: shopping by where to buy it, repeating tasks
 -- by their reset, farming goals once each, the rest by zone.
 local function byKind(tasks, kind, here)
-    local shown, zone = Views.OfKind(tasks, kind), here.zone
+    local shown, zone = listed(tasks, kind), here.zone
     if kind == 'farming' then return Views.Goals(shown, here, progress) end
     if kind == 'repeating' then return Views.Resets(shown) end
     return Groups.Build(shown, zone, kind == 'shopping')
@@ -417,7 +460,7 @@ end
 
 function List:HereSections(tasks, here)
     local f = self.frame
-    local shown = Views.OfKind(tasks, self.kind)
+    local shown = listed(tasks, self.kind)
     local now, rest = Views.Here(shown, here)
     local state = ns.hereState:Read()
     local subzone = state.label:match('^(.-), ') or ''
@@ -442,8 +485,8 @@ function List:PageSections(tasks, here, all)
     for _, kind in ipairs(Views.KINDS) do
         if self.shownKinds[kind] then
             items[#items + 1] = {
-                page = kind, name = Views.NAMES[kind], open = Views.Open(Views.OfKind(tasks, kind)),
-                icon = kindIcon(kind),
+                page = kind, name = Views.NAMES[kind], open = Views.Open((listed(tasks, kind))),
+                icon = Kit.KindIcon(kind),
             }
         end
     end
@@ -508,16 +551,19 @@ function List:SectionsFor(tasks, here, all)
         sections = byKind(tasks, self.kind, here)
     else
         sections = self.kind == 'farming' and byKind(tasks, 'farming', here)
-            or Groups.Build(Views.OfKind(tasks, self.kind), here.zone)
+            or Groups.Build(listed(tasks, self.kind), here.zone)
     end
+    self:CountHidden(tasks, here)
     if #all == 0 then return sections, EMPTY.none end
     if #tasks == 0 then return sections, EMPTY.done end
     if view == 'here' then return sections, 'Nothing to do in ' .. (here.zone ~= '' and here.zone or 'this place') .. '.' end
+    if self.goalsText then return sections, EMPTY.goals end
     return sections, EMPTY[view] or EMPTY.all
 end
 
 -- Makes sure a task is on show: the kind or page it's on, its section open.
--- key: the section to show it in (default: its first location's).
+-- key: the section to show it in (default: its first location's). A goal All
+-- leaves out stays hidden unless there's a key, which means someone asked for it.
 function List:ShowTask(task, key)
     self:CloseSearch()
     -- Farming goals have no section per place to show it in.
@@ -529,6 +575,10 @@ function List:ShowTask(task, key)
             or Views.NAMES[page] ~= nil and Views.Is(task, page)
             or page == 'place:' .. Groups.KeyOfPlace(task.place)
         if key then self.page = 'place:' .. key elseif not shown then self.page = 'all' end
+    end
+    if self:Hides(task) then
+        if key then self.kind = 'farming' end
+        return
     end
     local keys = { [key or Groups.KeyOfPlace(task.place)] = true }
     if not key then keys[Groups.ServiceKey(task.place)] = true end
@@ -561,6 +611,9 @@ function List:OpenWindowMenu(owner)
                 Kit.Check(app:Set('windowLayout', choice.value))
             end)
         end
+        root:CreateCheckbox('Show farming goals in All', function() return app:Get('farmingInAll') end, function()
+            Kit.Check(app:Set('farmingInAll', not app:Get('farmingInAll')))
+        end)
         root:CreateDivider()
         root:CreateButton('Settings', function() Kit.Check(ns.options:Open()) end)
     end)

@@ -146,12 +146,18 @@ end, {
 
 group('list', 'List', function()
     return sentence(label(ns.List.LAYOUT_CHOICES, app:Get('windowLayout')),
+        not app:Get('farmingInAll') and 'farming goals hidden from All',
         app:Get('openAtLogin') and 'opens at login' or 'opens when you ask',
         app:Get('listEscapeCloses') and 'Escape closes it')
 end, {
     {
         type = 'select', key = 'windowLayout', label = 'Window layout', choices = ns.List.LAYOUT_CHOICES,
         hint = 'How the list window is arranged. You can also change it from the ... menu at the top of the list.',
+    },
+    {
+        type = 'checkbox', key = 'farmingInAll', label = 'Show farming goals in All',
+        hint = 'Off, All leaves your farming goals out and says how many are hidden. Farming still lists them, '
+            .. 'and search still finds them. You can also change it from the ... menu at the top of the list.',
     },
     {
         type = 'checkbox', key = 'openAtLogin', label = 'Open the list at login',

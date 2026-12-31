@@ -44,6 +44,39 @@ function Views.OfKind(tasks, kind)
     return result
 end
 
+-- The tasks for a kind's view. With goalsHidden, All leaves the farming goals
+-- out, and they come back second.
+function Views.Listed(tasks, kind, goalsHidden)
+    if kind ~= 'all' or not goalsHidden then return Views.OfKind(tasks, kind), {} end
+    local listed, hidden = {}, {}
+    for _, task in ipairs(tasks) do
+        local list = isFarming(task) and hidden or listed
+        list[#list + 1] = task
+    end
+    return listed, hidden
+end
+
+-- The kinds among these tasks' open ones, in the order of KINDS:
+--   { { kind, count }, ... }
+function Views.KindsIn(tasks)
+    local kinds = {}
+    for _, kind in ipairs(Views.KINDS) do
+        local count = kind == 'all' and 0 or Views.Open(Views.OfKind(tasks, kind))
+        if count > 0 then kinds[#kinds + 1] = { kind = kind, count = count } end
+    end
+    return kinds
+end
+
+local NOUNS = {
+    shopping = { 'shopping task', 'shopping tasks' }, farming = { 'farming goal', 'farming goals' },
+    quests = { 'quest', 'quests' }, repeating = { 'repeating task', 'repeating tasks' },
+}
+
+-- '1 quest', '3 farming goals'
+function Views.CountText(kind, count)
+    return string.format('%d %s', count, NOUNS[kind][count == 1 and 1 or 2])
+end
+
 function Views.Open(tasks)
     local open = 0
     for _, task in ipairs(tasks) do

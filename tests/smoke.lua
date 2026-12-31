@@ -3822,6 +3822,140 @@ step('the new-task card: a date, the item, and the places it gets by itself', fu
     settle()
 end)
 
+step('farming goals: All can leave them out, and says so', function()
+    local List = ns.List
+    local usual, before = app:Get('windowLayout'), {}
+    for _, task in ipairs(ns.tasks:All()) do before[task.id] = { done = task.done } end
+    local marsh = { kind = 'zone', mapID = 1445, zone = 'Dustwallow Marsh', label = 'Dustwallow Marsh' }
+    local goal = select(2, ns.AddTask('Farm Fadeleaf in the marsh', marsh)).id
+    local plain = select(2, ns.AddTask('Ask Ada about the key', false)).id
+    List:Open()
+    settle()
+    local f = List.frame
+    local function shows(id)
+        for _, row in ipairs(List.rows) do if row:IsShown() and row.taskID == id then return row end end
+    end
+    local function menuToggle()
+        f.more.scripts.OnClick(f.more, 'LeftButton')
+        menuItem(lastMenu, 'Show farming goals in All').choose()
+        settle()
+    end
+    for _, layout in ipairs(List.LAYOUT_CHOICES) do
+        assert(app:SetMany({ windowLayout = layout.value, farmingInAll = true, openedZones = 'Dustwallow Marsh\n#none', collapsedZones = '' }))
+        settle()
+        local pages = layout.value == 'pages'
+        local function view(kind) if pages then List:SetPage(kind) else List:SetKind(kind) end settle() end
+        view('all')
+        assert(shows(goal) and shows(plain) and not f.goals:IsShown(), layout.value)
+        menuToggle()
+        assert(app:Get('farmingInAll') == false and not shows(goal) and shows(plain), layout.value)
+        assert(not List.headerByKey['Dustwallow Marsh'], 'no empty zone')
+        assert(f.goals:IsVisible() and f.goals.text:GetText() == '1 farming goal hidden', f.goals.text:GetText())
+        assert(List.scroller.scroll.anchors.TOPLEFT[2] == f.goals, 'the tasks start under it')
+
+        List:OpenSearch()
+        typeInto(f.search, 'fadeleaf')
+        settle()
+        assert(shows(goal) and not f.goals:IsShown(), 'search finds it')
+        List:CloseSearch()
+        view('farming')
+        assert(shows(goal) and not f.goals:IsShown(), 'Farming still lists it')
+
+        view('all')
+        typeInto(f.input, 'Farm Wildvine in the jungle')
+        List:Submit(false)
+        settle()
+        assert(f.goals.text:GetText() == 'Added. 2 farming goals hidden', f.goals.text:GetText())
+        settle(10)
+        assert(f.goals.text:GetText() == '2 farming goals hidden', f.goals.text:GetText())
+        local all = ns.tasks:All()
+        ns.Command('Remove', all[#all].id)
+        settle()
+
+        List:Reveal({ goal }, 'Dustwallow Marsh')
+        settle()
+        assert(shows(goal), 'a map marker still finds it in ' .. layout.value)
+        view('all')
+        f.goals.show.scripts.OnClick(f.goals.show, 'LeftButton')
+        settle()
+        assert(app:Get('farmingInAll') == true and shows(goal) and not f.goals:IsShown())
+    end
+
+    assert(app:SetMany({ windowLayout = 'filter', farmingInAll = false, showCompleted = true }))
+    settle()
+    ns.Command('SetDone', goal, true)
+    settle()
+    assert(shows(goal) and not f.goals:IsShown(), 'a finished goal is in Done')
+    ns.Command('SetDone', goal, false)
+    for _, task in ipairs(ns.tasks:All()) do if task.id ~= goal then ns.Command('SetDone', task.id, true) end end
+    assert(app:Set('showCompleted', false))
+    settle()
+    assert(f.goals:IsShown() and f.empty:GetText() == 'Only farming goals are left.', f.empty:GetText())
+    assert(f.tally:GetText() == 'Nothing else to do' and f.filters:IsShown(), 'Farming is still offered')
+    for id, was in pairs(before) do ns.Command('SetDone', id, was.done) end
+    for _, task in ipairs(ns.tasks:All()) do if not before[task.id] then ns.Command('Remove', task.id) end end
+    assert(app:SetMany({ windowLayout = usual, farmingInAll = true, openedZones = '', collapsedZones = '' }))
+    settle()
+end)
+
+step('a folded zone shows the kinds of task inside, and folding moves nothing else', function()
+    local List = ns.List
+    local usual, ids = app:Get('windowLayout'), {}
+    local vale = { kind = 'zone', mapID = 1434, zone = 'Stranglethorn Vale', label = 'Stranglethorn Vale' }
+    for index, text in ipairs({ 'Buy bait', 'Farm Wildvine', 'Farm Goldthorn', 'Fish' }) do ids[index] = select(2, ns.AddTask(text, vale)).id end
+    ns.Command('SetWhen', ids[4], nil, 'weekly')
+    assert(app:Set('windowLayout', 'filter'))
+    List:Open()
+    List:SetKind('all')
+    settle()
+    local function header() return List.headerByKey['Stranglethorn Vale'] end
+    local function kinds()
+        local tips = {}
+        for _, note in ipairs(header().kinds) do if note:IsShown() then tips[#tips + 1] = note.tip end end
+        if header().moreKinds:IsShown() then tips[#tips + 1] = header().moreKinds.label:GetText() .. ' ' .. header().moreKinds.tip end
+        return table.concat(tips, '; ')
+    end
+    local function placed()
+        local h, at = header(), {}
+        for _, part in ipairs({ h.toggle, h.name, h.count, h.hereLabel }) do
+            for point, anchor in pairs(part.anchors) do at[#at + 1] = point .. ' ' .. tostring(anchor[2]) .. ' ' .. tostring(anchor[4]) .. ' ' .. tostring(anchor[5]) end
+        end
+        table.sort(at)
+        return table.concat(at, '\n')
+    end
+    assert(kinds() == '', 'its rows say it while it is open')
+    local open = placed()
+    List:ToggleSection('Stranglethorn Vale')
+    settle()
+    assert(kinds() == '1 shopping task; 2 farming goals; 1 repeating task', kinds())
+    assert(placed() == open, 'nothing else in the header moves')
+    local tip
+    GameTooltip = { SetOwner = function() end, SetText = function(_, text) tip = text end, Show = function() end, Hide = function() tip = nil end }
+    point(header().kinds[1], true)
+    assert(tip == '1 shopping task', tostring(tip))
+    point(header().kinds[1], false)
+    assert(tip == nil)
+    GameTooltip = nil
+
+    assert(app:Set('listWidth', 300))
+    settle()
+    assert(kinds() == '1 shopping task; +2 2 farming goals, 1 repeating task', kinds())
+    header().name.GetStringWidth = function() return 1000 end
+    List:Render()
+    assert(kinds() == '' and header().unshownKinds == '1 shopping task, 2 farming goals, 1 repeating task')
+    header().name.GetStringWidth = nil
+    assert(app:Set('listWidth', 380))
+    settle()
+    header().kinds[1].scripts.OnClick(header().kinds[1], 'LeftButton')
+    settle()
+    assert(List:IsOpen('Stranglethorn Vale') and kinds() == '', 'clicking an icon opens the zone')
+    List:SetKind('farming')
+    List:SetKind('all')
+    for _, id in ipairs(ids) do ns.Command('Remove', id) end
+    assert(app:Set('windowLayout', usual))
+    settle()
+end)
+
 step('done tasks: one group at the end, with a link that deletes them', function()
     local List = ns.List
     assert(app:Set('showCompleted', false))
