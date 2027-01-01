@@ -34,14 +34,23 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   with `SND.Values.Number`/`Readable` and `pcall`. Map icon rules and the
   minimap's geometry are plain Lua in `Core/Pins.lua`.
 - Register every frame, font string and accent texture with SND
-  (`ui:Style`, `fonts:Apply`, `ui:Color`) so both skins apply.
+  (`ui:Style`, `ui:Color`) so both skins apply. Fonts go through `Kit.Text` or
+  `Kit.Font`, never `fonts:Apply`: they give text its size back if it loses it (seen
+  once; the cause isn't proven).
+- In Settings, values, fonts, colors and art belong in `Window:Prepare`, and only places
+  and sizes in `Window:Layout`, which runs on every step of a resize. `tests/smoke.lua`
+  fails when a step, or a switch of arrangement, sets a font or art.
+- Light up a row that's pointed at or chosen with `Kit.Light`, and a plate with
+  `Native.SetPlateLight`: in Forever they're the game's art, so they fade out with it.
+  Never lay a plain box over game art (`tests/skins.lua` fails on one).
+- An atlas brings its own fixed corners. Never set slice margins on one.
 - Style windows with `Kit.Dialog(frame)`, not `ui:Style(frame, 'dialog')`: the
   frosted skins draw on them. Make inputs with `Kit.Input`.
 - The Forever skin's art is in `UI/Native.lua`, by atlas name, except the buttons'
   (STYLES in Kit.lua). Ask `Kit.Framed()` or `Kit.Plated()`, never the theme, before drawing
   for it: both are false when the client lacks the art. Name a dialog with
-  `Kit.Titled`, a group with `Kit.Plate`, and dress a control SND made with
-  `Kit.Adopt`. The roles `label`, `count`, `soft`, `hover`, `progress` and `met` have
+  `Kit.Titled`, a group with `Kit.Plate`, and draw SND's own controls through Kit
+  (`Kit.Input`, `Kit.Checkbox`, `Kit.Dropdown`). The roles `label`, `count`, `soft`, `hover`, `progress` and `met` have
   their own colors in Forever and are another role's in the rest (`SAME_AS` in
   App.lua). Changes to Forever must leave the other skins drawing the same.
 - Forever's scrollbar is wider, for its arrows. Leave `Kit.BarRoom()` for a scrollbar, never
@@ -78,7 +87,12 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   setting. Parts that move together share one tween, and scrolling finishes it.
 - Show what matters now and keep the rest one click away, behind something
   visible: an arrow, a named link or the `...` menu, never only right-click.
-  Settings go in a group in `Options.lua`, whose summary line says how it's set.
+- Settings are rows in `Options.lua`'s categories; the window that draws them is
+  `UI/SettingsWindow.lua`, ours and not SND's. Name a setting by what it does and add a hint
+  only for what the name can't say. One that needs another is greyed out (`needs`), never
+  hidden. Its saved field goes in `FIELDS` in App.lua; never remove a field or one of its values.
+- Tabs, side-list rows, dropdowns and sliders are shared, in `UI/Controls.lua`. Line up what
+  shows, not the frame: the game's button art has empty space around it (`Kit.ArtEdge`).
 - The list's parts are made in `ListWindow.lua`; `ListLayouts.lua` places them
   for each window layout and picks the tasks shown. Check a change to either in
   every layout.

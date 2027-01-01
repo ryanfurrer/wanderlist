@@ -63,20 +63,57 @@ function methods:GetUnboundedStringWidth() return self.measured and self:GetStri
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 function methods:GetAlpha() return self.alpha or 1 end
 function methods:SetShadowColor(...) self.shadow = { ... } end
+function methods:SetShadowOffset(...) self.shadowOffset = { ... } end
+function methods:SetWordWrap(value) self.wordWrap = value end
+function methods:SetJustifyV(justify) self.justifyV = justify end
+function methods:SetTextInsets(...) self.textInsets = { ... } end
+-- A font object brings its color and shadow along with its font.
+local setFontObject = methods.SetFontObject
+function methods:SetFontObject(font)
+    setFontObject(self, font)
+    self.textColor, self.shadow = font.textColor or self.textColor, font.shadow or self.shadow
+end
 function methods:SetAllPoints(other) self.all = other or self.parent end
 function methods:SetFrameStrata(strata) self.strata = strata end
 function methods:GetFrameStrata() return self.strata or 'MEDIUM' end
 
--- What a texture shows is its last atlas, file or color; a vertex color or a
--- gradient stays on it until another replaces it. Its alpha is its vertex color's.
+-- What a texture shows is its last atlas, file or color. The rest of its state
+-- outlives that, until something replaces it: its vertex color or gradient, blend
+-- mode, tiling, rotation, desaturation, and
+--   its crop: NineSlice.lua sets it before the atlas and counts on it staying. A file
+--     put where an atlas was is cut to the atlas's place, until it's given a crop.
+--   its fixed corners: an atlas that has its own (sliceData, from the client's
+--     UiTextureAtlasElementSliceData) brings them, in the art's own measure. Margins
+--     set after the atlas replace them and aren't the same, even with the same
+--     numbers: the client then stretched the whole button (2026-12-31). A file or
+--     color leaves them; Blizzard_NamePlateUnitFrame.lua takes them off by hand.
+-- Its alpha is its vertex color's.
 local function show(texture, atlas, file, color)
     texture.atlas, texture.texture, texture.color = atlas, file, color
 end
-function methods:SetAtlas(atlas) show(self, atlas); self.texCoord = nil end
-function methods:SetTexture(file) show(self, nil, file) end
-function methods:SetColorTexture(...) show(self, nil, nil, { ... }) end
+function methods:SetAtlas(atlas)
+    show(self, atlas)
+    if self.texCoord == 'the last atlas' then self.texCoord = nil end
+    local own = C_Texture.GetAtlasInfo(atlas)
+    own = own and own.sliceData
+    if own then
+        self.slice = { 'the art', own.marginLeft, own.marginTop, own.marginRight, own.marginBottom }
+        self.sliceMode = own.sliceMode
+    end
+end
+function methods:SetTexture(file, wrapAcross, wrapDown)
+    if self.atlas and not self.texCoord then self.texCoord = 'the last atlas' end
+    show(self, nil, file)
+    self.wrap = { wrapAcross or 'CLAMP', wrapDown or 'CLAMP' }
+end
+function methods:SetColorTexture(...)
+    show(self, nil, nil, { ... })
+    self.wrap = nil
+end
 function methods:SetTexCoord(...) self.texCoord = { ... } end
-function methods:SetTextureSliceMargins(...) self.slice = { ... } end
+function methods:SetTextureSliceMargins(...) self.slice = { 'by hand', ... } end
+function methods:SetTextureSliceMode(mode) self.sliceMode = mode end
+function methods:ClearTextureSlice() self.slice, self.sliceMode = nil, nil end
 function methods:SetVertexColor(r, g, b, a)
     self.tint, self.alpha, self.gradient = { r, g, b, a }, a or 1, nil
 end
@@ -111,9 +148,10 @@ for kinds, names in pairs({
     [BACKDROP] = { 'SetBackdrop', 'GetBackdrop', 'SetBackdropColor', 'GetBackdropColor', 'SetBackdropBorderColor', 'GetBackdropBorderColor' },
     [CONTROL] = { 'IsEnabled', 'SetEnabled' },
     [only('CheckButton')] = { 'SetChecked', 'GetChecked', 'SetCheckedTexture', 'SetDisabledCheckedTexture' },
-    [only('Slider')] = { 'SetValue', 'GetValue', 'SetMinMaxValues', 'GetMinMaxValues', 'SetThumbTexture' },
+    [only('Slider')] = { 'SetValue', 'GetValue', 'SetMinMaxValues', 'GetMinMaxValues', 'SetThumbTexture', 'SetValueStep', 'SetObeyStepOnDrag' },
     [only('Texture')] = {
-        'SetAtlas', 'SetTexture', 'SetColorTexture', 'SetTexCoord', 'SetTextureSliceMargins', 'SetGradient',
+        'SetAtlas', 'SetTexture', 'SetColorTexture', 'SetTexCoord', 'SetTextureSliceMargins', 'SetTextureSliceMode',
+        'ClearTextureSlice', 'SetGradient', 'SetRotation',
         'SetBlendMode', 'SetDesaturated', 'SetHorizTile', 'SetVertTile',
     },
 }) do
@@ -148,17 +186,27 @@ function methods:GetObjectType() return self.object end
 -- The game's panel art (UI/Native.lua), as named in the client.
 local GAME_ART = {
     '^[_!]?UI%-Frame%-Metal%-', '^UI%-Character%-Info%-', '^_?128%-RedButton%-', '^RedButton%-', '^common%-search%-border%-',
-    '^checkbox%-minimal$', '^Options_Tab_', '^!?minimal%-scrollbar%-', '^common%-stat%-bar%-', '^checkmark%-minimal$',
+    '^checkbox%-minimal$', '^Options_Tab_', '^!?minimal%-scrollbar%-', '^common%-stat%-bar%-', '^_?Minimal_SliderBar_', '^checkmark%-minimal$',
 }
+-- The ones Wanderlist uses that have fixed corners of their own: left, right (1.60.1.71619).
+local CORNERS = {
+    ['common-button-tertiary-normal'] = { 9, 9 }, ['common-button-tertiary-hover'] = { 9, 9 },
+    ['common-button-tertiary-pressed'] = { 11, 9 }, ['common-button-tertiary-disabled'] = { 9, 9 },
+    ['common-stat-bar-BG'] = { 29, 14 },
+}
+local function sliceData(name)
+    local ends = CORNERS[name]
+    return ends and { marginLeft = ends[1], marginTop = 0, marginRight = ends[2], marginBottom = 0, sliceMode = 0 } or nil
+end
 C_Texture = {
     GetAtlasInfo = function(name)
         for _, pattern in ipairs(GAME_ART) do
-            if name:find(pattern) then return { width = 20, height = 20, tilesHorizontally = name:find('^_') ~= nil, tilesVertically = name:find('^!') ~= nil } end
+            if name:find(pattern) then return { width = 20, height = 20, tilesHorizontally = name:find('^_') ~= nil, tilesVertically = name:find('^!') ~= nil, sliceData = sliceData(name) } end
         end
         if name:find('^uitools%-icon%-') or name:find('^common%-button%-tertiary%-') or name:find('^ui%-dialogbox%-button%-')
-            or name == 'options_list_hover' or name == 'UI-QuestPoi-OuterGlow' or name == 'questnormal'
+            or name:find('^Options_List_') or name == 'UI-QuestPoi-OuterGlow' or name == 'questnormal'
             or name == 'common-search-magnifyingglass' then
-            return { width = 20, height = 20 }
+            return { width = 20, height = 20, sliceData = sliceData(name) }
         end
     end,
 }

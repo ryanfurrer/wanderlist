@@ -1,5 +1,5 @@
-# Draws the icons for views of the list (Kit.ICONS): Wanderlist/Media/TabHere.tga,
-# TabList.tga, TabShopping.tga, TabFarming.tga, TabQuests.tga and TabRepeating.tga.
+# Draws the icons for views of the list and for Settings' categories (Kit.ICONS):
+# Wanderlist/Media/Tab*.tga, one for each entry in ICONS.
 # White lines on transparent, 64x64, tinted in the game. Standard library only.
 # Run from the repository root: python tools/make-tab-icons.py
 import math
@@ -40,6 +40,17 @@ ICONS = {
         arc(32, 32, 18, 200, 335) + path([(48.3, 12.5), (48.3, 24.4), (36.4, 24.4)])
         + arc(32, 32, 18, 20, 155) + path([(15.7, 51.5), (15.7, 39.6), (27.6, 39.6)])
     ),
+    'TabLook': arc(32, 42.3, 24.3, 205, 335) + arc(32, 21.7, 24.3, 25, 155) + arc(32, 32, 6, 0, 360),
+    'TabAdd': path([(14, 14), (50, 14), (50, 50), (14, 50)], closed=True) + path([(32, 23), (32, 41)]) + path([(23, 32), (41, 32)]),
+    'TabPopup': (
+        arc(32, 27, 12, 180, 360) + path([(20, 27), (20, 39), (15, 46), (49, 46), (44, 39), (44, 27)])
+        + arc(32, 48, 5, 25, 155)
+    ),
+    'TabMaps': (
+        path([(12, 18), (25, 13), (39, 18), (52, 13), (52, 46), (39, 51), (25, 46), (12, 51)], closed=True)
+        + path([(25, 13), (25, 46)]) + path([(39, 18), (39, 51)])
+    ),
+    'TabProfiles': arc(32, 22, 9, 0, 360) + arc(32, 53, 18, 180, 360) + path([(14, 53), (50, 53)]),
 }
 
 for name, shapes in ICONS.items():

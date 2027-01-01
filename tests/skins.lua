@@ -2,7 +2,8 @@
 -- in a client that only ever had that skin. Each window is looked at in all the
 -- skins, with its controls at rest, pointed at, pressed and disabled, then again
 -- after every change from one skin to another, made while it's open and while it's
--- closed. Nothing may be left blank or plain white either.
+-- closed. Nothing may be left blank or plain white either,
+-- and in Forever nothing may light up as a square box.
 -- It compares what Wanderlist asks the client to draw, not the client's drawing.
 -- Run from the repository root: lua tests/skins.lua  (or python tools/test.py)
 --   lua tests/skins.lua gallery       only the windows named
@@ -115,13 +116,19 @@ local function list(layout, after)
         if after then after(client, client.ns.List) end
     end, function(ns) return ns.List.frame end
 end
-local function settings(page)
+-- width: narrow enough for tabs, or for the names to go above their controls.
+local function settings(page, width, after)
     return function(client)
-        -- Every group open, so every control is there.
-        setmetatable(client.ns.SettingsGroups.open, { __index = function() return true end })
         assert(client.ns.options:Open(page))
-        client.ns.options:Refresh()
+        local frame = client.ns.options.frame
+        frame:SetSize(width or 760, 700)
+        client.settle()
+        if after then after(client, client.ns.options) end
     end, function(ns) return ns.options.frame end
+end
+-- The row's control on the page that's open.
+local function field(self, name)
+    for _, row in ipairs(self.page.built) do if row.spec.name == name then return row.field end end
 end
 for _, layout in ipairs({ 'here', 'filter', 'tabs', 'pages' }) do window(layout, list(layout)) end
 window('card', list('here', function(client, self) client.ns.TaskCard:Open(self.cardHost, client.ids[1]) end))
@@ -136,8 +143,14 @@ window('popup-card', function(client)
     client.ns.Popup:ShowHere(client.ids)
     client.ns.TaskCard:Open(client.ns.Popup.cardHost, client.ids[1])
 end, function(ns) return ns.Popup.frame end)
-window('settings', settings('general'))
-window('profiles', settings('profiles'))
+for _, page in ipairs({ 'look', 'list', 'add', 'popup', 'map', 'profiles' }) do window('settings-' .. page, settings(page)) end
+window('settings-tabs', settings('look', 600))
+window('settings-icons', settings('popup', 340, function(client) client.ns.app:Set('popupSound', false) end))
+window('settings-asking', settings('profiles', 600, function(client, self)
+    client.ns.app.profiles:Duplicate('Raiding')
+    client.settle()
+    field(self, 'Start over').button.scripts.OnClick()
+end))
 window('gallery', function(client) client.ns.Gallery:Toggle() end, function(ns) return ns.Gallery.frame end)
 window('confirm', function(client)
     client.ns.Confirm:Open({ title = 'Delete 3 tasks?', body = 'You can undo this.', confirm = 'Delete' })
@@ -228,13 +241,13 @@ local function words(value)
 end
 local LOOKS = {
     Texture = {
-        'layer', 'subLevel', 'atlas', 'texture', 'color', 'tint', 'alpha', 'gradient', 'texCoord', 'slice', 'blendMode',
-        'desaturated', 'horizTile', 'vertTile', 'rotation',
+        'layer', 'subLevel', 'atlas', 'texture', 'color', 'tint', 'alpha', 'gradient', 'texCoord', 'slice', 'sliceMode',
+        'blendMode', 'desaturated', 'horizTile', 'vertTile', 'wrap', 'rotation',
     },
-    FontString = { 'text', 'font', 'fontSize', 'flags', 'textColor', 'shadow', 'alpha', 'justifyH' },
+    FontString = { 'text', 'font', 'fontSize', 'flags', 'textColor', 'shadow', 'shadowOffset', 'alpha', 'justifyH', 'justifyV', 'wordWrap' },
     frame = {
         'alpha', 'enabled', 'text', 'font', 'fontSize', 'textColor', 'background', 'border', 'hitInsets', 'level', 'strata', 'checked',
-        'minimum', 'maximum', 'value',
+        'minimum', 'maximum', 'value', 'scale', 'clipsChildren', 'mouseEnabled', 'textInsets',
     },
 }
 local WHITE = 'Interface\\Buttons\\WHITE8X8'
@@ -288,6 +301,13 @@ local function eachControl(object, visit)
     if object.object ~= 'Frame' and object.scripts.OnEnter then visit(object) end
     for _, child in ipairs(object.children) do eachControl(child, visit) end
 end
+-- The flat, square-cornered boxes in sight.
+local function boxes(object, found)
+    if not object.shown then return found end
+    if object.object == 'Texture' and object.color and object:GetAlpha() > 0 and (object.color[4] or 1) > 0 then found[object] = true end
+    for _, child in ipairs(object.children) do boxes(child, found) end
+    return found
+end
 -- The window, then each of its controls pointed at, pressed, left alone and disabled.
 local function lookAll(client, frame, where)
     -- Like the client: an error stops that script, and is reported.
@@ -303,7 +323,14 @@ local function lookAll(client, frame, where)
         if control.object == 'Slider' then kept[control] = control:GetValue() end
     end)
     for _, control in ipairs(controls) do
-        local function now(what) look(control, placer(client.root, frame), control.object .. ' ' .. what, lines, where) end
+        local resting = boxes(frame, {})
+        local function now(what)
+            look(control, placer(client.root, frame), control.object .. ' ' .. what, lines, where)
+            if client.ns.app:Get('theme') ~= 'forever' or what == 'left' or what == 'disabled' then return end
+            for box in pairs(boxes(frame, {})) do
+                if not resting[box] then problem(where .. ':', control.object, what, "lights a square box, not the game's art") break end
+            end
+        end
         control.mouseOver = true
         run(control, 'OnEnter')
         now('pointed at')
@@ -315,8 +342,7 @@ local function lookAll(client, frame, where)
         control.mouseOver = false
         run(control, 'OnLeave')
         now('left')
-        -- Settings' tabs (the ones with `_selected`) never are.
-        if control:IsEnabled() and control.scripts.OnDisable and not control._selected then
+        if control:IsEnabled() and control.scripts.OnDisable then
             control.enabled = false
             run(control, 'OnDisable')
             now('disabled')
@@ -377,7 +403,7 @@ local function check(window)
     for _, during in ipairs({ 'open', 'closed' }) do
         local client = newClient(walk[1])
         -- Settings is where a skin is picked, so it's there for every change.
-        client.ns.options:Open('general')
+        client.ns.options:Open('look')
         client.settle()
         lookAll(client, open(client, window), window.name)
         for step = 2, #walk do

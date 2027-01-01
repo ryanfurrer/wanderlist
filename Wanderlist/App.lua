@@ -27,85 +27,89 @@ function app.ui:Control(parent, id, kind)
     return ok, frame
 end
 
--- Settings are per SND profile (Profiles page in options). Tasks live separately
+-- Settings are per SND profile (the Profiles page in settings). Tasks live separately
 -- in WanderlistDB, owned by Core/TaskStore.lua.
-app:Settings({
-    savedVariables = { 'WanderlistSettings' },
-    fields = {
-        -- 'trail' was a skin in v0.3 and v0.4. A saved value that isn't listed here
-        -- stops every setting from loading, so it stays, and is replaced below.
-        theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'frost', 'mist', 'wayfarer', 'seaglass', 'trail' }, label = 'Skin' },
-        font = { type = 'font', default = 'Game tooltip', label = 'Font' },
-        fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
-        scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
-        -- The list's rows fade toward a scrolling edge (Kit.Scroller).
-        listScrollFade = { type = 'boolean', default = true, label = 'List scroll fade' },
+local FIELDS = {
+    -- 'trail' was a skin in v0.3 and v0.4. A saved value that isn't listed here
+    -- stops every setting from loading, so it stays, and is replaced below.
+    theme = { type = 'enum', default = 'forever', values = { 'minimal', 'forever', 'veil', 'frost', 'mist', 'wayfarer', 'seaglass', 'trail' }, label = 'Skin' },
+    font = { type = 'font', default = 'Game tooltip', label = 'Font' },
+    fontSize = { type = 'integer', default = 13, min = 10, max = 20, label = 'Text size' },
+    scale = { type = 'number', default = 1, min = 0.6, max = 1.6, label = 'Window scale' },
+    -- The list's rows fade toward a scrolling edge (Kit.Scroller).
+    listScrollFade = { type = 'boolean', default = true, label = 'List scroll fade' },
 
-        -- Things slide and fade into place (Kit.Tween).
-        animations = { type = 'boolean', default = true, label = 'Animations' },
+    -- Things slide and fade into place (Kit.Tween).
+    animations = { type = 'boolean', default = true, label = 'Animations' },
 
-        -- Whether the list's Done section is open.
-        showCompleted = { type = 'boolean', default = false, label = 'Show completed tasks' },
-        pinPrecision = { type = 'enum', default = 'zone', values = { 'zone', 'subzone', 'spot' }, label = 'Shift+Enter pins to' },
-        spotRadius = { type = 'integer', default = 40, min = 10, max = 200, label = 'Spot radius (yards)' },
-        newTasksAllCharacters = { type = 'boolean', default = false, label = 'New tasks are shared by all characters' },
-        keepLocation = { type = 'boolean', default = false, label = 'Keep location for the next task' },
-        -- Collapsed task list sections: zone names, one per line (Core/Groups.lua).
-        collapsedZones = { type = 'string', default = '', maxLength = 4000 },
-        -- How the list window is laid out (UI/ListLayouts.lua).
-        windowLayout = {
-            type = 'enum', default = 'here', values = { 'here', 'filter', 'tabs', 'pages' },
-            label = 'Window layout',
-        },
-        -- Off: All leaves the farming goals out and says how many (UI/ListLayouts.lua).
-        farmingInAll = { type = 'boolean', default = true, label = 'Show farming goals in All' },
-        -- The places opened under "Elsewhere" in Here first, where they start closed.
-        openedZones = { type = 'string', default = '', maxLength = 4000 },
-
-        -- Off: Escape leaves the list open (close it with its X, the minimap
-        -- button or a key binding).
-        listEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the list' },
-        -- The list opens when you log in (or reload).
-        openAtLogin = { type = 'boolean', default = true, label = 'Open the list at login' },
-        -- After an update, open the release notes too, not only a chat line (UI/WhatsNew.lua).
-        whatsNewAfterUpdate = { type = 'boolean', default = true, label = 'Show what\'s new after an update' },
-
-        minimapButton = { type = 'boolean', default = true, label = 'Show minimap button' },
-        -- Position around the minimap, in degrees (0 = right, 90 = top).
-        minimapAngle = { type = 'number', default = 200, min = 0, max = 360 },
-
-        -- The logo where tasks are, and Alt-click to add one (UI/MapPins.lua).
-        mapIcons = { type = 'boolean', default = true, label = 'Show tasks on the world map' },
-        minimapIcons = { type = 'boolean', default = true, label = 'Show tasks on the minimap' },
-        mapClickAdd = { type = 'boolean', default = true, label = 'Alt-click a map to add a task there' },
-        -- Add quests to the list as they're accepted (Quests.lua).
-        questAutoAdd = { type = 'boolean', default = false, label = 'Add quests when I accept them' },
-
-        popupEnabled = { type = 'boolean', default = true, label = 'Show tasks when I arrive' },
-        popupSound = { type = 'boolean', default = true, label = 'Play a sound' },
-        popupWaitForCombat = { type = 'boolean', default = true, label = 'Stay out of the way in combat' },
-        -- Off: Escape leaves the popup open (close it with its X or Dismiss).
-        popupEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the popup' },
-        popupNearby = { type = 'boolean', default = true, label = 'Include tasks from the rest of the zone' },
-
-        -- Window centers, in UIParent units from the screen center. Until a
-        -- window is dragged (listMoved/popupMoved), it opens at its default
-        -- spot instead (DEFAULT_CENTER in UI/ListWindow.lua and UI/Popup.lua).
-        listX = { type = 'number', default = 0, min = -5000, max = 5000 },
-        listY = { type = 'number', default = 0, min = -5000, max = 5000 },
-        listMoved = { type = 'boolean', default = false },
-        -- The list's size, dragged from its bottom-right corner. Defaults and
-        -- limits match WIDTH/HEIGHT and the bounds in UI/ListWindow.lua.
-        listWidth = { type = 'number', default = 380, min = 300, max = 900 },
-        listHeight = { type = 'number', default = 540, min = 340, max = 1200 },
-        -- The same for Two pages, which needs more width.
-        pagesWidth = { type = 'number', default = 720, min = 520, max = 1200 },
-        pagesHeight = { type = 'number', default = 540, min = 340, max = 1200 },
-        popupX = { type = 'number', default = 0, min = -5000, max = 5000 },
-        popupY = { type = 'number', default = 0, min = -5000, max = 5000 },
-        popupMoved = { type = 'boolean', default = false },
+    -- Whether the list's Done section is open.
+    showCompleted = { type = 'boolean', default = false, label = 'Show completed tasks' },
+    pinPrecision = { type = 'enum', default = 'zone', values = { 'zone', 'subzone', 'spot' }, label = 'Shift+Enter pins to' },
+    spotRadius = { type = 'integer', default = 40, min = 10, max = 200, label = 'Spot radius (yards)' },
+    newTasksAllCharacters = { type = 'boolean', default = false, label = 'New tasks are shared by all characters' },
+    keepLocation = { type = 'boolean', default = false, label = 'Keep location for the next task' },
+    -- Collapsed task list sections: zone names, one per line (Core/Groups.lua).
+    collapsedZones = { type = 'string', default = '', maxLength = 4000 },
+    -- How the list window is laid out (UI/ListLayouts.lua).
+    windowLayout = {
+        type = 'enum', default = 'here', values = { 'here', 'filter', 'tabs', 'pages' },
+        label = 'Window layout',
     },
-})
+    -- Off: All leaves the farming goals out and says how many (UI/ListLayouts.lua).
+    farmingInAll = { type = 'boolean', default = true, label = 'Show farming goals in All' },
+    -- The places opened under "Elsewhere" in Here first, where they start closed.
+    openedZones = { type = 'string', default = '', maxLength = 4000 },
+
+    -- Off: Escape leaves the list open (close it with its X, the minimap
+    -- button or a key binding).
+    listEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the list' },
+    -- The list opens when you log in (or reload).
+    openAtLogin = { type = 'boolean', default = true, label = 'Open the list at login' },
+    -- After an update, open the release notes too, not only a chat line (UI/WhatsNew.lua).
+    whatsNewAfterUpdate = { type = 'boolean', default = true, label = 'Show what\'s new after an update' },
+
+    minimapButton = { type = 'boolean', default = true, label = 'Show minimap button' },
+    -- Position around the minimap, in degrees (0 = right, 90 = top).
+    minimapAngle = { type = 'number', default = 200, min = 0, max = 360 },
+
+    -- The logo where tasks are, and Alt-click to add one (UI/MapPins.lua).
+    mapIcons = { type = 'boolean', default = true, label = 'Show tasks on the world map' },
+    minimapIcons = { type = 'boolean', default = true, label = 'Show tasks on the minimap' },
+    mapClickAdd = { type = 'boolean', default = true, label = 'Alt-click a map to add a task there' },
+    -- Add quests to the list as they're accepted (Quests.lua).
+    questAutoAdd = { type = 'boolean', default = false, label = 'Add quests when I accept them' },
+
+    popupEnabled = { type = 'boolean', default = true, label = 'Show tasks when I arrive' },
+    popupSound = { type = 'boolean', default = true, label = 'Play a sound' },
+    popupWaitForCombat = { type = 'boolean', default = true, label = 'Stay out of the way in combat' },
+    -- Off: Escape leaves the popup open (close it with its X or Dismiss).
+    popupEscapeCloses = { type = 'boolean', default = false, label = 'Escape closes the popup' },
+    popupNearby = { type = 'boolean', default = true, label = 'Include tasks from the rest of the zone' },
+
+    -- Window centers, in UIParent units from the screen center. Until a
+    -- window is dragged (listMoved/popupMoved), it opens at its default
+    -- spot instead (DEFAULT_CENTER in UI/ListWindow.lua and UI/Popup.lua).
+    listX = { type = 'number', default = 0, min = -5000, max = 5000 },
+    listY = { type = 'number', default = 0, min = -5000, max = 5000 },
+    listMoved = { type = 'boolean', default = false },
+    -- The list's size, dragged from its bottom-right corner. Defaults and
+    -- limits match WIDTH/HEIGHT and the bounds in UI/ListWindow.lua.
+    listWidth = { type = 'number', default = 380, min = 300, max = 900 },
+    listHeight = { type = 'number', default = 540, min = 340, max = 1200 },
+    -- The same for Two pages, which needs more width.
+    pagesWidth = { type = 'number', default = 720, min = 520, max = 1200 },
+    pagesHeight = { type = 'number', default = 540, min = 340, max = 1200 },
+    popupX = { type = 'number', default = 0, min = -5000, max = 5000 },
+    popupY = { type = 'number', default = 0, min = -5000, max = 5000 },
+    popupMoved = { type = 'boolean', default = false },
+    -- The settings window: where it is and how big (UI/SettingsWindow.lua).
+    settingsX = { type = 'number', default = 0, min = -5000, max = 5000 },
+    settingsY = { type = 'number', default = 0, min = -5000, max = 5000 },
+    settingsWidth = { type = 'number', default = 760, min = 340, max = 980 },
+    settingsHeight = { type = 'number', default = 500, min = 380, max = 900 },
+}
+ns.FIELDS = FIELDS
+app:Settings({ savedVariables = { 'WanderlistSettings' }, fields = FIELDS })
 
 -- The skins. "Minimal" reuses SND's Modern palette (flat, thin borders).
 -- Forever has to be SND's own preset table: that is what turns on the game's

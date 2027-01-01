@@ -50,6 +50,7 @@ Waypoints.lua
 # Interface
 UI\Native.lua
 UI\Kit.lua
+UI\Controls.lua
 Schedule.lua
 Shopping.lua
 Farming.lua
@@ -70,6 +71,8 @@ UI\MapPins.lua
 UI\Gallery.lua
 UI\WhatsNew.lua
 UI\ShareText.lua
+UI\SettingsWindow.lua
+UI\SettingsProfiles.lua
 Options.lua
 Slash.lua
 Launcher.lua

@@ -104,6 +104,9 @@ function Native.FitFrame(frame)
     local topCrop = strip and STRIP_CROP or math.max(MIN_CROP, math.min(PLAIN_CROP, height / 2))
     local bottomCrop = math.max(MIN_CROP, math.min(PLAIN_CROP, strip and height - topCrop + OUT.stripTop or height / 2))
     local across = math.min(CORNER, (width + OUT.left + OUT.right) / 2)
+    local fitted = art.fitted
+    if fitted and strip == art.stripped and across == fitted[1] and topCrop == fitted[2] and bottomCrop == fitted[3] then return end
+    art.fitted = { across, topCrop, bottomCrop }
     local w = across / CORNER
     if strip ~= art.stripped then
         art.stripped = strip
@@ -197,6 +200,9 @@ end
 -- The plate fills 195 by 25 of its 201 by 32 art, and the rest is its shadow. Its
 -- ends (PLATE_END wide) keep their shape, and grow with a taller plate.
 local PLATE_W, PLATE_H, PLATE_ART, PLATE_END, PLATE_SIDE, PLATE_TOP = 201, 25, 32, 27, 3, 3
+local PLATE_PART = PLATE_END / PLATE_W
+local PLATE_CUTS = { { 0, PLATE_PART, 0, 1 }, { PLATE_PART, 1 - PLATE_PART, 0, 1 }, { 1 - PLATE_PART, 1, 0, 1 } }
+local PLATE_LIGHT = 0.6
 Native.PLATE = PLATE_H
 
 function Native.HasHeadings() return Native.Has(PLATE, STRIPE) end
@@ -212,11 +218,8 @@ function Native.SetHeading(frame, kind, height)
         for index = 1, 3 do
             art.plate[index] = frame:CreateTexture(nil, 'BACKGROUND', nil, -2)
             art.plate[index]:SetAtlas(PLATE)
+            art.plate[index]:SetTexCoord(unpack(PLATE_CUTS[index]))
         end
-        local part = PLATE_END / PLATE_W
-        art.plate[1]:SetTexCoord(0, part, 0, 1)
-        art.plate[2]:SetTexCoord(part, 1 - part, 0, 1)
-        art.plate[3]:SetTexCoord(1 - part, 1, 0, 1)
         art.plate[2]:SetPoint('TOPLEFT', art.plate[1], 'TOPRIGHT')
         art.plate[2]:SetPoint('BOTTOMRIGHT', art.plate[3], 'BOTTOMLEFT')
         art.stripe = frame:CreateTexture(nil, 'BACKGROUND', nil, -2)
@@ -235,6 +238,44 @@ function Native.SetHeading(frame, kind, height)
         art.plate[1]:SetSize(PLATE_END * scale, PLATE_ART * scale)
         art.plate[3]:SetSize(PLATE_END * scale, PLATE_ART * scale)
     end
+end
+
+-- Lights up a plate that's pointed at, by adding its own art to it once more.
+function Native.SetPlateLight(frame, on)
+    local art = frame.heading
+    if not art or not art.light and not on then return end
+    if not art.light then
+        art.light = {}
+        for index, piece in ipairs(art.plate) do
+            local light = frame:CreateTexture(nil, 'BACKGROUND', nil, -1)
+            light:SetAtlas(PLATE)
+            light:SetTexCoord(unpack(PLATE_CUTS[index]))
+            light:SetAllPoints(piece)
+            light:SetBlendMode('ADD')
+            light:SetAlpha(PLATE_LIGHT)
+            art.light[index] = light
+        end
+    end
+    for _, light in ipairs(art.light) do light:SetShown(on) end
+end
+
+---------------------------------------------------------------- lights
+-- What's put on a row that's pointed at or chosen. All of these fade out at their
+-- ends. 'row' is the stripe added to itself, so it fits a striped row exactly;
+-- the others are from the game's own settings list. 'picked' is cut inside its
+-- two bright lines, as picked rows touch.
+local LIGHTS = {
+    row = { STRIPE, 'ADD', { 0, 1, 0, 1 } },
+    item = { 'Options_List_Hover', 'BLEND', { 0, 1, 0, 1 } },
+    chosen = { 'Options_List_Active', 'BLEND', { 0, 1, 0, 1 } },
+    picked = { 'Options_List_Active', 'BLEND', { 0, 1, 3 / 21, 18 / 21 } },
+}
+function Native.HasLight(kind) return Native.Has(LIGHTS[kind][1]) end
+function Native.SetLight(texture, kind)
+    local atlas, blend, cut = unpack(LIGHTS[kind])
+    texture:SetAtlas(atlas)
+    texture:SetTexCoord(unpack(cut))
+    texture:SetBlendMode(blend)
 end
 
 function Native.Stripe(parent)
@@ -343,6 +384,68 @@ function Native.SetCheckbox(box, shown)
     box:SetBackdrop(nil)
 end
 
+---------------------------------------------------------------- sliders
+-- The settings window's: a rail with pointed ends, a round thumb, and an arrow
+-- past each end. The rail is as long as the slider.
+local RAIL = { 'Minimal_SliderBar_Left', '_Minimal_SliderBar_Middle', 'Minimal_SliderBar_Right' }
+local SLIDER_THUMB = 'Minimal_SliderBar_Button'
+local RAIL_END, RAIL_HEIGHT, THUMB_W, THUMB_H = 11, 17, 20, 19
+local SLIDER_ARROW = {
+    less = { 'Minimal_SliderBar_Button_Left', 11, 19 }, more = { 'Minimal_SliderBar_Button_Right', 9, 18 },
+}
+
+function Native.HasSlider()
+    return Native.Has(RAIL[1], RAIL[2], RAIL[3], SLIDER_THUMB, SLIDER_ARROW.less[1], SLIDER_ARROW.more[1])
+end
+
+-- thumb: the Slider's own texture, which the caller draws in the other skins.
+function Native.SetSlider(slider, thumb, shown)
+    local rail = slider.nativeRail
+    if not rail and not shown then return end
+    if not rail then
+        rail = {}
+        slider.nativeRail = rail
+        for index, name in ipairs(RAIL) do
+            rail[index] = slider:CreateTexture(nil, 'BACKGROUND')
+            setPiece(rail[index], name)
+            rail[index]:SetHeight(RAIL_HEIGHT)
+        end
+        rail[1]:SetWidth(RAIL_END)
+        rail[1]:SetPoint('LEFT')
+        rail[3]:SetWidth(RAIL_END)
+        rail[3]:SetPoint('RIGHT')
+        rail[2]:SetPoint('LEFT', rail[1], 'RIGHT')
+        rail[2]:SetPoint('RIGHT', rail[3], 'LEFT')
+    end
+    for _, texture in ipairs(rail) do texture:SetShown(shown) end
+    if not shown then return end
+    thumb:SetAtlas(SLIDER_THUMB)
+    thumb:SetVertexColor(1, 1, 1, 1)
+    thumb:SetSize(THUMB_W, THUMB_H)
+end
+
+-- which: 'less' or 'more'.
+function Native.SetSliderArrow(arrow, which, shown)
+    if not arrow.nativeArt and not shown then return end
+    if not arrow.nativeArt then
+        local name, width, height = unpack(SLIDER_ARROW[which])
+        arrow.nativeArt = arrow:CreateTexture(nil, 'ARTWORK')
+        arrow.nativeLight = arrow:CreateTexture(nil, 'ARTWORK', nil, 1)
+        for _, texture in ipairs({ arrow.nativeArt, arrow.nativeLight }) do
+            texture:SetAtlas(name)
+            texture:SetPoint('CENTER')
+            texture:SetSize(width, height)
+        end
+        arrow.nativeLight:SetBlendMode('ADD')
+        arrow.nativeLight:SetAlpha(0.6)
+    end
+    local enabled = arrow:IsEnabled()
+    arrow.nativeArt:SetShown(shown)
+    arrow.nativeLight:SetShown(shown and enabled and (arrow.pointedAt or arrow.pressed) and true or false)
+    arrow.nativeArt:SetDesaturated(not enabled)
+    arrow.nativeArt:SetAlpha(enabled and 1 or 0.45)
+end
+
 ---------------------------------------------------------------- progress bars
 -- The character panel's stat bar: a frame whose ends keep their shape, with the
 -- fill inside it, cut off where the progress ends. Measured in the frame's art:
@@ -440,7 +543,11 @@ local function stateOf(control) return control.pressed and '-down' or control.po
 
 local function paintArrow(arrow)
     local enabled = arrow:IsEnabled()
-    arrow.art:SetAtlas(ARROW[arrow.edge] .. (enabled and stateOf(arrow) or ''))
+    local name = ARROW[arrow.edge] .. (enabled and stateOf(arrow) or '')
+    if arrow.atlas ~= name then
+        arrow.atlas = name
+        arrow.art:SetAtlas(name)
+    end
     arrow.art:SetDesaturated(not enabled)
 end
 

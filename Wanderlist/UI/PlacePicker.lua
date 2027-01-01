@@ -80,6 +80,12 @@ function Picker:Build()
     return f
 end
 
+-- The row Enter picks: on the game's light in Forever, else with a mark beside it.
+local function markRow(row, selected)
+    row.light:Set(selected and row.light.art and 1 or 0)
+    row.marker:SetShown(selected and not row.light.art)
+end
+
 function Picker:Row(index)
     local row = self.rows[index]
     if row then return row end
@@ -94,6 +100,10 @@ function Picker:Row(index)
     row.marker:SetWidth(2)
     row.marker:SetPoint('TOPLEFT', 0, 0)
     row.marker:SetPoint('BOTTOMLEFT', 0, ROW_GAP)
+    row.light = Kit.Light(row, 'chosen', 0)
+    row.light:ClearAllPoints()
+    row.light:SetPoint('TOPLEFT', 0, ROW_GAP / 2)
+    row.light:SetPoint('BOTTOMRIGHT', 0, ROW_GAP / 2)
 
     row.name = Kit.Text(row, 'body', 'text')
     row.name:SetPoint('TOPLEFT', 10, 0)
@@ -196,7 +206,7 @@ function Picker:Render()
         row.detail:SetWidth(width - 14)
         row.detail:SetText(Kit.Escape(item.detail or ''))
         row:SetAlpha(item.disabled and 0.45 or 1)
-        row.marker:SetShown(index == self.selected)
+        markRow(row, index == self.selected)
         local height = row.name:GetStringHeight() + 2 + row.detail:GetStringHeight() + ROW_GAP
         row:SetHeight(height)
         row.top, row.height = y, height
@@ -211,7 +221,7 @@ end
 function Picker:Select(index, hover)
     if not self.items[index] or self.items[index].disabled then return end
     self.selected = index
-    for i, row in ipairs(self.rows) do row.marker:SetShown(i == index and row:IsShown()) end
+    for i, row in ipairs(self.rows) do markRow(row, i == index and row:IsShown()) end
     local row = self.rows[index]
     if hover or not row or not row.top then return end
     local bar, view = self.scroller.bar, self.scroller.scroll:GetHeight()

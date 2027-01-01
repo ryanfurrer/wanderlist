@@ -49,7 +49,7 @@ popup for where you are, right-click: settings; drag it around the minimap;
 hide it in settings) or the Wanderlist entry in the minimap's addon menu, where
 the client has one. **Key Bindings > Wanderlist** has keys for the list,
 the popup, and **Add a task here** (the popup with the cursor in its box,
-ready to type). Settings > Minimap button and keys > **Key bindings** opens it there.
+ready to type). Settings > Task list > **Set keys...** opens it there.
 
 **Click a task**, in the list or the popup, and a card slides out from the
 window's side: where, when, what's in your bags, and a button to set a waypoint.
@@ -61,14 +61,14 @@ menu leaves out **Select**, which is for the list, and **Edit text** there opens
 the list to edit it.
 
 **Add a task** at the popup's bottom turns into a box: type a task and press
-Enter to add it for where you are (pinned at your Settings' pin precision, the
-zone by default).
+Enter to add it for where you are (pinned to what Settings > Adding tasks >
+**Shift+Enter pins to** says, the zone by default).
 
 The list opens when you log in (or reload); turn off **Open the list at
-login** (Settings > List) to keep it closed until you open it. Escape
+login** (Settings > Task list) to keep it closed until you open it. Escape
 doesn't close the list unless you turn on **Escape closes the list**
-(Settings > List), so it stays put while you do other things. The popup works
-the same way, with **Escape closes the popup** (Settings > Popup); its X and
+(Settings > Task list), so it stays put while you do other things. The popup works
+the same way, with **Escape closes the popup** (Settings > Arrival popup); its X and
 **Dismiss** always close it.
 
 With **Titan Panel**, **ChocolateBar** or another LibDataBroker display,
@@ -78,7 +78,7 @@ minimap button.
 ### On the map
 
 A Wanderlist marker (the mark on a green disc with a gold rim, like the game's
-quest markers) shows places with open tasks (Settings > Map):
+quest markers) shows places with open tasks (Settings > Maps):
 
 - **World map, on a continent:** one per zone with tasks (Stormwind City gets its own).
 - **World map, on a zone:** one per subzone with tasks, at its middle, and one
@@ -118,7 +118,7 @@ click, Wanderlist adds the task from it anyway and `/wl mapdebug` says so.
 - **Add from quest log...**: in the list's **...** menu (or `/wl quests`), it opens a checklist of your quests, all ticked except those
   already on the list. In the game's quest log, right-click a quest, or use the
   **Add to Wanderlist** button on its page.
-- **Add quests when I accept them** (Settings > Quests, off by default)
+- **Add quests when I accept them** (Settings > Adding tasks, off by default)
   does it for you.
 
 A quest becomes a task named after it, for this character, in its zone (the
@@ -166,7 +166,7 @@ task puts you back in the task box for the next one.
 After you add a task the Where field clears, unless **Keep location** (it shows
 once you've picked one) is switched on: then it stays filled in (even after closing the list)
 for jotting down several errands for the same place. **Shift+Enter** ignores
-it and pins the task to where you are (precision set in settings).
+it and pins the task to where you are (**Shift+Enter pins to** in Settings > Adding tasks sets how exactly).
 
 The list has a **section per zone**, plus "No location" at the bottom. The zone
 you're in comes first and says "You are here", then **Anywhere** (tasks for any
@@ -174,7 +174,7 @@ bank, auction house or vendor, listed once), and the rest are A to Z. Click a
 section's header to collapse or expand it (remembered across sessions); adding
 a task to a collapsed section opens it. The **+** button on the right of a
 header starts a new task in that zone: it fills in the location and puts the
-cursor in the task box (on "No location" it clears the location). Rows only name the subzone or spot,
+cursor in the task box (on "No location" it clears the location). **Done** has none. Rows only name the subzone or spot,
 since the section names the zone.
 
 Right-click a task to set or change its location (same choices), remove it,
@@ -211,8 +211,8 @@ installed, WaypointUI shows the way on screen instead, named after the task
 The first time you log in after Wanderlist updates, a line in chat says so,
 with a **See what's new** link, and a window lists what changed since the
 version you had (every release you skipped). Turn off **Show what's new after
-an update** (Settings > Updates) to get only the chat line. A new install
-shows nothing. `/wl new` or Settings > Updates > What's new opens it any time.
+an update**, in that window, to get only the chat line. A new install
+shows nothing. `/wl new` or **What's new** at the bottom of Settings opens it any time.
 The notes are `CHANGELOG.md`, built into `Data/Changelog.lua` by
 `tools/build-changelog.py`.
 
@@ -304,9 +304,9 @@ tracked recipes added up. Ones already on your list are left as they are. Reagen
 start with "Gather", the rest with "Get".
 
 **Exporting and importing**: pick tasks, then **Share... > Export...** (or
-`/wl export` for every open task) gives a code to send, on Discord say.
-Whoever gets it types `/wl import` (or Settings > Export and import > **Import
-tasks...**) and pastes it: the window names what's in it before anything is
+`/wl export`, or **...** > **Export tasks...**, for every open task) gives a code to send, on Discord say.
+Whoever gets it types `/wl import` (or **...** > **Import
+tasks...** at the top of the list) and pastes it: the window names what's in it before anything is
 added, and leaves out tasks already open on their list. The text holds each
 task, its locations and its waypoints. Whose task it was, whether it was done,
 and the quest it follows stay behind, so a quest arrives as a plain task.
@@ -315,7 +315,7 @@ and every field is checked before it's added (`Core/Share.lua`).
 
 ### Window layouts
 
-Settings > List > Window layout, or the **...** at the top of the list:
+Settings > Task list > Layout, or the **...** at the top of the list:
 
 - **Here first** (the default): what you can do in your zone, with its banks, auction
   house and the vendors you know, then everywhere else, folded. Words above the list
@@ -338,7 +338,7 @@ list has room: under the name in a narrow one, beside it in a wider one, and on 
 with the name and places in a wide one. Larger text needs a wider window for each. All the
 goals switch together.
 
-**Show farming goals in All**, in the **...** menu and Settings > List, is on until you
+**Show farming goals in All**, in the **...** menu and Settings > Task list, is on until you
 turn it off. Off, All leaves your farming goals out of its sections and counts, and a zone
 with nothing else in it goes away. A line above the tasks says how many are hidden ("5
 farming goals hidden, 1 here"), with **Show** to bring them back. Add one while they're
@@ -359,10 +359,10 @@ end, and a task's card works the same way in all of them. A section's `+` shows 
 then drops what you typed. While you edit a task, it cancels the edit.
 
 Drag the list's bottom-right corner to **resize** it; it keeps that size.
-Double-click the corner, or use Settings > List > Reset list size, to put
+Double-click the corner, or use Settings > Task list > **Reset size**, to put
 it back to the default size. When the list is too long to fit, the rows
 nearest its top or bottom edge fade out, so you can tell there's more to
-scroll to; Settings > List > List scroll fade turns that off.
+scroll to; Settings > Appearance > **Fade the ends of long lists** turns that off.
 
 New tasks belong to the current character unless "New tasks are shared by all
 characters" is on. If the game hasn't reported which character you're on,
@@ -380,7 +380,7 @@ the task isn't added (you get a chat message) rather than being shared by mistak
 | Any reagent vendor | You're within 40 yards of one your faction can use | Built in (`Data/Services.lua`), plus the ones you open |
 | Any vendor that sells it | You're within 40 yards of one you've opened before | Learned as you play (`Vendors.lua`), so none until you've opened one |
 
-Shift+Enter and `/wanderlist here` use the precision chosen in settings (default:
+Shift+Enter and `/wanderlist here` use **Shift+Enter pins to** in Settings > Adding tasks (default:
 the whole zone; Subzone falls back to the zone when you aren't in a named subzone).
 
 Inside a dungeon or raid, "where you are" is always the whole dungeon or raid:
@@ -408,7 +408,7 @@ Current behavior, open to change after in-game testing:
   Walking into one of its subzones pops that task up again, moved to the top;
   walking back out doesn't. It only works one way: Elwynn's tasks don't show in
   Stormwind, and an "Any bank" task counts only in the bank's own zone or city,
-  not in the zone around it. Settings > Popup > "Include tasks from the rest of the zone" (on by default)
+  not in the zone around it. Settings > Arrival popup > **Include the rest of the zone** (on by default)
   turns this off.
 - In combat, the popup stays out of the way (can be turned off): a new one waits
   until combat ends, and an open one hides and comes back afterwards with the
@@ -431,23 +431,34 @@ The rules live in `Wanderlist/Tracker.lua` (when to check and announce) and
 
 ### Settings
 
-Settings > General is a short list of groups, each with a line saying how it's set
-now ("Here first, opens at login"). Click one to open it. A setting that needs
-another one shows only while that one is on (the popup's sound, say).
+Six categories: Appearance, Task list, Adding tasks, Arrival popup, Maps and Profiles.
+They're listed down the side. Make the window narrower and they become tabs, as in the
+list's layouts, then icons with the open one named. In a narrow window or with large text,
+each name goes above its control. Drag the bottom-right corner to resize it, and
+double-click that corner to put it back.
 
-Things slide and fade into place; Settings > Look > **Animations** turns that off.
+Changes apply right away. A setting that needs another one is greyed out while that one is
+off (the popup's sound, say). **Reset to defaults** shows once something in the category
+differs from its default, and resets only that category, with **Undo** beside it until you
+change one of those settings or leave.
+
+**Profiles** are full sets of settings. Every character uses the one you choose. A new
+profile starts as a copy of the one in use. Copying another profile's settings over this one,
+or resetting everything, asks first. Your tasks aren't part of a profile.
+
+Things slide and fade into place; Settings > Appearance > **Animations** turns that off.
 
 ### Skins
 
-Settings > Look > Skin (Forever first, then A-Z):
+Settings > Appearance > Skin (Forever first, then A-Z):
 
-- **Forever** (the default): made of the game's own art, after its character and options windows: the bronze frame with a title strip, red X, tabs, boxes and scrollbar. Groups are named on the character window's plates, zones on its quieter stripes. Names are white, and gold is for labels and what's chosen. A piece of art the client doesn't have is left out, down to SND's Forever preset. Settings, which is SND's window, is dressed to match.
+- **Forever** (the default): made of the game's own art, after its character and options windows: the bronze frame with a title strip, red X, tabs, boxes and scrollbar. Groups are named on the character window's plates, zones on its quieter stripes. Names are white, and gold is for labels and what's chosen. A piece of art the client doesn't have is left out, down to SND's Forever preset.
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
 - **Veil**: Minimal made lighter: see-through dark glass with a faint hairline border.
 - **Frost**, **Mist** and **Sea glass**: frosted glass, drawn (addons can't blur what's behind a window): a fine grain, a sheen and lit or shaded inner edges, over glass opaque enough to soften the world behind. Frost is icy dark glass with a bevel, a glint from the corner and ice-blue headers; Mist is slate glass with a lit top edge; Sea glass is Wayfarer's green as frosted glass.
 - **Wayfarer**: like Veil, see-through with a hairline border, in Wanderlist's own green with cream accents. Wayfarer and Sea glass fill the Add buttons with the accent.
 
-Every surface registers with SND (`ui:Style`, `fonts:Apply`, `ui:Color`), so
+Every surface registers with SND (`ui:Style`, `Kit.Font`, `ui:Color`), so
 switching skins, font or text size repaints both windows live. To add a skin,
 add a theme to `ns.THEMES` in `Wanderlist/App.lua` and its ID to the `theme`
 setting's values; every skin but Forever draws like Minimal, in
@@ -495,6 +506,7 @@ Wanderlist/
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
   UI/Native.lua        The game's art for the Forever skin: frame, plates, tabs, controls
   UI/Kit.lua           Shared window/button/text/scroll helpers
+  UI/Controls.lua      Shared tabs, side-list rows, dropdowns and sliders
   UI/TaskRow.lua       A task's row, in the list and the popup
   UI/TaskCard.lua      The card a click on a task slides out, beside either window
   UI/ListWindow.lua    Task list window: its parts, rows, menus and form
@@ -510,7 +522,9 @@ Wanderlist/
   UI/MapPins.lua       Markers on the world map and minimap, and Alt-click to add
   UI/WhatsNew.lua      Release notes after an update, and the chat line linking to them
   UI/ShareText.lua     The Export and Import windows
-  Options.lua          Settings panel (generated by SND)
+  UI/SettingsWindow.lua   The Settings window: its categories, rows and layouts
+  UI/SettingsProfiles.lua Its Profiles page
+  Options.lua          What's in Settings: each category's rows, names and hints
   Slash.lua            /wanderlist
   Launcher.lua         Minimap button, addon-menu entry and LibDataBroker feed
   Media/               Icons (Icon.tga: addon list and menu; Minimap.tga: round;
@@ -530,7 +544,7 @@ tests/skins.lua        Checks that changing the skin leaves nothing of the last 
 tests/client.lua       The game client's objects, for both
 tools/test.py          Runs the tests without a Lua install (via lupa)
 tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill, Shade, Grain and Glint.tga (needs Pillow)
-tools/make-tab-icons.py  Draws Media/Tab*.tga, the icons for views of the list
+tools/make-tab-icons.py  Draws Media/Tab*.tga, the icons for views of the list and for Settings
 tools/build-areas.py   Regenerates Data/Areas.lua from the game's tables
 tools/build-changelog.py  Regenerates Data/Changelog.lua from CHANGELOG.md
 tools/update-for-patch.py  One command after a game patch (see MAINTAINING.md)

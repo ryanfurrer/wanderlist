@@ -176,7 +176,7 @@ local Row = {}
 function Row:PaintHover()
     local over = self:IsMouseOver() == true
     local color = self.open and 'accent' or over and 'text' or 'muted'
-    Kit.Hover(self.band, over, HOVER_ALPHA)
+    self.band:Set(over and HOVER_ALPHA or 0)
     Kit.Paint(self.arrow.texture, color)
     Kit.Paint(self.arrow.label, color)
 end
@@ -216,7 +216,7 @@ function Row:Update(task, view)
 
     self.check:SetChecked(view.selecting and view.picked == true or not view.selecting and task.done == true)
     self.check:SetEnabled(not view.sample)
-    Kit.SetTint(self.picked, (view.picked or open) and PICKED_ALPHA or 0)
+    self.picked:Set((view.picked or open) and PICKED_ALPHA or 0)
     self.arrow:SetShown(not view.selecting and not view.sample)
     self.arrow:Set(Kit.ICONS.collapsed, '>')
     self:PaintHover()
@@ -310,12 +310,8 @@ function TaskRow.New(parent, spec)
     end)
     if spec.window then Kit.DragWindow(row, spec.window) end
 
-    row.band = row:CreateTexture(nil, 'BACKGROUND')
-    Kit.Tint(row.band, 'hover', 0)
-    row.band:SetAllPoints(row)
-    row.picked = row:CreateTexture(nil, 'BACKGROUND', nil, 1)
-    Kit.Tint(row.picked, 'accent', 0)
-    row.picked:SetAllPoints(row)
+    row.band = Kit.Light(row, 'row', 0)
+    row.picked = Kit.Light(row, 'picked')
 
     row.check = Kit.Checkbox(row, 'done', function(box) spec.onCheck(row, box:GetChecked() and true or false) end)
     row.arrow = Kit.Icon(row, ARROW, 'muted')

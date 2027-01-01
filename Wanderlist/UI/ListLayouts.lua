@@ -41,14 +41,11 @@ local EMPTY = {
     goals = 'Only farming goals are left.',
 }
 
-local WORD_GAP, WORD_GAP_MIN, WORD_HEIGHT = 16, 8, 20
--- As tabs, they and what replaces them while selecting are this tall.
-local TAB_LINE = 24
 local TAB, TAB_GAP, TAB_TOP = 36, 6, 48
 -- The left page of Two pages: its rows' highlight sits NAV_INSET in from the
 -- page's edges, and their icons, in line with its title, NAV_PAD in from that.
-local NAV, NAV_ROW, NAV_HEADING, NAV_INSET, NAV_PAD = 216, 28, 34, 6, 8
-local NAV_ICON, NAV_PLATE_GAP = 16, 10
+local NAV, NAV_ROW, NAV_HEADING, NAV_INSET, NAV_PAD = 216, Kit.NAV_ROW, 34, 6, Kit.NAV_PAD
+local NAV_PLATE_GAP = 10
 -- Under the title, and between the form, the filters and the toolbar.
 local HEADER_GAP, BLOCK_GAP = 12, 10
 -- In Forever: how far the stone behind them stays off the window's edge.
@@ -59,10 +56,12 @@ local BIG_TITLE = 22
 
 function List:BuildLayouts()
     local f = self.frame
-    f.filters = CreateFrame('Frame', nil, f)
-    f.filters:SetHeight(WORD_HEIGHT)
-    self.words = {}
-    for index, kind in ipairs(Views.KINDS) do self.words[index] = self:FilterWord(kind) end
+    local kinds = {}
+    for index, kind in ipairs(Views.KINDS) do
+        kinds[index] = { value = kind, label = Views.NAMES[kind], icon = Kit.KindIcon(kind) }
+    end
+    self.kindTabs = Kit.TabStrip(f, { choices = kinds, wraps = true, onChoose = function(kind) self:SetKind(kind) end })
+    f.filters = self.kindTabs.frame
 
     f.tabs = CreateFrame('Frame', nil, f)
     f.tabs:SetSize(TAB, #Views.KINDS * (TAB + TAB_GAP) - TAB_GAP)
@@ -94,39 +93,6 @@ function List:BuildLayouts()
     self.navRows = {}
 end
 
--- As one of the game's tabs, or a word with a line under it.
-local function paintWord(word, over)
-    local chosen = List.kind == word.kind
-    if not word.isTab then
-        Kit.Paint(word.label, chosen and 'accent' or over and 'text' or 'muted')
-        return
-    end
-    local color = (chosen or over) and 'text' or 'soft'
-    ns.Native.SetTab(word, chosen and 'chosen' or over and 'hover' or 'rest')
-    Kit.Paint(word.label, color)
-    if word.icon then Kit.Paint(word.icon.texture, color) end
-end
-
-function List:FilterWord(kind)
-    local word = CreateFrame('Button', nil, self.frame.filters)
-    word.kind = kind
-    word:RegisterForClicks('LeftButtonUp')
-    word:SetHeight(WORD_HEIGHT)
-    word.label = Kit.Text(word, 'control', 'muted')
-    word.label:SetPoint('TOPLEFT')
-    word.label:SetText(Views.NAMES[kind])
-    word.line = word:CreateTexture(nil, 'ARTWORK')
-    Kit.Tint(word.line, 'accent', 1)
-    word.line:SetHeight(2)
-    word.line:SetPoint('BOTTOMLEFT')
-    word.line:SetPoint('BOTTOMRIGHT')
-    word:SetScript('OnClick', function() self:SetKind(kind) end)
-    word:SetScript('OnEnter', function() paintWord(word, true) end)
-    word:SetScript('OnLeave', function() paintWord(word, false) end)
-    Kit.Tooltip(word, function() return word.isTab and not word.label:IsShown() and Views.NAMES[kind] or nil end)
-    return word
-end
-
 -- The kinds worth offering: those that pick out some of these tasks but not
 -- all of them, and Farming while All leaves its goals out. The one you're on
 -- stays until you leave it.
@@ -143,89 +109,9 @@ function List:ShownKinds(tasks)
     return shown, count > 0
 end
 
-local TAB_SIZES, TAB_PAD_MIN, TAB_PAD_MAX, TAB_BETWEEN, TAB_ICON = { 13, 12, 11 }, 4, 18, 2, 16
--- The words as tabs that fill the line: smaller letters when it's narrow, and
--- where even those don't fit (a wide font), icons, with only the chosen one named.
-local function layoutTabs(words, width)
-    local room = width - TAB_BETWEEN * (#words - 1)
-    local total
-    for _, size in ipairs(TAB_SIZES) do
-        total = 0
-        for _, word in ipairs(words) do
-            Kit.Check(app.fonts:Apply(word.label, 'control', { size = size }))
-            total = total + math.ceil(word.label:GetStringWidth())
-        end
-        if total + #words * TAB_PAD_MIN * 2 <= room then break end
-    end
-    local icons = total + #words * TAB_PAD_MIN * 2 > room
-    if icons then total = 0 end
-    for _, word in ipairs(words) do
-        local chosen = word.kind == List.kind
-        if icons and not word.icon then
-            word.icon = Kit.Icon(word, TAB_ICON, 'soft')
-            word.icon:Set(Kit.KindIcon(word.kind))
-        end
-        if word.icon then word.icon:SetShown(icons and not chosen) end
-        word.label:SetShown(not icons or chosen)
-        if icons then total = total + (chosen and math.ceil(word.label:GetStringWidth()) or TAB_ICON) end
-    end
-    local pad = math.max(TAB_PAD_MIN, math.min(TAB_PAD_MAX, (room - total) / #words / 2))
-    local x = 0
-    for _, word in ipairs(words) do
-        local chosen = word.kind == List.kind
-        local content = word.label:IsShown() and math.ceil(word.label:GetStringWidth()) or TAB_ICON
-        word:SetSize(content + pad * 2, chosen and ns.Native.TAB_CHOSEN or ns.Native.TAB)
-        word:ClearAllPoints()
-        word:SetPoint('BOTTOMLEFT', x, chosen and -ns.Native.TAB_DROP or 0)
-        word:SetFrameLevel(word:GetParent():GetFrameLevel() + (chosen and 2 or 1))
-        x = x + content + pad * 2 + TAB_BETWEEN
-        word.line:Hide()
-        word.label:ClearAllPoints()
-        word.label:SetPoint('CENTER', 0, chosen and 0 or -1)
-        if word.icon then word.icon:SetPoint('CENTER', 0, -1) end
-        paintWord(word, word:IsMouseOver())
-    end
-end
-
--- Spreads the words over one line, closer together when it's narrow, and onto
--- another line when they still don't fit.
 function List:LayoutFilters(width)
-    local words, total, tabs = {}, 0, Kit.Framed() and ns.Native.HasTabs()
-    for _, word in ipairs(self.words) do
-        word:SetShown(self.shownKinds == nil or self.shownKinds[word.kind] == true)
-        if word:IsShown() then words[#words + 1] = word end
-        if word.isTab and not tabs then
-            ns.Native.SetTab(word, nil)
-            Kit.Check(app.fonts:Apply(word.label, 'control'))
-            word.label:ClearAllPoints()
-            word.label:SetPoint('TOPLEFT')
-            word.label:Show()
-            word:SetHeight(WORD_HEIGHT)
-            word:SetFrameLevel(word:GetParent():GetFrameLevel() + 1)
-            if word.icon then word.icon:Hide() end
-        end
-        word.isTab = tabs
-    end
-    if tabs then
-        layoutTabs(words, width)
-        self.frame.filters:SetHeight(TAB_LINE)
-        return
-    end
-    for _, word in ipairs(words) do
-        word:SetWidth(math.ceil(word.label:GetStringWidth()))
-        total = total + word:GetWidth()
-    end
-    local gap = math.max(WORD_GAP_MIN, math.min(WORD_GAP, math.floor((width - total) / math.max(1, #words - 1))))
-    local x, y = 0, 0
-    for _, word in ipairs(words) do
-        if x > 0 and x + word:GetWidth() > width then x, y = 0, y + WORD_HEIGHT + 4 end
-        word:ClearAllPoints()
-        word:SetPoint('TOPLEFT', x, -y)
-        x = x + word:GetWidth() + gap
-        word.line:SetShown(word.kind == self.kind)
-        paintWord(word, word:IsMouseOver())
-    end
-    self.frame.filters:SetHeight(y + WORD_HEIGHT)
+    for _, tab in ipairs(self.kindTabs.tabs) do tab:SetShown(self.shownKinds == nil or self.shownKinds[tab.value] == true) end
+    self.kindTabs:Layout(width, self.kind)
 end
 
 -- Selecting swaps the filters for what you can do with the tasks, so nothing
@@ -317,41 +203,7 @@ end
 function List:NavRow(index)
     local row = self.navRows[index]
     if row then return row end
-    row = CreateFrame('Button', nil, self.frame.nav.scroller.content)
-    row:RegisterForClicks('LeftButtonUp')
-    row:SetHeight(NAV_ROW)
-    row.band = row:CreateTexture(nil, 'BACKGROUND')
-    Kit.Tint(row.band, 'accent', 0)
-    row.band:SetAllPoints()
-    row.light = row:CreateTexture(nil, 'BACKGROUND', nil, 1)
-    Kit.Tint(row.light, 'hover', 0)
-    row.light:SetAllPoints()
-    row.icon = Kit.Icon(row, NAV_ICON, 'muted')
-    row.icon:SetPoint('LEFT', NAV_PAD, 0)
-    row.count = Kit.Text(row, 'muted', 'muted')
-    row.count:SetPoint('RIGHT', -NAV_PAD, 0)
-    row.count:SetJustifyH('RIGHT')
-    row.count:SetJustifyV('MIDDLE')
-    row.label = Kit.Text(row, 'body', 'text')
-    row.label:SetPoint('LEFT', NAV_PAD + NAV_ICON + GRID.GAP, 0)
-    row.label:SetPoint('RIGHT', row.count, 'LEFT', -8, 0)
-    row.label:SetJustifyV('MIDDLE')
-    row.label:SetWordWrap(false)
-    local function paint(hovered)
-        local chosen = row.page == self.page
-        local warm = hovered and not chosen and Kit.Look() == 'forever'
-        Kit.SetTint(row.band, chosen and 0.16 or hovered and not warm and 0.07 or 0)
-        Kit.Hover(row.light, warm)
-        local color = chosen and 'accent' or (row.open or hovered) and 'text' or 'muted'
-        Kit.Paint(row.label, color)
-        Kit.Paint(row.icon.texture, chosen and 'accent' or 'muted')
-        Kit.Paint(row.icon.label, chosen and 'accent' or 'muted')
-    end
-    row.Paint = paint
-    row:SetScript('OnEnter', function() paint(true) end)
-    row:SetScript('OnLeave', function() paint(false) end)
-    row:SetScript('OnClick', function() self:SetPage(row.page) end)
-    Kit.Tooltip(row, function() return Kit.CutOff(row.label) and row.label:GetText() or nil end)
+    row = Kit.NavRow(self.frame.nav.scroller.content, true, function(chosen) self:SetPage(chosen.page) end)
     self.navRows[index] = row
     return row
 end
@@ -399,7 +251,7 @@ function List:LayoutNav(items, places)
             y = y + heading
         end
         local row = self:NavRow(index)
-        row.page, row.open = item.page, item.open > 0
+        row.page, row.open, row.chosen = item.page, item.open > 0, item.page == self.page
         row.icon:SetShown(item.icon ~= nil)
         if item.icon then row.icon:Set(item.icon, '') end
         row.label:SetText(Kit.Escape(item.name))
@@ -407,7 +259,7 @@ function List:LayoutNav(items, places)
         row:SetWidth(width)
         row:ClearAllPoints()
         row:SetPoint('TOPLEFT', 0, -y)
-        row.Paint(row:IsMouseOver())
+        row:Paint(row:IsMouseOver())
         row:Show()
         y = y + NAV_ROW
     end
@@ -474,7 +326,7 @@ function List:Arrange()
     f.here:SetShown(id ~= 'pages')
     -- These two are titled by the place, so that's what stands out.
     local big = (id == 'here' or id == 'pages') and { size = BIG_TITLE } or nil
-    Kit.Check(app.fonts:Apply(f.title, 'heading', big))
+    Kit.Font(f.title, 'heading', big)
 
     self:PlaceHeader()
     self.shownKinds, self.anyKinds = nil, nil
@@ -509,7 +361,7 @@ function List:LayoutActions(width)
         x = x + button.fixedWidth + ACTION_GAP
         if index % columns == 0 then x, y = 0, y + button:GetHeight() + ACTION_GAP end
     end
-    f.actions:SetHeight(y - ACTION_GAP + (Kit.Framed() and f.filters:GetHeight() == TAB_LINE and TAB_LINE - buttons[1]:GetHeight() or 0))
+    f.actions:SetHeight(y - ACTION_GAP + (Kit.Framed() and f.filters:GetHeight() == Kit.TAB_LINE and Kit.TAB_LINE - buttons[1]:GetHeight() or 0))
 end
 
 -- The task area spans the same width as the form, minus room for the
@@ -753,6 +605,8 @@ end
 function List:OpenWindowMenu(owner)
     Kit.Menu(owner, function(root)
         root:CreateButton('Add from quest log...', function() ns.QuestPicker:Open() end)
+        root:CreateButton('Export tasks...', function() ns.ShareText:CopyAll() end)
+        root:CreateButton('Import tasks...', function() ns.ShareText:OpenAdd() end)
         local layouts = root:CreateButton('Window layout')
         for _, choice in ipairs(List.LAYOUT_CHOICES) do
             layouts:CreateRadio(choice.label, function() return app:Get('windowLayout') == choice.value end, function()

@@ -84,7 +84,7 @@ function List:Build()
 
     f.more = Kit.Button(f, {
         label = '...', variant = 'ghost', size = 'icon',
-        tooltip = { 'More', 'Add quests, change the window layout, or open settings.' },
+        tooltip = { 'More', 'Add quests, share tasks, change the window layout, or open settings.' },
         onClick = function(button) self:OpenWindowMenu(button) end,
     })
 
@@ -405,12 +405,14 @@ local BAND_ALPHA, BAND_HOVER_ALPHA, BAND_FLASH_ALPHA = 0.10, 0.18, 0.40
 local FLASH_SECONDS = 1.2
 
 -- on: whether the mouse is on the header or its + button.
-local function hoverHeader(header, on)
-    if header.light then Kit.Hover(header.light, header.plated and header.folds and on) end
+local function hoverHeader(header, on, flash)
+    local lit = header.plated and (header.folds and on or flash) or false
+    if header.light then header.light:Set(lit and not header.onPlate and 1 or 0) end
+    Native.SetPlateLight(header, lit and header.onPlate)
     if header.plated then
         Kit.SetTint(header.band, 0)
     else
-        Kit.SetTint(header.band, on and BAND_HOVER_ALPHA or header.restAlpha or BAND_ALPHA)
+        Kit.SetTint(header.band, flash and BAND_FLASH_ALPHA or on and BAND_HOVER_ALPHA or header.restAlpha or BAND_ALPHA)
     end
     header.add:SetShown(header.canAdd == true and not List.selecting and on)
 end
@@ -563,18 +565,20 @@ local function dressHeader(header, section, kind, width)
     local plated = kind ~= nil
     if header.plated ~= plated then
         header.plated = plated
-        Kit.Check(app.fonts:Apply(header.name, plated and 'body' or 'emphasis'))
+        Kit.Font(header.name, plated and 'body' or 'emphasis')
     end
-    if plated and not header.light then
-        header.light = header:CreateTexture(nil, 'BACKGROUND', nil, 1)
-        Kit.Tint(header.light, 'hover', 0)
-        header.light:SetAllPoints(header)
-    end
+    if plated and not header.light then header.light = Kit.Light(header, 'row') end
+    header.onPlate = kind == 'plate'
     local height = plated and Kit.HeadingHeight(kind) or HEADER
     header:SetHeight(height)
     Native.SetHeading(header, kind ~= 'row' and kind or nil, height)
     header.name:SetJustifyH('LEFT')
-    header.count:SetPoint('RIGHT', -COUNT_INSET, kind == 'plate' and Kit.PLATE_RAISE or 0)
+    -- On a plate, the + sits as far in as the arrow, clear of the plate's end.
+    local raise = header.onPlate and Kit.PLATE_RAISE or 0
+    local action = header.onPlate and Kit.PlateArrow(height) or ACTION_INSET + ACTION / 2
+    local countInset = header.onPlate and math.max(COUNT_INSET, action + ACTION / 2) or COUNT_INSET
+    header.add:SetPoint('RIGHT', ACTION / 2 - action, raise)
+    header.count:SetPoint('RIGHT', -countInset, raise)
     if kind == nil then return end
     if kind ~= 'plate' then
         -- Your zone's whole name matters more than "You are here", which is also at the top.
@@ -589,7 +593,7 @@ local function dressHeader(header, section, kind, width)
     header.toggle:SetPoint('CENTER', header, 'LEFT', arrow, Kit.PLATE_RAISE)
     header.pick:SetPoint('LEFT', header, 'LEFT', arrow - CHECK / 2 + 3, Kit.PLATE_RAISE)
     local left = header.folds and arrow + CHECK or PLATE_PAD
-    local right = COUNT_INSET + math.ceil(header.count:GetStringWidth()) + 8
+    local right = countInset + math.ceil(header.count:GetStringWidth()) + 8
     if header.hereLabel:IsShown() then
         local noted = right + math.ceil(header.hereLabel:GetStringWidth()) + 8
         if header.name:GetStringWidth() <= width - left - noted then right = noted else header.hereLabel:Hide() end
@@ -619,7 +623,8 @@ local function layoutHeader(header, section, indent, kind, width)
     header.name:SetPoint('LEFT', header, 'LEFT', indent + CHECK + GAP, 0)
     header.name:SetPoint('RIGHT', note and header.hereLabel or header.count, 'LEFT', -8, 0)
     header.restAlpha = section.bare and 0 or BAND_ALPHA
-    header.canAdd = section.repeats == nil and not section.apart and (section.key ~= Views.HERE or section.zone ~= '')
+    header.canAdd = section.repeats == nil and not section.apart and not section.finished
+        and (section.key ~= Views.HERE or section.zone ~= '')
     dressHeader(header, section, kind, width)
     hoverHeader(header, header:IsMouseOver())
 end
@@ -2000,7 +2005,7 @@ function List:Reveal(ids, key)
         return self.scroller:ScrollTo(0)
     end
     self.scroller:ScrollTo(header.y)
-    Kit.SetTint(header.band, BAND_FLASH_ALPHA)
+    hoverHeader(header, header:IsMouseOver(), true)
     if self.view then
         Kit.Check(self.view:After(FLASH_SECONDS, 'flash', function()
             hoverHeader(header, header:IsMouseOver())
