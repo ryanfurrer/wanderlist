@@ -1,3 +1,11 @@
+# Wanderlist v0.7.1
+
+## Fixed
+
+- **The outline around the box you're typing in** follows its shape, as do the ones you see when you move around with Tab. In Forever, a square outline used to sit around boxes and buttons with shaped corners.
+- **The search box when you pick a place** has the same outline when you're typing in it.
+- **The New task box that opens when you Alt-click the map** gets taller with larger text, so the place name doesn't run into the box below it.
+
 # Wanderlist v0.7.0
 
 ## New
