@@ -137,6 +137,17 @@ window('form', list('here', function(_, self)
     self.frame.input:SetText('Farm 20 Fadeleaf')
     self.frame.input:SetFocus()
 end))
+-- Every outline of the form at once, as if each control had the keyboard.
+window('outlines', list('here', function(_, self)
+    local f = self.frame
+    f.input:SetText('Farm 20 Fadeleaf')
+    f.input.scripts.OnTextChanged(f.input, true)
+    self:SetDraftPlace(zone(1453))
+    assert(f.card:IsVisible() and f.keep:IsVisible(), 'the whole form is open')
+    for _, box in ipairs({ f.input, f.location, f.when.link.focus, f.keep.focus, f.cancel.focus, f.add.focus }) do
+        box.scripts.OnEditFocusGained(box)
+    end
+end))
 window('search', list('pages', function(_, self) self:OpenSearch() end))
 window('popup', function(client) client.ns.Popup:ShowHere(client.ids) end, function(ns) return ns.Popup.frame end)
 window('popup-card', function(client)

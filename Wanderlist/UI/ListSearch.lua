@@ -31,7 +31,7 @@ function List:BuildSearch()
     local search = Kit.Input(f.form, 'searchTasks', MAX_QUERY)
     f.search = search
     search:SetPoint('TOPLEFT')
-    search:SetPoint('RIGHT', f.closeSearch, 'LEFT', 0, 0)
+    search:SetPoint('RIGHT', f.closeSearch, 'LEFT', -4, 0)
     Kit.Placeholder(search, 'Search tasks and places...')
     Kit.FocusRing(search)
     search:HookScript('OnTextChanged', function(box) self:SetQuery(box:GetText()) end)

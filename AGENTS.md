@@ -98,6 +98,8 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - The list's parts are made in `ListWindow.lua`; `ListLayouts.lua` places them
   for each window layout and picks the tasks shown. Check a change to either in
   every layout.
+- The outline on what has the keyboard (`Kit.FocusRing`) goes around the rim of the control's
+  own art. Art with a new shape needs its own in OUTLINES (Kit.lua) and `tools/make-focus-outlines.py`.
 - Keyboard focus only exists on edit boxes. To put a button or checkbox in the
   Tab order use `Kit.Focusable`, and move focus with `Kit.FocusNext`.
 - Popup and arrival behavior is still being tuned in game; keep its rules in

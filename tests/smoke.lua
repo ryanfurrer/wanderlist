@@ -1451,6 +1451,60 @@ step('the + on a section header starts a task in that zone', function()
     f:Hide()
 end)
 
+step('the outline has the shape of its control, in every skin', function()
+    moveTo(1453, 'Trade District', 0.6, 0.7)
+    zone()
+    ns.List:Open()
+    local f = ns.List.frame
+    typeInto(f.input, 'Sell herbs')
+    ns.List:SetDraftPlace(ns.Locator.Capture('zone'))
+    settle()
+    local before = app:Get('theme')
+    local controls = {
+        { f.input, f.input, 'FocusInput' }, { f.location, f.location, 'FocusInput' },
+        { f.add, f.add.focus, 'FocusRed' }, { f.cancel, f.cancel.focus, 'FocusButton' },
+        { f.when.link, f.when.link.focus, 'FocusButton' }, { f.keep, f.keep.focus, 'FocusSwitch' },
+    }
+    local function outlineOf(frame)
+        local found
+        for _, child in ipairs(frame.children) do
+            local file = child.texture and tostring(child.texture):match('Focus%a+$')
+            local strip = child.layer == 'OVERLAY' and child.color and 'square'
+            if child:IsShown() and (file or strip) then
+                assert(not found or found == (file or strip), 'two outlines at once')
+                found = file or strip
+            end
+        end
+        return found
+    end
+    local walk = { 'forever' }
+    for theme in pairs(ns.THEMES) do
+        if theme ~= 'forever' then
+            walk[#walk + 1] = theme
+            walk[#walk + 1] = 'forever'
+        end
+    end
+    for _, control in ipairs(controls) do
+        local frame, box, shape = unpack(control)
+        box:SetFocus()
+        for _, theme in ipairs(walk) do
+            assert(app:Set('theme', theme))
+            settle()
+            local expected = (theme == 'forever' or shape == 'FocusSwitch') and shape or 'square'
+            assert(box:HasFocus() and outlineOf(frame) == expected, shape .. ' in ' .. theme .. ': ' .. tostring(outlineOf(frame)))
+            box:ClearFocus()
+            assert(not outlineOf(frame), 'gone without focus')
+            box:SetFocus()
+        end
+        box:ClearFocus()
+    end
+    assert(app:Set('theme', before))
+    f.input:SetText('')
+    ns.List:SetDraftPlace(nil)
+    f:Hide()
+    settle()
+end)
+
 step('keyboard only: tab through the new-task form like a web form', function()
     moveTo(1453, 'Trade District', 0.6, 0.7)
     zone()
@@ -1458,7 +1512,10 @@ step('keyboard only: tab through the new-task form like a web form', function()
     local f = ns.List.frame
     local dropdown = ns.PlaceDropdown
     local add, keep, when, cancel = f.add.focus, f.keep.focus, f.when.link.focus, f.cancel.focus
-    local function ringShown(frame) return frame.focusRing[1]:IsShown() end
+    local function ringShown(frame)
+        for _, parts in pairs(frame.focusRing.outlines) do if parts[1]:IsShown() then return true end end
+        return false
+    end
 
     f.input:SetFocus()
     assert(ringShown(f.input), 'focus ring on the task box')
@@ -2507,6 +2564,22 @@ step('narrow panes say what they cut off, and the popup grows with the text', fu
     assert(app:Set('fontSize', 13))
     settle()
     popup:Hide()
+end)
+
+step('the quick-add box gets taller with larger text, open or not', function()
+    local quick = ns.QuickAdd
+    for _, size in ipairs({ 20, 10, 16, 13 }) do
+        quick:Open(nil)
+        assert(app:Set('fontSize', size))
+        settle()
+        local frame = quick.frame
+        local height = frame:GetHeight()
+        assert(size > 13 and height >= 116 + (size - 13) or height == 116, size .. ': ' .. height)
+        frame:Hide()
+        quick:Open(nil)
+        assert(frame:GetHeight() == height, 'the same when it opens at that size')
+        frame:Hide()
+    end
 end)
 
 step("Settings wears Forever's frame and tabs, and gives them back", function()
