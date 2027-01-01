@@ -1,6 +1,8 @@
 # Working on Wanderlist
 
-WoW Forever addon (interface 16001, Lua 5.1.4). See README.md for behavior and layout.
+WoW Forever addon (interface 16001, Lua 5.1.4). See [docs/guide.md](docs/guide.md) for
+behavior and [docs/development.md](docs/development.md) for setup and file layout. README.md is the front
+page for players: keep it short, and put details in the guide.
 
 ## Framework
 
@@ -103,7 +105,7 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - Keyboard focus only exists on edit boxes. To put a button or checkbox in the
   Tab order use `Kit.Focusable`, and move focus with `Kit.FocusNext`.
 - Popup and arrival behavior is still being tuned in game; keep its rules in
-  `Tracker.lua` and `Core/Match.lua` and update README's "When the popup appears".
+  `Tracker.lua` and `Core/Match.lua` and update "When the popup appears" in `docs/guide.md`.
 - What fits depends on the pane and the text size, not the window: choose between
   arrangements with `Kit.Arrangement`, which counts room in text sizes and doesn't flicker at
   a step. Leave the scrollbar's place out of the room even when it's hidden. Use
