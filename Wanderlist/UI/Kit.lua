@@ -1,7 +1,7 @@
 -- Shared building blocks for Wanderlist windows. Everything is registered with SND
 -- (ui:Style, fonts:Apply, ui:Color) so both skins and font settings apply.
 local _, ns = ...
-local app = ns.app
+local app, Native = ns.app, ns.Native
 
 local Kit = {}
 ns.Kit = Kit
@@ -60,6 +60,80 @@ function Kit.Look()
     return app:Get('theme') == 'forever' and 'forever' or 'minimal'
 end
 
+-- Whether windows wear the game's own panel frame.
+function Kit.Framed()
+    return Kit.Look() == 'forever' and Native.HasFrame()
+end
+
+-- Whether sections are named on the game's plates and stripes.
+function Kit.Plated()
+    return Kit.Look() == 'forever' and Native.HasHeadings()
+end
+
+-- Whether progress bars are the game's, with the count inside.
+function Kit.StatBars()
+    return Kit.Look() == 'forever' and Native.HasStatBar()
+end
+
+-- The text size everything's own sizes are for.
+local TEXT_SIZE = 13
+-- A width for the usual text size, wider for larger text, up to `most`.
+function Kit.WidthForText(usual, most)
+    return math.min(most, math.floor(usual * math.max(1, app:Get('fontSize') / TEXT_SIZE) + 0.5))
+end
+
+-- Which of several arrangements a pane has room for. room: how wide it is, with
+-- the scrollbar's place left out whether or not it shows, so what's chosen can't
+-- change the room. steps: { { name, from }, ... }, widest first, `from` counted in
+-- text sizes; the last has none. was: the one in use, which stays until the room
+-- is STAY under its `from`, so dragging across a step doesn't flicker.
+local STAY = 1
+function Kit.Arrangement(room, steps, was)
+    local sizes, kept = room / app:Get('fontSize'), false
+    for _, step in ipairs(steps) do
+        kept = kept or step[1] == was
+        if not step[2] or sizes >= step[2] - (kept and STAY or 0) then return step[1] end
+    end
+end
+
+-- How tall a heading is, with room for the text size. kind: 'plate' or 'stripe'.
+function Kit.HeadingHeight(kind)
+    local size = app:Get('fontSize')
+    if kind == 'plate' then return math.max(Native.PLATE, size + 14) end
+    return math.max(26, size + 12)
+end
+
+-- What's on a plate sits a unit above its middle, and the middle of an arrow this
+-- far in, clear of the plate's end.
+Kit.PLATE_RAISE = 1
+function Kit.PlateArrow(height) return 8 + 11 * height / Native.PLATE end
+
+-- A plate with a name in the middle. plate:Fit(width) sizes it.
+local PLATE_NAME_PAD = 16
+function Kit.Plate(parent, text)
+    local plate = CreateFrame('Frame', nil, parent)
+    plate.name = Kit.Text(plate, 'body', 'heading')
+    plate.name:SetJustifyH('CENTER')
+    plate.name:SetJustifyV('MIDDLE')
+    plate.name:SetWordWrap(false)
+    plate.name:SetPoint('LEFT', PLATE_NAME_PAD, Kit.PLATE_RAISE)
+    plate.name:SetPoint('RIGHT', -PLATE_NAME_PAD, Kit.PLATE_RAISE)
+    plate.name:SetText(text or '')
+    function plate:Fit(width)
+        local height = Kit.HeadingHeight('plate')
+        self:SetSize(width, height)
+        Native.SetHeading(self, 'plate', height)
+    end
+    return plate
+end
+
+-- The light over a row that's pointed at: a texture tinted 'hover'. usual: its
+-- alpha in the flat skins.
+local WARM = 0.17
+function Kit.Hover(texture, on, usual)
+    Kit.SetTint(texture, on and (Kit.Look() == 'forever' and WARM or usual) or 0)
+end
+
 function Kit.Text(parent, role, color)
     local text = parent:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
     Kit.Check(app.fonts:Apply(text, role or 'body'))
@@ -67,6 +141,12 @@ function Kit.Text(parent, role, color)
     text:SetJustifyH('LEFT')
     text:SetJustifyV('TOP')
     return text
+end
+
+-- Whether a line of text is wider than its place, so its end isn't shown.
+function Kit.CutOff(text)
+    local width = text:GetWidth() or 0
+    return width > 0 and text:GetUnboundedStringWidth() > width + 0.5
 end
 
 -- A checkbox (or icon) beside wrapping text, lined up with the text's first
@@ -139,6 +219,7 @@ Kit.ICONS = {
     close = { 'uitools-icon-close' },
     search = { 'common-search-magnifyingglass' },
     plus = { 'uitools-icon-plus' },
+    met = { 'checkmark-minimal', 'common-icon-checkmark' },
     expanded = { 'uitools-icon-chevron-down' },
     collapsed = { 'uitools-icon-chevron-right' },
     -- Ours (tools/make-tab-icons.py): the client has no such set.
@@ -260,8 +341,20 @@ Kit.DANGER = { 0.96, 0.42, 0.36, 1 }
 local DANGER_TEXT = { 1, 0.76, 0.72, 1 }
 Kit.GOLD = { 1, 0.82, 0, 1 }
 Kit.WHITE = { 1, 1, 1, 1 }
--- The fill of SND's Forever controls (UI.lua), our secondary button.
+-- The fill of SND's Forever controls (UI.lua), for a client without the game's
+-- own button art.
 local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
+-- The game's warm light over a row or a quiet button.
+local GAME_HOVER = { 0.79, 0.65, 0.48, 1 }
+local TAB_FILL = { 0.10, 0.065, 0.045, 1 }
+-- The game's red button, drawn in three pieces (Native.RedButton).
+local RED = '128-RedButton-Left'
+local RED_GLOW = '128-RedButton-Highlight'
+-- The game's small dark button.
+local DARK_ART = {
+    rest = 'common-button-tertiary-normal', hover = 'common-button-tertiary-hover',
+    pressed = 'common-button-tertiary-pressed', disabled = 'common-button-tertiary-disabled',
+}
 
 -- How each drawn variant (all but default) looks in each skin.
 --   color, hoverColor   text and icon (theme role or RGBA)
@@ -284,7 +377,11 @@ local GAME_FILL = { 0.13, 0.105, 0.075, 0.98 }
 --                       The border lights up (hoverEdge, else accent) when
 --                       pointed at; disabled fades the whole button, like SND.
 -- Forever uses the game's own pieces, so they feel like WoW:
---   art                 an atlas per state, stretched with SLICE-wide edges kept
+--   red                 the game's three-piece red button
+--   art                 an atlas per state, stretched with its left and right
+--                       `slice` kept as they are
+--   out                 how far that atlas reaches past the button, and its fill
+--                       stays inside it
 --   glow                an atlas added on hover
 --   pressed content moves 1 down and right, like the game's buttons.
 -- A Forever style whose art the client lacks uses its `fallback` style (or
@@ -302,33 +399,27 @@ local STYLES = {
         tab = { color = 'muted', hoverColor = 'text', backdrop = 'thin' },
     },
     forever = {
-        -- The game's red button, white text (the dialog box button).
-        default = {
-            color = Kit.WHITE, slice = 6, glow = 'ui-dialogbox-button-highlight', fallback = 'secondary',
-            art = {
-                rest = 'ui-dialogbox-button-up', pressed = 'ui-dialogbox-button-down',
-                disabled = 'ui-dialogbox-button-disabled',
-            },
+        default = { color = 'text', red = true, glow = RED_GLOW, fallback = { color = 'text', backdrop = 'game' } },
+        secondary = {
+            color = 'text', art = DARK_ART, slice = 9, fallback = { color = 'text', backdrop = 'game' },
         },
-        -- SND's own Forever button: dark, with the tooltip-style border.
-        secondary = { color = 'text', backdrop = 'game' },
-        -- The same border, no fill.
-        outline = { color = 'text', backdrop = 'edge' },
-        -- Secondary's dark fill when pointed at or pressed, without its border.
-        ghost = { color = 'text', fill = GAME_FILL, rest = 0, hover = 1, pressed = 1, dim = 0.75 },
-        -- The same red button as default, with the game's yellow text (some of
-        -- its own buttons use it). Without the art: the dark button, yellow text.
-        destructive = {
-            color = Kit.GOLD, slice = 6, glow = 'ui-dialogbox-button-highlight',
-            fallback = { color = Kit.GOLD, backdrop = 'game' },
-            art = {
-                rest = 'ui-dialogbox-button-up', pressed = 'ui-dialogbox-button-down',
-                disabled = 'ui-dialogbox-button-disabled',
-            },
+        outline = { color = 'text', art = DARK_ART, slice = 9, fallback = { color = 'text', backdrop = 'edge' } },
+        ghost = { color = 'text', fill = GAME_HOVER, rest = 0, hover = 0.17, pressed = 0.25, dim = 0.85 },
+        destructive = { color = 'text', red = true, glow = RED_GLOW, fallback = { color = Kit.GOLD, backdrop = 'game' } },
+        -- The game has few text links: these are its small dark buttons.
+        link = {
+            color = 'text', art = DARK_ART, slice = 9, fallback = { color = 'accent', hoverColor = 'text' },
         },
-        -- Clickable text in the game: gold, lighter when pointed at.
-        link = { color = 'accent', hoverColor = 'text' },
-        tab = { color = 'muted', hoverColor = 'text', backdrop = 'game' },
+        close = {
+            color = 'text', glow = 'RedButton-Highlight', bare = true,
+            art = { rest = 'RedButton-Exit', pressed = 'RedButton-exit-pressed', disabled = 'RedButton-Exit-Disabled' },
+        },
+        -- The character panel's, on its side. The art is 3 bigger all around.
+        tab = {
+            color = 'soft', hoverColor = 'text', out = 3, fill = TAB_FILL, rest = 1, hover = 1, pressed = 1,
+            art = { rest = 'UI-Character-Info-StatTab', selected = 'UI-Character-Info-StatTab-Selected' },
+            fallback = { color = 'muted', hoverColor = 'text', backdrop = 'game' },
+        },
     },
 }
 -- Buttons made with `primary = true` (Add) are filled with the accent in every
@@ -347,7 +438,7 @@ local DISABLED_STYLES = {
     forever = {
         default = { color = GREY_TEXT, content = 1, alpha = 1, frame = 0.45 },
         destructive = { color = GREY_TEXT, content = 1, alpha = 1, frame = 0.45 },
-        secondary = quiet, outline = quiet, ghost = quiet, link = quiet, tab = quiet,
+        secondary = quiet, outline = quiet, ghost = quiet, link = quiet, tab = quiet, close = quiet,
     },
     minimal = {
         default = quiet, outline = quiet, ghost = quiet, link = quiet, tab = quiet,
@@ -382,6 +473,7 @@ local buttons = setmetatable({}, { __mode = 'k' })
 -- back to text), otherwise padding + icon + text. A label of only dots ("...")
 -- is raised so the dots sit in the middle instead of on the baseline.
 local function fit(button)
+    if button.exit then return end
     local size, icon, label = button.sizeSpec, button.icon, button.label
     local hasIcon = icon and icon.atlas ~= nil
     local text = label:GetText() or ''
@@ -438,6 +530,15 @@ local function setAtlas(texture, name)
     return ok
 end
 
+-- Stretches only the middle of an atlas, with `ends` at its left and right as they are.
+local function keepEnds(texture, ends)
+    if not texture.SetTextureSliceMargins then return end
+    texture:SetTextureSliceMargins(ends, 0, ends, 0)
+    if texture.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+        texture:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+    end
+end
+
 local function state(button)
     if not button:IsEnabled() then return 'disabled' end
     if button.pressed then return 'pressed' end
@@ -453,10 +554,14 @@ local function paint(button)
         button.fill:SetShown(style.fill ~= nil)
         button.fill:SetAlpha(off and off.fill or now == 'disabled' and (style.rest or 0) * DISABLED or style[now] or 0)
     end
+    if button.red then
+        for _, texture in ipairs(button.red) do texture:SetShown(style.red == true) end
+        if style.red then Native.SetRedButton(button, button.red, now) end
+    end
     if button.art then
         local art = style.art
         button.art:SetShown(art ~= nil)
-        if art then setAtlas(button.art, art[now] or art.rest) end
+        if art then setAtlas(button.art, button.selected and art.selected or art[now] or art.rest) end
     end
     if button.glow then
         button.glow:SetShown(style.glow ~= nil and lit)
@@ -524,15 +629,49 @@ local function outline(frame)
     return edges
 end
 
+-- Places a link by its text: `x` is where the words end (point's side), and the
+-- padding around them hangs past it, until the skin draws a button there.
+local function placeLink(button)
+    local at = button.linkedTo
+    if not at then return end
+    local pad = button.style.art and 0 or button.sizeSpec.pad
+    local point, relative, relativePoint, x, y = unpack(at)
+    button:ClearAllPoints()
+    button:SetPoint(point, relative, relativePoint, x + (point:find('LEFT') and -pad or pad), y)
+end
+function Kit.PlaceLink(button, point, relative, relativePoint, x, y)
+    button.linkedTo = { point, relative, relativePoint, x, y }
+    placeLink(button)
+end
+
+-- The X on the game's frame sits in the corner of its title strip; elsewhere it
+-- lines up with the content (Kit.CORNER). A card places its own.
+local EXIT = 28
+local function placeClose(button)
+    local size = button.exit and EXIT or button.sizeSpec.height
+    button:SetSize(size, size)
+    if not button.corner then return end
+    button:ClearAllPoints()
+    if button.exit then
+        button:SetPoint('TOPRIGHT', button.corner, 'TOPRIGHT', 1, 0)
+    else
+        button:SetPoint('TOPRIGHT', -Kit.CORNER, -Kit.CORNER)
+    end
+end
+
 -- Puts on the look for the current skin. Runs when the button is made and
 -- whenever the skin changes. Layers are made the first time they're needed.
 local function skin(button)
     local theme = Kit.Look()
     local style = STYLES[theme][button.variant]
-    if theme == 'forever' and style.art and not firstAtlas({ style.art.rest }) then
-        local fallback = style.fallback
-        if type(fallback) == 'string' then fallback = STYLES.forever[fallback] end
-        if fallback then style = fallback else theme, style = 'minimal', STYLES.minimal[button.variant] end
+    if button.closes then
+        local framed = Kit.Framed() and Native.Has(STYLES.forever.close.art.rest)
+        if framed then style = STYLES.forever.close end
+        button.content:SetShown(not framed)
+        button.exit = framed
+        placeClose(button)
+    elseif theme == 'forever' and (style.art or style.red) and not Native.Has(style.red and RED or style.art.rest) then
+        style = style.fallback
     end
     if theme ~= 'forever' and button.primary then style = PRIMARY end
     local quieter = DISABLED_STYLES[theme] and DISABLED_STYLES[theme][button.variant]
@@ -544,13 +683,17 @@ local function skin(button)
         style = setmetatable({ disabled = quieter }, { __index = style })
     end
     button.theme, button.style = theme, style
+    placeLink(button)
 
     if style.fill then
         if not button.fill then
             button.fill = button:CreateTexture(nil, 'BACKGROUND')
             button.fill:SetColorTexture(1, 1, 1, 1)
-            button.fill:SetAllPoints()
         end
+        local inset = style.out or 0
+        button.fill:ClearAllPoints()
+        button.fill:SetPoint('TOPLEFT', inset, -inset)
+        button.fill:SetPoint('BOTTOMRIGHT', -inset, inset)
         Kit.Paint(button.fill, style.fill)
     end
     if style.border and not button.edges then button.edges = outline(button) end
@@ -566,17 +709,14 @@ local function skin(button)
             button:SetBackdropColor(unpack(themeColor('surface')))
         end
     end
+    if style.red and not button.red then button.red = Native.RedButton(button) end
     if style.art and not button.art then
-        button.art = button:CreateTexture(nil, 'BACKGROUND')
-        button.art:SetAllPoints()
+        button.art = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
+        local out = style.out or 0
+        button.art:SetPoint('TOPLEFT', -out, out)
+        button.art:SetPoint('BOTTOMRIGHT', out, -out)
     end
-    if button.art and style.slice and button.art.SetTextureSliceMargins then
-        local s = style.slice
-        button.art:SetTextureSliceMargins(s, s, s, s)
-        if button.art.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
-            button.art:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
-        end
-    end
+    if button.art and style.slice then keepEnds(button.art, style.slice) end
     if style.glow then
         if not button.glow then
             button.glow = button:CreateTexture(nil, 'ARTWORK')
@@ -619,6 +759,7 @@ function Kit.Button(parent, spec)
     local button = drawn(parent)
     button.variant, button.sizeSpec, button.fixedWidth = variant, size, spec.width
     button.primary = spec.primary == true
+    button.closes = spec.closes == true
 
     local holder = button.content
     if not button.label then
@@ -644,17 +785,168 @@ end
 -- Skin changes restyle drawn buttons and restore tints; font changes refit
 -- every button.
 local switches = setmetatable({}, { __mode = 'k' })
+local inputs = setmetatable({}, { __mode = 'k' })
+local checkboxes = setmetatable({}, { __mode = 'k' })
+local bars = setmetatable({}, { __mode = 'k' })
+Kit.titled = setmetatable({}, { __mode = 'k' })
+
+-- SND repaints these when they're pointed at, left, enabled or hidden, so the
+-- game's art goes back on after each.
+local function repaintAfter(control, paintArt)
+    for _, event in ipairs({ 'OnEnter', 'OnLeave', 'OnHide', 'OnEnable', 'OnDisable' }) do
+        if event:find('able$') == nil or control.HasScript == nil or control:HasScript(event) then
+            control:HookScript(event, function(self)
+                if event == 'OnEnter' then self.pointedAt = true elseif event == 'OnLeave' or event == 'OnHide' then self.pointedAt = nil end
+                paintArt(self)
+            end)
+        end
+    end
+end
+local function paintInput(input) Native.SetInput(input, Kit.Look() == 'forever' and Native.HasInput()) end
+local function paintCheckbox(box)
+    local shown = Kit.Look() == 'forever' and Native.HasCheckbox()
+    Native.SetCheckbox(box, shown)
+    if not shown then return end
+    for _, mark in pairs(box._sndControlArt) do mark:SetVertexColor(1, 1, 1, 1) end
+end
+-- Settings' buttons and dropdowns are SND's, dressed as our secondary buttons.
+local plain = setmetatable({}, { __mode = 'k' })
+local function paintPlain(button)
+    local shown = Kit.Look() == 'forever' and Native.Has(DARK_ART.rest)
+    if not button.nativeArt and not shown then return end
+    if not button.nativeArt then
+        button.nativeArt = button:CreateTexture(nil, 'BACKGROUND')
+        button.nativeArt:SetAllPoints()
+        keepEnds(button.nativeArt, STYLES.forever.secondary.slice)
+    end
+    button.nativeArt:SetShown(shown)
+    if not shown then return end
+    button:SetBackdrop(nil)
+    setAtlas(button.nativeArt, not button:IsEnabled() and DARK_ART.disabled or button.pointedAt and DARK_ART.hover or DARK_ART.rest)
+end
 local buttonScope = app:Scope('kit-buttons')
+
+-- How far one click of a scrollbar's arrow or the mouse wheel goes, and, like
+-- the game's, how long holding an arrow waits before it repeats, and how often.
+local SCROLL_STEP, HOLD_DELAY, HOLD_EVERY = 40, 0.5, 0.1
+local function playSound(name)
+    if PlaySound and SOUNDKIT and SOUNDKIT[name] then PlaySound(SOUNDKIT[name]) end
+end
+
+-- direction: -1 is up.
+local function stepBar(bar, direction)
+    if bar.onStep then bar.onStep() end
+    local low, high = bar:GetMinMaxValues()
+    bar:SetValue(math.max(low, math.min(high, bar:GetValue() + direction * SCROLL_STEP)))
+end
+
+local function wireArrow(arrow, bar, direction)
+    local function release()
+        arrow.pressed = nil
+        arrow:Paint()
+    end
+    local function again()
+        if not (arrow.pressed and arrow:IsEnabled()) then return end
+        if arrow.pointedAt then stepBar(bar, direction) end
+        buttonScope:After(HOLD_EVERY, 'scroll-hold', again)
+    end
+    arrow:SetScript('OnMouseDown', function(_, mouse)
+        if mouse ~= 'LeftButton' or not arrow:IsEnabled() then return end
+        arrow.pressed = true
+        playSound('SCROLLBAR_STEP')
+        stepBar(bar, direction)
+        arrow:Paint()
+        buttonScope:After(HOLD_DELAY, 'scroll-hold', again)
+    end)
+    arrow:SetScript('OnMouseUp', release)
+    arrow:SetScript('OnHide', function()
+        arrow.pointedAt = nil
+        release()
+    end)
+    arrow:SetScript('OnEnter', function()
+        arrow.pointedAt = true
+        arrow:Paint()
+    end)
+    arrow:SetScript('OnLeave', function()
+        arrow.pointedAt = nil
+        arrow:Paint()
+    end)
+end
+
+-- Whether scrollbars are the game's, with arrows.
+local function nativeBars() return Kit.Look() == 'forever' and Native.HasScrollbar() end
+
+-- What a scrollbar takes from the right of what it scrolls.
+function Kit.BarRoom() return nativeBars() and Native.BAR_ROOM or 14 end
+
+local paintBar
+function paintBar(bar)
+    local native = nativeBars()
+    Native.SetScrollbar(bar, bar._sndControlArt.thumb, native)
+    if native and not bar.wired then
+        bar.wired = true
+        wireArrow(bar.nativeArt.up, bar, -1)
+        wireArrow(bar.nativeArt.down, bar, 1)
+        bar:HookScript('OnValueChanged', function() Native.PaintArrows(bar) end)
+        bar:HookScript('OnMouseDown', function(_, mouse)
+            if mouse ~= 'LeftButton' or not nativeBars() then return end
+            bar.pressed = true
+            playSound('U_CHAT_SCROLL_BUTTON')
+            paintBar(bar)
+        end)
+        for _, event in ipairs({ 'OnMouseUp', 'OnHide' }) do
+            bar:HookScript(event, function()
+                bar.pressed = nil
+                paintBar(bar)
+            end)
+        end
+    end
+    if bar.native ~= native then
+        bar.native = native
+        local reach = native and -4 or 0
+        bar:SetHitRectInsets(reach, reach, 0, 0)
+        if bar.Place then bar:Place() end
+    end
+end
+
+-- Fits a scrollbar to a page `content` tall seen through `view`. Returns how
+-- far in from each end it goes, to leave room for its arrows.
+function Kit.FitBar(bar, view, content)
+    if not bar.native then return 0 end
+    local inset = Native.FitScrollbar(bar, bar._sndControlArt.thumb, view, content)
+    Native.PaintArrows(bar)
+    return inset
+end
+
 buttonScope:Watch(app:SelectAppearance(function(value) return value end), function()
     for texture in pairs(tinted) do texture:SetAlpha(tintAlpha(texture)) end
     for switch in pairs(switches) do Kit.PaintSwitchColors(switch) end
     for frame in pairs(Kit.dialogs) do Kit.PaintDialog(frame) end
     for frame in pairs(Kit.solids) do Kit.PlaceSolid(frame) end
+    for frame in pairs(Kit.titled) do Kit.PlaceTitle(frame) end
+    for input in pairs(inputs) do paintInput(input) end
+    for box in pairs(checkboxes) do paintCheckbox(box) end
+    for bar in pairs(bars) do paintBar(bar) end
+    for button in pairs(plain) do paintPlain(button) end
     for button in pairs(buttons) do
         skin(button)
         button:Fit()
     end
 end)
+
+-- Gives a control SND made by itself (in Settings) the game's art, as ours have.
+-- kind: 'input', 'checkbox', 'bar' or 'button'.
+local ADOPT = {
+    input = { inputs, paintInput }, checkbox = { checkboxes, paintCheckbox }, bar = { bars, paintBar }, button = { plain, paintPlain },
+}
+function Kit.Adopt(control, kind)
+    local known, paintArt = unpack(ADOPT[kind])
+    if not known[control] then
+        known[control] = true
+        if kind ~= 'input' then repaintAfter(control, paintArt) end
+    end
+    paintArt(control)
+end
 
 -- Hover tooltip. HookScript keeps SND's own OnEnter/OnLeave hover styling.
 -- title and body may be functions, called on each hover, for text that changes;
@@ -681,6 +973,9 @@ function Kit.Checkbox(parent, id, onClick)
     box.isCheckbox = true
     box:SetSize(18, 18)
     box:SetScript('OnClick', onClick)
+    checkboxes[box] = true
+    repaintAfter(box, paintCheckbox)
+    paintCheckbox(box)
     return box
 end
 
@@ -824,6 +1119,8 @@ function Kit.Input(parent, id, maxLetters)
     if input.SetAltArrowKeyMode then input:SetAltArrowKeyMode(false) end
     Kit.Check(app.fonts:Apply(input, 'control'))
     Kit.Check(app.ui:Color(input, 'text'))
+    inputs[input] = true
+    paintInput(input)
     return input
 end
 
@@ -950,7 +1247,7 @@ end
 local SOLID_INSET = { forever = 11, minimal = 3 }
 Kit.solids = setmetatable({}, { __mode = "k" })
 function Kit.PlaceSolid(frame)
-    local inset = SOLID_INSET[app:Get('theme') == 'forever' and 'forever' or 'minimal']
+    local inset = Kit.BorderInset()
     frame.solid:ClearAllPoints()
     frame.solid:SetPoint('TOPLEFT', inset, -inset)
     frame.solid:SetPoint('BOTTOMRIGHT', -inset, inset)
@@ -979,7 +1276,7 @@ local windowScope = app:Scope('kit-windows')
 -- boolean setting `escape` is on).
 -- placement: { x = settingKey, y = settingKey, moved = settingKey?, default = { fx, fy }?,
 --              width = settingKey?, height = settingKey?, min = { w, h }?, max = { w, h }?,
---              escape = settingKey? }
+--              escape = settingKey?, title = the title strip's text }
 --   x/y hold the saved center. If `moved` is given, the window opens with its
 --   center at `default` (fractions of the screen) until the player drags it.
 --   With width/height the window gets a resize grip in its bottom-right
@@ -992,7 +1289,10 @@ local GLINT = 'Interface\\AddOns\\Wanderlist\\Media\\Glint'
 -- border: a fine tiled grain, a sheen (down from the top, or a diagonal glint
 -- from the top-left corner, Media/Glint) and lit or shaded inner edges.
 local EDGES = { 'top', 'left', 'bottom', 'right' }
+-- Room at the strip's ends for the X.
+local STRIP_SIDE = 34
 function Kit.PaintDialog(frame)
+    Native.SetFrame(frame, Kit.Framed(), frame.strip ~= nil)
     local spec = ns.FROST and ns.FROST[app:Get('theme')]
     local layers = frame.frost
     layers.grain:SetShown(spec ~= nil)
@@ -1025,6 +1325,7 @@ function Kit.PaintDialog(frame)
         texture:SetPoint('TOPRIGHT', -1, -1)
         texture:SetHeight(math.max(1, (frame:GetHeight() or 0) * sheen.depth))
         if texture.SetGradient and CreateColor then
+            texture:SetVertexColor(1, 1, 1, 1)
             texture:SetGradient('VERTICAL', CreateColor(r, g, b, 0), CreateColor(r, g, b, sheen.alpha))
         else
             texture:SetVertexColor(r, g, b, sheen.alpha / 2)
@@ -1055,13 +1356,68 @@ local function makeFrost(frame)
     edge('right', { 'TOPRIGHT', -1, -2 }, { 'BOTTOMRIGHT', -1, 2 }, false)
 end
 
-function Kit.Dialog(frame)
+-- title: also gives the window the game's title strip, where the skin has one,
+-- with this text on it.
+function Kit.Dialog(frame, title)
+    if title then
+        frame.strip = Kit.Text(frame, 'control', 'heading')
+        frame.strip:SetJustifyH('CENTER')
+        frame.strip:SetJustifyV('MIDDLE')
+        frame.strip:SetWordWrap(false)
+        frame.strip:SetPoint('TOPLEFT', STRIP_SIDE, -Native.RIM)
+        frame.strip:SetPoint('TOPRIGHT', -STRIP_SIDE, -Native.RIM)
+        frame.strip:SetHeight(Native.STRIP - Native.RIM - 5)
+        frame.strip:SetText(title)
+        frame.strip:SetShown(Kit.Framed())
+        Kit.titled[frame] = true
+    end
     Kit.Check(app.ui:Style(frame, 'dialog'))
     makeFrost(frame)
     -- The sheen's depth follows the window's height.
     frame:HookScript('OnSizeChanged', Kit.PaintDialog)
     Kit.dialogs[frame] = true
     Kit.PaintDialog(frame)
+end
+
+-- How far down a window's content starts: under the title strip, where there's one.
+local UNDER_STRIP = 9
+function Kit.Top(frame)
+    return frame.strip and Kit.Framed() and Native.STRIP + UNDER_STRIP or Kit.PAD
+end
+
+-- A dialog's title (and its frame's look): on the strip in the game's frame, else
+-- a heading at the top of the content. What's under it hangs off frame.title
+-- either way, TITLE_GAP or so down.
+local TITLE_GAP = 8
+function Kit.Titled(frame, text)
+    Kit.Dialog(frame, text)
+    frame.title = Kit.Text(frame, 'heading', 'heading')
+    frame.title:SetText(text)
+    frame.title:SetPoint('TOPLEFT', Kit.PAD, -Kit.PAD)
+    frame.titled = true
+    Kit.PlaceTitle(frame)
+end
+function Kit.SetTitle(frame, text)
+    frame.strip:SetText(text)
+    frame.title:SetText(text)
+end
+function Kit.PlaceTitle(frame)
+    local framed = Kit.Framed()
+    frame.strip:SetShown(framed)
+    local title = frame.title
+    if not frame.titled then return end
+    if framed == (title.onStrip == true) then return end
+    title.onStrip = framed
+    title:SetShown(not framed)
+    -- 0: back to the height of its text.
+    title:SetHeight(framed and 1 or 0)
+    title:ClearAllPoints()
+    title:SetPoint('TOPLEFT', Kit.PAD, framed and TITLE_GAP + 1 - Kit.Top(frame) or -Kit.PAD)
+end
+-- From the window's top to the bottom of its title.
+function Kit.TitleBottom(frame)
+    if frame.title.onStrip then return Kit.Top(frame) - TITLE_GAP end
+    return Kit.PAD + (frame.title:GetStringHeight() or 0)
 end
 
 function Kit.DragWindow(handle, window)
@@ -1084,7 +1440,7 @@ function Kit.Window(name, width, height, placement)
     frame:SetMovable(true)
     if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
     Kit.DragWindow(frame, frame)
-    Kit.Dialog(frame)
+    Kit.Dialog(frame, placement.title)
     local kept = app.layout:KeepOnScreen(frame, { margin = 8 })
     if not kept then frame:SetClampedToScreen(true) end
     if placement.escape then
@@ -1160,10 +1516,11 @@ end
 Kit.CORNER = Kit.PAD - 4
 function Kit.CloseButton(frame)
     local button = Kit.Button(frame, {
-        label = 'X', icon = Kit.ICONS.close, variant = 'ghost', size = 'icon',
+        label = 'X', icon = Kit.ICONS.close, variant = 'ghost', size = 'icon', closes = true,
         onClick = function() frame:Hide() end,
     })
-    button:SetPoint('TOPRIGHT', -Kit.CORNER, -Kit.CORNER)
+    button.corner = frame
+    placeClose(button)
     return button
 end
 
@@ -1182,6 +1539,7 @@ end
 
 -- How far a window's border reaches in, for content that runs up to it.
 function Kit.BorderInset()
+    if Kit.Framed() then return Native.RIM end
     return SOLID_INSET[Kit.Look() == 'forever' and 'forever' or 'minimal']
 end
 
@@ -1215,6 +1573,8 @@ end
 -- within FADE of the top edge) fades, down to FADE_MIN. The listScrollFade
 -- setting turns it off.
 local FADE, FADE_MIN = 80, 0.15
+-- SND's own thumb.
+local BAR_THUMB = 32
 function Kit.Scroller(parent)
     local scroll = CreateFrame('ScrollFrame', nil, parent)
     local content = CreateFrame('Frame', nil, scroll)
@@ -1228,8 +1588,6 @@ function Kit.Scroller(parent)
     bar:SetValueStep(1)
     bar:SetValue(0)
     bar:EnableMouse(true)
-    bar:SetPoint('TOPLEFT', scroll, 'TOPRIGHT', 6, 0)
-    bar:SetPoint('BOTTOMLEFT', scroll, 'BOTTOMRIGHT', 6, 0)
     Kit.Check(app.ui:Style(bar, 'scrollbar'))
     local scroller
     bar:SetScript('OnValueChanged', function(_, value)
@@ -1239,9 +1597,7 @@ function Kit.Scroller(parent)
 
     scroll:EnableMouseWheel(true)
     scroll:SetScript('OnMouseWheel', function(_, delta)
-        if scroller.onWheel then scroller.onWheel() end
-        local low, high = bar:GetMinMaxValues()
-        bar:SetValue(math.max(low, math.min(high, bar:GetValue() - delta * 40)))
+        stepBar(bar, -delta)
     end)
 
     scroller = { scroll = scroll, content = content, bar = bar, items = {}, contentHeight = 0 }
@@ -1251,6 +1607,21 @@ function Kit.Scroller(parent)
     function scroller:ViewHeight()
         return self.viewHeight or scroll:GetHeight() or 0
     end
+    -- Where the page's bottom right corner goes, past its scrollbar.
+    function scroller:SetCorner(frame, x, y)
+        self.corner = { frame, x, y }
+        scroll:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', x - Kit.BarRoom(), y)
+    end
+    function bar:Place()
+        if not bar.native then bar._sndControlArt.thumb:SetHeight(BAR_THUMB) end
+        local x, inset = bar.native and Native.BAR_X or 6, Kit.FitBar(bar, scroller:ViewHeight(), scroller.contentHeight)
+        bar:SetPoint('TOPLEFT', scroll, 'TOPRIGHT', x, -inset)
+        bar:SetPoint('BOTTOMLEFT', scroll, 'BOTTOMRIGHT', x, inset)
+        if scroller.corner then scroller:SetCorner(unpack(scroller.corner)) end
+    end
+    bars[bar] = true
+    repaintAfter(bar, paintBar)
+    paintBar(bar)
     -- width and view: the content width and visible height, when the caller
     -- knows them (the scroll frame's own size can lag a re-anchor or resize
     -- until the next layout pass).
@@ -1263,6 +1634,7 @@ function Kit.Scroller(parent)
         bar:SetMinMaxValues(0, maximum)
         bar:SetShown(maximum > 0)
         if bar:GetValue() > maximum then bar:SetValue(maximum) end
+        if bar.native then bar:Place() end
         scroll:SetVerticalScroll(bar:GetValue())
         self:Fade()
     end

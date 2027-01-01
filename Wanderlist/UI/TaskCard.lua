@@ -22,11 +22,12 @@ ns.TaskCard = Card
 
 local PAD = Kit.PAD
 -- At the default text size; larger text gets a wider card.
-local WIDTH, MAX_WIDTH, TEXT_SIZE = 264, 360, 13
+local WIDTH, MAX_WIDTH = 264, 360
 -- How far under its window's top the card hangs, and from the screen's edges.
 local TOP, MARGIN = 26, 8
 local GROUP_GAP, LABEL_GAP, VALUE_PAD, VALUE_INSET = 14, 3, 5, 4
 local ICON, BUTTON, BUTTON_GAP = 12, 24, 6
+local CARD_BAR_GAP = 6
 local SLIDE, SWAP = 0.2, 0.16
 local HOVER_ALPHA = 0.08
 
@@ -48,7 +49,7 @@ function Card:Build()
     content:SetClipsChildren(true)
 
     f.close = Kit.Button(content, {
-        label = 'X', icon = Kit.ICONS.close, variant = 'ghost', size = 'icon', onClick = function() self:Close() end,
+        label = 'X', icon = Kit.ICONS.close, variant = 'ghost', size = 'icon', closes = true, onClick = function() self:Close() end,
     })
     f.title = Kit.Text(content, 'heading', 'text')
     f.title:SetWordWrap(true)
@@ -67,9 +68,11 @@ end
 
 ---------------------------------------------------------------- its parts
 
-function Card:Label(index, text)
-    local label = self.labels[index] or Kit.Text(self.content, 'muted', 'muted')
+-- role: its color, when it isn't what a value is.
+function Card:Label(index, text, role)
+    local label = self.labels[index] or Kit.Text(self.content, 'muted', 'label')
     self.labels[index] = label
+    Kit.Paint(label, role or 'label')
     label:SetText(text)
     label:Show()
     return label
@@ -82,7 +85,7 @@ function Card:Value(index)
     value = CreateFrame('Button', nil, self.content)
     value:RegisterForClicks('LeftButtonUp')
     value.band = value:CreateTexture(nil, 'BACKGROUND')
-    Kit.Tint(value.band, 'text', 0)
+    Kit.Tint(value.band, 'hover', 0)
     value.band:SetAllPoints(value)
     value.text = Kit.Text(value, 'body', 'text')
     value.text:SetPoint('TOPLEFT', VALUE_INSET, -VALUE_PAD)
@@ -92,7 +95,7 @@ function Card:Value(index)
     value.action = Kit.Text(value, 'body', 'accent')
     value.action:SetPoint('TOPRIGHT', -VALUE_INSET, -VALUE_PAD)
     local function paint(hovered)
-        Kit.SetTint(value.band, hovered and HOVER_ALPHA or 0)
+        Kit.Hover(value.band, hovered, HOVER_ALPHA)
         Kit.Paint(value.icon.texture, hovered and 'text' or 'muted')
         Kit.Paint(value.icon.label, hovered and 'text' or 'muted')
         Kit.Paint(value.action, hovered and 'text' or 'accent')
@@ -155,11 +158,12 @@ end
 -- Fills the card in and returns its size.
 function Card:Layout(task)
     local f = self.frame
-    local width = math.min(MAX_WIDTH, math.floor(WIDTH * math.max(1, app:Get('fontSize') / TEXT_SIZE) + 0.5))
+    local width = Kit.WidthForText(WIDTH, MAX_WIDTH)
     local inner = width - PAD * 2
     local y, labels, values = PAD, 0, 0
     f.close:ClearAllPoints()
-    f.close:SetPoint('TOPLEFT', width - Kit.CORNER - f.close:GetWidth(), -Kit.CORNER)
+    local corner = f.close.exit and 0 or Kit.CORNER
+    f.close:SetPoint('TOPLEFT', width - corner - f.close:GetWidth(), -corner)
 
     f.title:SetWidth(inner - f.close:GetWidth())
     f.title:SetPoint('TOPLEFT', PAD, -y)
@@ -175,19 +179,24 @@ function Card:Layout(task)
         y = y + label:GetStringHeight()
     end
 
-    f.items:SetShown(task.item ~= nil)
+    f.items:Hide()
     f.bar:Hide()
     if task.item then
         local have = ns.Shopping.Have(task)
         heading(have and 'In your bags' or 'Items')
-        f.items:SetText(have and string.format('%d of %d', have, task.item.count)
-            or string.format('%d %s', task.item.count, Kit.Escape(task.item.name)))
-        f.items:SetWidth(inner)
-        f.items:SetPoint('TOPLEFT', PAD, -(y + LABEL_GAP))
-        y = y + LABEL_GAP + f.items:GetStringHeight()
+        -- The game's bar has the count inside.
+        if not (have and Kit.StatBars()) then
+            f.items:SetText(have and string.format('%d of %d', have, task.item.count)
+                or string.format('%d %s', task.item.count, Kit.Escape(task.item.name)))
+            Kit.Paint(f.items, have and have >= task.item.count and 'met' or 'text')
+            f.items:SetWidth(inner)
+            f.items:SetPoint('TOPLEFT', PAD, -(y + LABEL_GAP))
+            f.items:Show()
+            y = y + LABEL_GAP + f.items:GetStringHeight()
+        end
         if have then
-            f.bar:Place(PAD, y + 6, inner, have / task.item.count)
-            y = y + 6 + TaskRow.GRID.BAR
+            y = y + CARD_BAR_GAP
+            y = y + f.bar:Place(PAD, y, inner, have, task.item.count)
         end
     end
 
@@ -216,7 +225,7 @@ function Card:Layout(task)
     if task.owner == nil then
         heading('For')
         labels = labels + 1
-        local shared = self:Label(labels, 'All characters')
+        local shared = self:Label(labels, 'All characters', 'muted')
         shared:ClearAllPoints()
         shared:SetPoint('TOPLEFT', PAD, -(y + LABEL_GAP))
         y = y + LABEL_GAP + shared:GetStringHeight()

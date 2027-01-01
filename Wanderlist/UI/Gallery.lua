@@ -40,14 +40,11 @@ function Gallery:Build()
     f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
     f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
-    Kit.Dialog(f)
+    Kit.Titled(f, 'Buttons')
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistButtonGallery') end
     f:SetPoint('CENTER')
     f.close = Kit.CloseButton(f)
 
-    f.title = Kit.Text(f, 'heading', 'accent')
-    f.title:SetPoint('TOPLEFT', PAD, -PAD)
-    f.title:SetText('Buttons')
     f.hint = Kit.Text(f, 'muted', 'muted')
     f.hint:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
     f.hint:SetText('Every variant and size. Point at and press them to check their states; the last column is disabled.')
@@ -94,7 +91,7 @@ function Gallery:Layout()
             rowHeight = math.max(rowHeight, button:GetHeight() or 0)
         end
     end
-    local top = PAD + (f.title:GetStringHeight() or 0) + 8 + (f.hint:GetStringHeight() or 0) + 16
+    local top = Kit.TitleBottom(f) + 8 + (f.hint:GetStringHeight() or 0) + 16
     local y, right = top, 0
     for _, row in ipairs(self.rows) do
         row.name:ClearAllPoints()

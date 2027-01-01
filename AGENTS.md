@@ -37,6 +37,15 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   (`ui:Style`, `fonts:Apply`, `ui:Color`) so both skins apply.
 - Style windows with `Kit.Dialog(frame)`, not `ui:Style(frame, 'dialog')`: the
   frosted skins draw on them. Make inputs with `Kit.Input`.
+- The Forever skin's art is in `UI/Native.lua`, by atlas name, except the buttons'
+  (STYLES in Kit.lua). Ask `Kit.Framed()` or `Kit.Plated()`, never the theme, before drawing
+  for it: both are false when the client lacks the art. Name a dialog with
+  `Kit.Titled`, a group with `Kit.Plate`, and dress a control SND made with
+  `Kit.Adopt`. The roles `label`, `count`, `soft`, `hover`, `progress` and `met` have
+  their own colors in Forever and are another role's in the rest (`SAME_AS` in
+  App.lua). Changes to Forever must leave the other skins drawing the same.
+- Forever's scrollbar is wider, for its arrows. Leave `Kit.BarRoom()` for a scrollbar, never
+  a number, and place a fixed page's corner with `scroller:SetCorner`.
 - Use `HookScript` (not `SetScript`) for OnShow/OnHide on frames SND manages;
   SetScript would drop SND's hooks.
 - Never write to state or settings from inside an SND watcher or change
@@ -46,8 +55,7 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   'xs', 'sm', 'default', 'lg' or an icon size ('icon-xs' to 'icon-lg').
   `/wanderlist buttons` shows them all. Buttons are the one control Kit draws
   itself (STYLES in Kit.lua), so a variant can look different per skin: in
-  WoW Forever they use the game's own art (default is the red button with
-  white text, destructive the same button with yellow text), in
+  WoW Forever they use the game's own art, in
   Minimal they're flat; they restyle on skin changes. Icons come
   from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
   and tinted to a theme color, with text as the fallback. The minimap button's
@@ -79,6 +87,12 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
 - Popup and arrival behavior is still being tuned in game; keep its rules in
   `Tracker.lua` and `Core/Match.lua` and update README's "When the popup appears".
 
+- What fits depends on the pane and the text size, not the window: choose between
+  arrangements with `Kit.Arrangement`, which counts room in text sizes and doesn't flicker at
+  a step. Leave the scrollbar's place out of the room even when it's hidden. Use
+  `Kit.WidthForText` for a width that grows with the text and `Kit.CutOff` to ask whether a
+  line is cut off. Forever's progress bars (`TaskRow.Arrange`) are the example.
+
 ## Planned work
 
 Features, ideas and follow-ups are issues in the
@@ -95,7 +109,9 @@ at the repo root that isn't part of the addon must be listed under `ignore` in
 
 ## Checks
 
-Run `lua tests/run.lua && lua tests/smoke.lua` (or `python tools/test.py`)
-after every change. Add unit tests for Core changes and a smoke step for new
-flows. Passing offline tests do not prove rendering, layout or real map data.
+Run `lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua` (or
+`python tools/test.py`) after every change. Add unit tests for Core changes, a
+smoke step for new flows and a line in `tests/skins.lua` for a new window, which
+must look the same after a skin change as in a client that only ever had that skin.
+`tests/client.lua` gives objects only the methods the client's have; keep it that way. Passing offline tests do not prove rendering, layout or real map data.
 Say so when reporting.

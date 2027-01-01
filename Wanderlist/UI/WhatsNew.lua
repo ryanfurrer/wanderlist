@@ -35,13 +35,10 @@ function WhatsNew:Build()
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
-    Kit.Dialog(f)
+    Kit.Titled(f, "What's new in Wanderlist")
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistWhatsNew') end
 
-    f.title = Kit.Text(f, 'heading', 'accent')
-    f.title:SetPoint('TOPLEFT', PAD, -PAD)
-    f.title:SetText("What's new in Wanderlist")
     f.close = Kit.CloseButton(f)
     f.version = Kit.Text(f, 'muted', 'muted')
     f.version:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -6)
@@ -140,7 +137,7 @@ function WhatsNew:Render()
         end
     end
 
-    local top = PAD + (f.title:GetStringHeight() or 0) + 6 + (f.version:GetStringHeight() or 0) + SECTION_GAP
+    local top = Kit.TitleBottom(f) + 6 + (f.version:GetStringHeight() or 0) + SECTION_GAP
     local bottom = SECTION_GAP + FOOTER + PAD
     local body = math.min(y, MAX_BODY)
     f:SetHeight(top + body + bottom)

@@ -31,13 +31,10 @@ function QuestPicker:Build()
     f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
     f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
-    Kit.Dialog(f)
+    Kit.Titled(f, 'Add from quest log')
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistQuestPicker') end
 
-    f.title = Kit.Text(f, 'heading', 'accent')
-    f.title:SetPoint('TOPLEFT', PAD, -PAD)
-    f.title:SetText('Add from quest log')
     f.close = Kit.CloseButton(f)
 
     f.hint = Kit.Text(f, 'muted', 'muted')
@@ -57,7 +54,7 @@ function QuestPicker:Build()
 
     self.scroller = Kit.Scroller(f)
     self.scroller.scroll:SetPoint('TOPLEFT', f.hint, 'BOTTOMLEFT', 0, -12)
-    self.scroller.scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -PAD - 14, PAD + 24 + 12)
+    self.scroller:SetCorner(f, -PAD, PAD + 24 + 12)
 
     f.empty = Kit.Text(self.scroller.content, 'body', 'muted')
     f.empty:SetPoint('TOPLEFT', 0, -4)
@@ -71,7 +68,7 @@ end
 function QuestPicker:Header(index)
     local header = self.headers[index]
     if header then return header end
-    header = Kit.Text(self.scroller.content, 'emphasis', 'accent')
+    header = Kit.Text(self.scroller.content, 'emphasis', 'heading')
     header:SetWordWrap(false)
     self.headers[index] = header
     return header
@@ -104,6 +101,14 @@ function QuestPicker:Render()
             header:SetWidth(width)
             header:SetText(Kit.Escape(entry.header or 'Other quests'))
             header:Show()
+            local plated = Kit.Plated()
+            if plated and not header.stripe then
+                header.stripe = ns.Native.Stripe(self.scroller.content)
+                header.stripe:SetPoint('TOPLEFT', header, 0, 4)
+                header.stripe:SetPoint('RIGHT', header)
+                header.stripe:SetHeight(HEADER)
+            end
+            if header.stripe then header.stripe:SetShown(plated) end
             items[#items + 1] = { frame = header, y = y, height = HEADER }
             y = y + HEADER
         end
@@ -125,7 +130,11 @@ function QuestPicker:Render()
         y = y + ROW + GAP
     end
     for index = rowIndex + 1, #self.rows do self.rows[index]:Hide() end
-    for index = headerIndex + 1, #self.headers do self.headers[index]:Hide() end
+    for index = headerIndex + 1, #self.headers do
+        local header = self.headers[index]
+        header:Hide()
+        if header.stripe then header.stripe:Hide() end
+    end
     self.frame.empty:SetShown(#self.entries == 0)
     self.scroller:SetItems(items)
     self.scroller:SetContentHeight(y, width)
@@ -183,6 +192,10 @@ function QuestPicker:Open()
     self:Render()
     self.scroller.bar:SetValue(0)
 end
+
+app:Scope('quest-picker'):Watch(app:SelectAppearance(function(value) return value end), function()
+    if QuestPicker.frame and QuestPicker.frame:IsShown() then QuestPicker:Render() end
+end)
 
 function QuestPicker:Toggle()
     if self.frame and self.frame:IsShown() then self.frame:Hide() else self:Open() end

@@ -39,13 +39,10 @@ local function window(name, title)
     f:SetScript('OnDragStart', function(frame) frame:StartMoving() end)
     f:SetScript('OnDragStop', function(frame) frame:StopMovingOrSizing() end)
     f:SetClampedToScreen(true)
-    Kit.Dialog(f)
+    Kit.Titled(f, title)
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, name) end
 
-    f.title = Kit.Text(f, 'heading', 'accent')
-    f.title:SetPoint('TOPLEFT', PAD, -PAD)
-    f.title:SetText(title)
     f.close = Kit.CloseButton(f)
     f.hint = Kit.Text(f, 'muted', 'muted')
     f.hint:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
@@ -63,16 +60,25 @@ local function window(name, title)
     return f
 end
 
+local function fit(f)
+    f:SetHeight(Kit.TitleBottom(f) + PAD + 8 + (f.hint:GetStringHeight() or 0)
+        + GAP + f.box:GetHeight() + GAP + STATUS + GAP + BUTTONS)
+end
+
 local function open(f)
     f:SetScale(app:Get('scale'))
     f:ClearAllPoints()
     f:SetPoint('CENTER', UIParent, 'CENTER', 0, 60)
-    f:SetHeight(PAD * 2 + (f.title:GetStringHeight() or 0) + 8 + (f.hint:GetStringHeight() or 0)
-        + GAP + f.box:GetHeight() + GAP + STATUS + GAP + BUTTONS)
+    fit(f)
     f:Show()
     f:Raise()
     f.box:SetFocus()
 end
+
+-- A skin change moves the title, and can change the text's size.
+app:Scope('share-text'):Watch(app:SelectAppearance(function(value) return value end), function()
+    for _, f in pairs({ ShareText.copy, ShareText.add }) do fit(f) end
+end)
 
 ---------------------------------------------------------------- copy
 
@@ -100,7 +106,7 @@ function ShareText:OpenCopy(tasks)
     if self.add then self.add:Hide() end
     local f = self:BuildCopy()
     self.text = text
-    f.title:SetText('Export ' .. tasksLabel(#tasks))
+    Kit.SetTitle(f, 'Export ' .. tasksLabel(#tasks))
     f.hint:SetText('Press ' .. (IsMacClient and IsMacClient() and 'Command' or 'Ctrl')
         .. '+C, then paste it in a message. Anyone with Wanderlist can import the tasks with /wl import.')
     f.box:SetText(text)

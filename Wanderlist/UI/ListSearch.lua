@@ -26,7 +26,7 @@ function List:BuildSearch()
     f.closeSearch = Kit.Button(f.form, {
         label = 'Close', variant = 'link', size = 'sm', onClick = function() self:CloseSearch() end,
     })
-    f.closeSearch:SetPoint('RIGHT', f.input, 'RIGHT', f.closeSearch.sizeSpec.pad, 0)
+    Kit.PlaceLink(f.closeSearch, 'RIGHT', f.input, 'RIGHT', 0, 0)
 
     local search = Kit.Input(f.form, 'searchTasks', MAX_QUERY)
     f.search = search

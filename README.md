@@ -67,7 +67,9 @@ zone by default).
 The list opens when you log in (or reload); turn off **Open the list at
 login** (Settings > List) to keep it closed until you open it. Escape
 doesn't close the list unless you turn on **Escape closes the list**
-(Settings > List), so it stays put while you do other things.
+(Settings > List), so it stays put while you do other things. The popup works
+the same way, with **Escape closes the popup** (Settings > Popup); its X and
+**Dismiss** always close it.
 
 With **Titan Panel**, **ChocolateBar** or another LibDataBroker display,
 Wanderlist offers a feed ("3 here, 12 open") with the same clicks as the
@@ -323,12 +325,18 @@ Settings > List > Window layout, or the **...** at the top of the list:
 - **Side tabs**: the same kinds as icons down the window's side. Shopping goes by
   where to buy it, and repeating tasks go by their reset.
 - **Two pages**: a wide window with the views and your places on the left. It keeps
-  its own size. A task typed on a place's page starts with that place.
+  its own size. A task typed on a place's page starts with that place. Point at a place
+  whose name is cut off to see all of it.
 
 **Farming** looks the same in every layout: each goal once, with a progress bar and
 all its places on one line. Goals you can work on where you are come first, with that
 place first and in the accent color, then the ones nearest to finished. **All** still
 groups them by zone, so you can see what one trip covers.
+
+In the Forever skin those bars are the game's, with the count inside, and go where the
+list has room: under the name in a narrow one, beside it in a wider one, and on one line
+with the name and places in a wide one. Larger text needs a wider window for each. All the
+goals switch together.
 
 **Show farming goals in All**, in the **...** menu and Settings > List, is on until you
 turn it off. Off, All leaves your farming goals out of its sections and counts, and a zone
@@ -345,7 +353,7 @@ pointing at the header lists them.
 A task's kind comes from the task: a quest, a repeat, a farming goal (or a text
 starting with "farm", "gather" or "mine"), or an item (or a text starting with "buy").
 Every layout has the same form at the top, Select above the tasks and Done at the
-end, and a task's card works the same way in all of them. A section's `+` shows when you point at it. An empty list offers three examples to try.
+end, and a task's card works the same way in all of them. A section's `+` shows when you point at it.
 
 **Escape** goes back a step at a time: it closes the locations, returns to the task,
 then drops what you typed. While you edit a task, it cancels the edit.
@@ -433,7 +441,7 @@ Things slide and fade into place; Settings > Look > **Animations** turns that of
 
 Settings > Look > Skin (Forever first, then A-Z):
 
-- **Forever** (the default): the game's own dialog borders, buttons and gold accents (SND's Forever preset).
+- **Forever** (the default): made of the game's own art, after its character and options windows: the bronze frame with a title strip, red X, tabs, boxes and scrollbar. Groups are named on the character window's plates, zones on its quieter stripes. Names are white, and gold is for labels and what's chosen. A piece of art the client doesn't have is left out, down to SND's Forever preset. Settings, which is SND's window, is dressed to match.
 - **Minimal**: flat dark surfaces, thin borders (SND's Modern palette).
 - **Veil**: Minimal made lighter: see-through dark glass with a faint hairline border.
 - **Frost**, **Mist** and **Sea glass**: frosted glass, drawn (addons can't blur what's behind a window): a fine grain, a sheen and lit or shaded inner edges, over glass opaque enough to soften the world behind. Frost is icy dark glass with a bevel, a glint from the corner and ice-blue headers; Mist is slate glass with a lit top edge; Sea glass is Wayfarer's green as frosted glass.
@@ -485,6 +493,7 @@ Wanderlist/
   Vendors.lua          Remembers the vendors you open (all merchant calls)
   Recipes.lua          Tracked recipes' missing reagents (all C_TradeSkillUI calls)
   Waypoints.lua        Set waypoint: WaypointUI and TomTom (all their calls)
+  UI/Native.lua        The game's art for the Forever skin: frame, plates, tabs, controls
   UI/Kit.lua           Shared window/button/text/scroll helpers
   UI/TaskRow.lua       A task's row, in the list and the popup
   UI/TaskCard.lua      The card a click on a task slides out, beside either window
@@ -517,6 +526,8 @@ docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = th
 .github/workflows/     Tests on every push; releases on version tags
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
+tests/skins.lua        Checks that changing the skin leaves nothing of the last one behind
+tests/client.lua       The game client's objects, for both
 tools/test.py          Runs the tests without a Lua install (via lupa)
 tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill, Shade, Grain and Glint.tga (needs Pillow)
 tools/make-tab-icons.py  Draws Media/Tab*.tga, the icons for views of the list
@@ -557,11 +568,13 @@ so they aren't searchable. Pin them while standing there (Subzone, or This spot)
 ## Tests
 
 ```sh
-lua tests/run.lua && lua tests/smoke.lua     # with Lua 5.1 installed
-python tools/test.py                         # otherwise (pip install lupa)
+lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua  # with Lua 5.1 installed
+python tools/test.py                                             # otherwise (pip install lupa)
 ```
 
-The smoke test catches load errors and broken wiring. It can't show layout,
+The smoke test catches load errors and broken wiring. The skin test opens every
+window in every skin and after every change from one skin to another, and the two
+must match (about 20 seconds; `lua tests/skins.lua gallery` does one). Neither can show layout,
 skins, fonts or real map data. Those need the game.
 
 ## License

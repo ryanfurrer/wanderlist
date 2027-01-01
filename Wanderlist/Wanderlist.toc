@@ -48,6 +48,7 @@ Quests.lua
 Waypoints.lua
 
 # Interface
+UI\Native.lua
 UI\Kit.lua
 Schedule.lua
 Shopping.lua

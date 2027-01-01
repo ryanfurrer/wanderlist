@@ -29,7 +29,7 @@ function Picker:Build()
     f:SetFrameStrata('FULLSCREEN_DIALOG')
     f:SetToplevel(true)
     f:EnableMouse(true)
-    Kit.Dialog(f)
+    if self.dialog then Kit.Titled(f, 'Choose a location') else Kit.Dialog(f) end
     -- Both open over the list, so the list mustn't show through.
     Kit.Solid(f)
     local pad = self.dialog and Kit.PAD or 8
@@ -41,7 +41,7 @@ function Picker:Build()
 
     local scroller = Kit.Scroller(f)
     self.scroller = scroller
-    scroller.scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -pad - 14, pad + 24)
+    scroller:SetCorner(f, -pad, pad + 24)
 
     if not self.dialog then
         -- Width comes from the field it hangs under (see Open).
@@ -51,9 +51,6 @@ function Picker:Build()
         f:SetSize(DIALOG_WIDTH, DIALOG_HEIGHT)
         if UISpecialFrames then table.insert(UISpecialFrames, self.name) end
 
-        f.title = Kit.Text(f, 'heading', 'accent')
-        f.title:SetPoint('TOPLEFT', pad, -pad)
-        f.title:SetText('Choose a location')
         f.close = Kit.CloseButton(f)
 
         local input = Kit.Input(f, 'search', 60)
@@ -325,7 +322,7 @@ function Picker:Open(anchor, options)
             local refreshed, err = handle:Refresh()
             if not refreshed then app.log:Debug('Picker stays below its button: ' .. tostring(err and err.message)) end
         end
-        f.title:SetText(options.title or 'Choose a location')
+        Kit.SetTitle(f, options.title or 'Choose a location')
         f.input:SetText('')
         f.input.placeholder:Show()
         f.input:SetFocus()

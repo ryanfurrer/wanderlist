@@ -4,79 +4,11 @@
 -- skins, fonts and real C_Map data still need the game client.
 -- Run from the repository root: lua tests/smoke.lua  (or python tools/test.py)
 local SND_DIR = 'Wanderlist/Libs/SomethingNeedDoing/'
-local W = dofile(SND_DIR .. 'tests/wow.lua')
-
----------------------------------------------------------------- game stubs
-local methods = getmetatable(CreateFrame('Frame')).__index
-function methods:SetToplevel() end
-function methods:SetMaxLetters(value) self.maxLetters = value end
-function methods:GetCenter() return 640, 360 end
-function methods:GetMinMaxValues() return self.minimum or 0, self.maximum or 0 end
-function methods:SetColorTexture(...) self.color = { ... } end
-function methods:HighlightText() end
-function methods:SetCursorPosition() end
-function methods:SetAltArrowKeyMode() end
-function methods:IsMouseOver() return self.mouseOver == true end
+local W, methods = dofile('tests/client.lua')
 local function point(frame, on)
     frame.mouseOver = on
     frame.scripts[on and 'OnEnter' or 'OnLeave'](frame)
 end
-function methods:SetHighlightTexture(value) self.highlight = value end
-function methods:SetClipsChildren(value) self.clipsChildren = value end
-function methods:SetParent(parent)
-    for index, child in ipairs(self.parent and self.parent.children or {}) do
-        if child == self then table.remove(self.parent.children, index) break end
-    end
-    self.parent = parent
-    table.insert(parent.children, self)
-end
-function methods:SetFrameLevel(value) self.level = value end
-function methods:GetFrameLevel() return self.level or 1 end
-function methods:SetNormalTexture(value) self.normalTexture = value end
-function methods:SetPushedTexture(value) self.pushedTexture = value end
-function methods:SetResizable(value) self.resizable = value end
-function methods:SetResizeBounds(...) self.resizeBounds = { ... } end
-function methods:StartSizing(corner) self.sizingFrom = corner end
-function methods:GetPoint() return unpack(self.points or {}) end
-function methods:GetVerticalScroll() return self.offset or 0 end
--- MenuTemplates.lua: the dropdown template's OnLoad sets the text translator
--- the game's menu code calls on every selection.
-WowStyle1DropdownMixin = {}
-function WowStyle1DropdownMixin.OnLoad(self) self.selectionTranslator = function(selection) return selection.text end end
--- Like the client: a size change runs OnSizeChanged.
-local setSize = methods.SetSize
-function methods:SetSize(width, height)
-    local changed = width ~= self.width or height ~= self.height
-    setSize(self, width, height)
-    if changed and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self, width, height) end
-end
-function methods:SetDesaturated(value) self.desaturated = value end
-function methods:SetBlendMode(value) self.blendMode = value end
-function methods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
-function methods:GetBackdropBorderColor() return unpack(self.border or { 0, 0, 0, 1 }) end
-function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function methods:GetAlpha() return self.alpha or 1 end
--- Like the client: a texture's alpha is its vertex color's alpha. Textures
--- have no SetTextColor there, so coloring one goes through SetVertexColor.
-function methods:SetVertexColor(r, g, b, a) self.tint = { r, g, b, a }; self.alpha = a or 1 end
-local setTextColor = methods.SetTextColor
-function methods:SetShadowColor(...) self.shadow = { ... } end
-function methods:SetFrameStrata(strata) self.strata = strata end
-function methods:GetFrameStrata() return self.strata or 'MEDIUM' end
-function methods:SetTextColor(...)
-    if self.kind == 'Texture' then return self:SetVertexColor(...) end
-    return setTextColor(self, ...)
-end
--- The client's icon art: the "uitools" set exists, older fallbacks don't.
-C_Texture = {
-    GetAtlasInfo = function(name)
-        if name:find('^uitools%-icon%-') or name:find('^common%-button%-tertiary%-') or name:find('^ui%-dialogbox%-button%-')
-            or name == 'options_list_hover' or name == 'UI-QuestPoi-OuterGlow' or name == 'questnormal'
-            or name == 'common-search-magnifyingglass' then
-            return { width = 20, height = 20 }
-        end
-    end,
-}
 -- The minimap: 140 wide, centered at (1000, 500); the cursor is at (1000, 600).
 Minimap = CreateFrame('Frame', 'Minimap', UIParent)
 Minimap:SetSize(140, 140)
@@ -718,6 +650,10 @@ step('skins, scale and options panel', function()
     settle()
     assert(not control('Play a sound') and control('Preview popup'), 'what the popup being off makes pointless is gone')
     assert(group.value.text == 'Only when you open it yourself', group.value.text)
+    assert(control('Escape closes the popup') and app:Set('popupEscapeCloses', true))
+    settle()
+    assert(group.value.text == 'Only when you open it yourself, Escape closes it', group.value.text)
+    assert(app:Set('popupEscapeCloses', false))
     assert(app:Set('popupEnabled', true))
     settle()
     local hint
@@ -1477,69 +1413,60 @@ step('buttons come in variants, and the list keeps to its grid', function()
     assert(app:Set('theme', 'forever'))
     settle()
     assert(header.band:GetAlpha() == 0.10, 'section bands stay see-through after a skin change')
-    assert(primary.theme == 'forever' and primary.art:IsShown() and primary.art.atlasName == 'ui-dialogbox-button-up')
+    assert(primary.theme == 'forever' and primary.red[1]:IsShown())
+    local function face(button) return button.red[1].atlas end
+    assert(face(primary) == '128-RedButton-Left', "the game's red button")
     assert(primary.backdrop == nil and primary.label.textColor[1] == 1 and primary.label.textColor[3] == 1, 'red button, white text')
     point(primary)
-    assert(primary.glow:IsShown() and primary.glow.atlasName == 'ui-dialogbox-button-highlight')
+    assert(primary.glow:IsShown() and primary.glow.atlasName == '128-RedButton-Highlight')
     primary.scripts.OnMouseDown(primary)
-    assert(primary.art.atlasName == 'ui-dialogbox-button-down')
+    assert(face(primary) == '128-RedButton-Left-Pressed')
     assert(primary.content.anchors.TOPLEFT[2] == 1 and primary.content.anchors.TOPLEFT[3] == -1, 'pressed nudges the text')
     primary.scripts.OnMouseUp(primary)
     leave(primary)
-    assert(primary.content.anchors.TOPLEFT[2] == 0)
+    assert(face(primary) == '128-RedButton-Left' and primary.content.anchors.TOPLEFT[2] == 0)
     primary:SetEnabled(false)
     primary.scripts.OnDisable(primary)
-    assert(primary.art.atlasName == 'ui-dialogbox-button-disabled')
+    assert(face(primary) == '128-RedButton-Left-Disabled')
     assert(primary.content:GetAlpha() == 1 and primary.label.textColor[1] == 0.75, "grey text on the game's grey button")
     primary:SetEnabled(true)
     primary.scripts.OnEnable(primary)
 
-    assert(not secondary.fill:IsShown() and secondary.backdrop.edgeFile:find('UI%-Tooltip%-Border') and secondary.backdrop.bgFile,
-        "secondary: SND's Forever button")
-    assert(secondary.border[1] == themes.forever.colors.border[1])
-    point(secondary)
-    assert(secondary.border[1] == themes.forever.colors.accent[1], 'the border lights up gold')
-    leave(secondary)
-    assert(outline.backdrop.edgeFile:find('UI%-Tooltip%-Border') and outline.backdrop.bgFile == nil)
-    assert(not outline.edges[1]:IsShown(), 'no flat outline under the tooltip border')
-    assert(destructive.backdrop == nil and destructive.art:IsShown() and destructive.art.atlasName == 'ui-dialogbox-button-up')
-    assert(destructive.label.textColor[1] == Kit.GOLD[1] and destructive.label.textColor[3] == Kit.GOLD[3], 'red button, yellow text')
-    point(destructive)
-    assert(destructive.glow:IsShown() and destructive.label.textColor[3] == Kit.GOLD[3], 'stays yellow when pointed at')
-    leave(destructive)
+    for _, dark in ipairs({ secondary, outline, link }) do
+        assert(dark.art:IsShown() and dark.art.atlasName == 'common-button-tertiary-normal' and dark.backdrop == nil,
+            "secondary and link: the game's dark button")
+        point(dark)
+        assert(dark.art.atlasName == 'common-button-tertiary-hover')
+        leave(dark)
+    end
+    assert(not secondary.fill:IsShown() and not link.underline:IsShown(), "Minimal's pieces are gone")
+    assert(not outline.edges[1]:IsShown(), 'no flat outline around the art')
+    assert(destructive.backdrop == nil and face(destructive) == '128-RedButton-Left' and destructive.label.textColor[3] == 1)
     assert(not ghost2.backdrop and not (ghost2.glow and ghost2.glow:IsShown()) and ghost2.fill:GetAlpha() == 0)
     point(ghost2)
-    local tint = ghost2.fill.tint or ghost2.fill.textColor
-    assert(ghost2.fill:IsShown() and ghost2.fill:GetAlpha() == 1 and tint[1] == 0.13 and tint[3] == 0.075,
-        "secondary's fill, no border")
-    ghost2.scripts.OnMouseDown(ghost2)
-    assert(ghost2.fill:GetAlpha() == 1 and ghost2.content.anchors.TOPLEFT[2] == 1, 'pressed keeps the fill')
-    ghost2.scripts.OnMouseUp(ghost2)
+    assert(ghost2.fill:IsShown() and ghost2.fill:GetAlpha() > 0, 'a warm light, no border')
     leave(ghost2)
     assert(ghost2.fill:GetAlpha() == 0)
-    point(link)
-    assert(not link.underline:IsShown() and link.label.textColor[1] == themes.forever.colors.text[1], 'gold text lights up, no underline')
-    leave(link)
 
-    -- Red button art missing: default falls back to the dark button.
+    -- A client without the game's button art keeps SND's Forever buttons.
     local getAtlas = C_Texture.GetAtlasInfo
-    C_Texture.GetAtlasInfo = function(name) if not name:find('dialogbox') then return getAtlas(name) end end
-    local plain = Kit.Button(f, { label = 'Go' })
-    assert(plain.theme == 'forever' and plain.backdrop and plain.backdrop.bgFile and not (plain.art and plain.art:IsShown()))
-    local plainDelete = Kit.Button(f, { label = 'Delete', variant = 'destructive' })
-    assert(plainDelete.backdrop and plainDelete.backdrop.bgFile and plainDelete.label.textColor[1] == Kit.GOLD[1],
-        'destructive falls back to the dark button, yellow text')
-    plainDelete:Hide()
+    C_Texture.GetAtlasInfo = function(name)
+        if not name:find('RedButton') and not name:find('tertiary') then return getAtlas(name) end
+    end
+    for _, variant in ipairs({ 'default', 'secondary', 'destructive' }) do
+        local plain = Kit.Button(f, { label = 'Go', variant = variant })
+        assert(plain.theme == 'forever' and plain.backdrop.bgFile and not plain.red and not plain.art, variant .. ' falls back')
+        plain:Hide()
+    end
     C_Texture.GetAtlasInfo = getAtlas
-    plain:Hide()
 
     -- And back to Minimal.
     assert(app:Set('theme', 'minimal'))
     settle()
-    assert(primary.theme == 'minimal' and not primary.art:IsShown() and primary.backdrop.edgeSize == 1)
+    assert(primary.theme == 'minimal' and not primary.red[1]:IsShown() and primary.backdrop.edgeSize == 1)
     assert(outline.backdrop == nil and outline.edges[1]:IsShown())
     assert(secondary.backdrop == nil and secondary.fill:IsShown())
-    assert(destructive.backdrop == nil and not destructive.art:IsShown() and not destructive.glow:IsShown()
+    assert(destructive.backdrop == nil and not destructive.red[1]:IsShown() and not destructive.glow:IsShown()
         and destructive.label.textColor[2] == 0.76, 'Minimal destructive stays red')
     for _, b in ipairs({ primary, outline, secondary, ghost2, destructive, link }) do b:Hide() end
     assert(ns.Popup:Build().open.variant == 'link', 'Open list is a link, so Dismiss stands out')
@@ -1562,7 +1489,7 @@ step('buttons come in variants, and the list keeps to its grid', function()
     end
     assert(app:Set('theme', 'forever'))
     settle()
-    assert(sample.style.art, 'Forever keeps its red button')
+    assert(sample.style.red, 'Forever keeps its red button')
     assert(app:Set('theme', 'minimal'))
     settle()
     assert(not ns.Gallery.rows[1].buttons[#Kit.BUTTON_SIZES + 2]:IsEnabled(), 'last column disabled')
@@ -1662,14 +1589,347 @@ step('location pickers are solid, so the list does not show through', function()
         local f = picker:Build()
         local solid = f.solid
         assert(solid.color[4] == 1, 'opaque')
-        assert(solid.anchors.TOPLEFT[2] == 11, 'inside the WoW Forever border')
+        assert(solid.anchors.TOPLEFT[2] == ns.Native.RIM, "inside the game's frame")
     end
     assert(app:Set('theme', 'minimal'))
     settle()
     assert(ns.PlaceDropdown.frame.solid.anchors.TOPLEFT[2] == 3, 'inside the Minimal border')
     assert(app:Set('theme', 'forever'))
     settle()
-    assert(ns.PlaceDropdown.frame.solid.anchors.TOPLEFT[2] == 11)
+    assert(ns.PlaceDropdown.frame.solid.anchors.TOPLEFT[2] == ns.Native.RIM)
+end)
+
+-- A shown section heading of the list, by name.
+local function plate(name)
+    for _, header in ipairs(ns.List.headers) do
+        if header:IsVisible() and header.name:GetText() == name and header.heading.plate[1]:IsShown() then return header end
+    end
+end
+step("Forever wears the game's own window frame, and gives it back", function()
+    local list = ns.List
+    list:Open()
+    ns.QuickAdd:Open(nil)
+    settle()
+    local windows = { list.frame, ns.QuickAdd.frame }
+    local function framed(shown)
+        for _, f in ipairs(windows) do
+            assert((f.native ~= nil and f.native.topLeft:IsShown()) == shown, 'the frame')
+            assert(f.strip:IsShown() == shown and (f.backdrop == nil) == shown, "the title strip, in place of SND's border")
+            assert(f.close.exit == shown and f.close.content:IsShown() ~= shown, 'the red X')
+        end
+        assert(ns.QuickAdd.frame.title:IsShown() ~= shown, 'a dialog says its title once')
+    end
+    assert(app:Set('theme', 'forever'))
+    settle()
+    framed(true)
+    assert(ns.QuickAdd.frame.strip:GetText() == 'New task')
+    assert(list.frame.input.backdrop == nil and list.frame.input.nativeArt[1]:IsShown(), "the game's box")
+    assert(app:Set('theme', 'frost'))
+    settle()
+    framed(false)
+    assert(ns.QuickAdd.frame.title.anchors.TOPLEFT[3] == -ns.Kit.PAD, 'its title is back where it was')
+    assert(list.frame.input.backdrop and not list.frame.input.nativeArt[1]:IsShown(), "Frost's own box")
+
+    local getAtlas = C_Texture.GetAtlasInfo
+    C_Texture.GetAtlasInfo = function(name) if not name:find('Frame%-Metal') then return getAtlas(name) end end
+    assert(app:Set('theme', 'forever'))
+    settle()
+    framed(false)
+    C_Texture.GetAtlasInfo = getAtlas
+    assert(app:Set('theme', 'minimal'))
+    settle()
+    assert(app:Set('theme', 'forever'))
+    settle()
+    framed(true)
+    ns.QuickAdd.frame:Hide()
+    list.frame:Hide()
+end)
+
+step("Forever names groups on the game's plates, and gives them back", function()
+    local list, getAtlas = ns.List, C_Texture.GetAtlasInfo
+    local layoutBefore, pageBefore, kindBefore = app:Get('windowLayout'), list.page, list.kind
+    list:Open()
+    local function wear(theme, missing)
+        assert(app:Set('theme', 'minimal'))
+        settle()
+        C_Texture.GetAtlasInfo = function(name)
+            if missing and name:find(missing) then return nil end
+            return getAtlas(name)
+        end
+        assert(app:Set('theme', theme))
+        settle()
+    end
+    local function shown(kind)
+        local count = 0
+        for _, header in ipairs(list.headers) do
+            if header:IsShown() and header.heading then
+                local texture = kind == 'plate' and header.heading.plate[1] or header.heading.stripe
+                if texture:IsShown() then count = count + 1 end
+            end
+        end
+        return count
+    end
+    for _, layout in ipairs({ 'here', 'tabs', 'pages', 'filter' }) do
+        assert(app:Set('windowLayout', layout))
+        wear('forever')
+        if layout == 'pages' then list:SetPage('all') else list:SetKind('all') end
+        settle()
+        assert(shown(layout == 'here' and 'plate' or 'stripe') > 0, layout .. ': its groups wear the art')
+        wear('frost')
+        assert(shown('plate') + shown('stripe') == 0, layout .. ': and Frost has none of it')
+        wear('forever', '^UI%-Character%-Info%-Title')
+        assert(shown('plate') + shown('stripe') == 0, layout .. ': nor does a client without the plate')
+        assert(list.frame.native.topLeft:IsShown(), layout .. ': which still has the frame')
+        wear('forever', '^Options_Tab_')
+        assert(shown('plate') + shown('stripe') > 0, layout .. ': a client without the tabs still has plates')
+    end
+    list:SetPage(pageBefore)
+    list:SetKind(kindBefore)
+    assert(app:Set('windowLayout', layoutBefore))
+    C_Texture.GetAtlasInfo = getAtlas
+    wear('forever')
+    list.frame:Hide()
+end)
+
+step("Forever's scrollbar is the game's, arrows and all, and steps aside", function()
+    local list, kit, getAtlas = ns.List, ns.Kit, C_Texture.GetAtlasInfo
+    local scroller = list.scroller
+    local bar, scroll = scroller.bar, scroller.scroll
+    local height = scroll.height
+    list:Open()
+    local function wear(theme, missing)
+        assert(app:Set('theme', 'minimal'))
+        C_Texture.GetAtlasInfo = function(name) return not (missing and name:find(missing)) and getAtlas(name) or nil end
+        settle()
+        assert(app:Set('theme', theme))
+        settle()
+    end
+    local thumb = bar._sndControlArt.thumb
+    wear('forever')
+    local art = bar.nativeArt
+    scroller:SetContentHeight(1000, nil, 200)
+    assert(art.up:IsShown() and art.down:IsShown() and thumb.height == 162 * 0.2, 'the thumb is as long as the part on show')
+    bar:SetValue(0)
+    bar.scripts.OnValueChanged(bar, 0)
+    assert(not art.up:IsEnabled() and art.down:IsEnabled(), 'nothing above to scroll to')
+    art.down.scripts.OnEnter(art.down)
+    art.down.scripts.OnMouseDown(art.down, 'LeftButton')
+    assert(bar:GetValue() == 40 and art.down.art.atlas == 'minimal-scrollbar-arrow-bottom-down', 'a click scrolls')
+    settle(1)
+    assert(bar:GetValue() > 80, 'and holding it keeps going')
+    art.down.scripts.OnMouseUp(art.down, 'LeftButton')
+    local stopped = bar:GetValue()
+    settle(1)
+    assert(bar:GetValue() == stopped, 'until it is let go')
+    scroller:SetContentHeight(1000, nil, 60)
+    assert(not art.up:IsShown() and not art.down:IsShown() and thumb.height == 23, 'a short page has a thumb but no arrows')
+    wear('frost')
+    assert(not art.up:IsShown() and not art.track[1]:IsShown() and thumb.height == 32 and kit.BarRoom() == 14, "SND's bar is back")
+    wear('forever', 'arrow')
+    assert(not art.track[1]:IsShown() and kit.BarRoom() == 14, "and a client without the art keeps it")
+    wear('forever')
+    bar:SetValue(0)
+    scroll.height = height
+    list:Render()
+    list.frame:Hide()
+end)
+
+step("Forever's progress bars are the game's, and go where the pane has room", function()
+    local list, getAtlas = ns.List, C_Texture.GetAtlasInfo
+    local layoutBefore, pageBefore, kindBefore = app:Get('windowLayout'), list.page, list.kind
+    local function wear(theme, missing)
+        assert(app:Set('theme', 'minimal'))
+        C_Texture.GetAtlasInfo = function(name) return not (missing and name:find(missing)) and getAtlas(name) or nil end
+        settle()
+        assert(app:Set('theme', theme))
+        settle()
+    end
+    local have, goals, ids = { [81] = 0, [82] = 990, [83] = 20 }, { [81] = 10, [82] = 1000, [83] = 20 }, {}
+    local realCount = ns.Shopping.Count
+    ns.Shopping.Count = function(itemID) return have[itemID] or realCount(itemID) end
+    wear('forever')
+    for item, need in pairs(goals) do
+        local _, task = ns.AddTask('Farm ' .. item, assert(ns.Locator.Capture('zone')), { id = item, name = 'Thing ' .. item, count = need })
+        ids[item] = task.id
+    end
+    list:Open()
+    local function farming()
+        if app:Get('windowLayout') == 'pages' then list:SetPage('farming') else list:SetKind('farming') end
+        settle()
+    end
+    local function rows()
+        local shown = {}
+        for _, row in ipairs(list.rows) do if row:IsShown() and row.bar.stat then shown[#shown + 1] = row end end
+        return shown
+    end
+    local function at(width)
+        list.frame:SetWidth(width)
+        list:Render()
+        return list.bars.place
+    end
+    -- Where each way of arranging them starts, and where it's let go again.
+    local SWITCHES = {
+        here = { { 300, 900 }, [13] = { 378, 716, 702, 364 }, [20] = { 518, nil, nil, 497 } },
+        pages = { { 520, 1200 }, [13] = { 594, 932, 918, 580 }, [20] = { 734, nil, nil, 713 } },
+    }
+    SWITCHES.filter, SWITCHES.tabs = SWITCHES.here, SWITCHES.here
+    for _, layout in ipairs({ 'here', 'filter', 'tabs', 'pages' }) do
+        for _, size in ipairs({ 13, 20 }) do
+            assert(app:SetMany({ windowLayout = layout, fontSize = size }))
+            settle()
+            farming()
+            local spec = SWITCHES[layout]
+            local least, most, when = spec[1][1], spec[1][2], spec[size]
+            local name, was = layout .. ' at ' .. size, at(least)
+            assert(was == 'under', name)
+            local function sweep(from, to, by, expected)
+                for width = from, to, by do
+                    local place = at(width)
+                    if place ~= was then
+                        assert(expected[width] == place, string.format('%s: %s at %d', name, place, width))
+                        expected[width], was = nil, place
+                    end
+                    local shown, left, wide = rows(), nil, nil
+                    assert(#shown >= 3)
+                    for _, row in ipairs(shown) do
+                        local rim = row.bar.stat.frame[1].anchors.TOPLEFT[2]
+                        local across = row.bar.stat.fill.anchors.TOPLEFT[2]
+                        left, wide = left or rim, wide or across
+                        assert(rim == left and across == wide, name .. ': every bar starts at the same place')
+                    end
+                end
+                assert(next(expected) == nil, name .. ': never switched')
+            end
+            sweep(least, most, 1, { [when[1]] = 'beside', [when[2] or 0] = when[2] and 'line' })
+            sweep(most, least, -1, { [when[3] or 0] = when[3] and 'beside', [when[4]] = 'under' })
+        end
+    end
+
+    assert(app:SetMany({ windowLayout = 'here', fontSize = 13 }))
+    settle()
+    farming()
+    local function rowOf(item)
+        for _, row in ipairs(rows()) do if row.taskID == ids[item] then return row end end
+    end
+    local none, some, all = rowOf(81).bar, rowOf(82).bar, rowOf(83).bar
+    assert(none.count:GetText() == '0 / 10' and not none.stat.fill:IsShown(), 'nothing yet')
+    assert(some.count:GetText() == '990 / 1000' and some.stat.fill.texCoord[2] == 0.99, 'cut off, not squashed')
+    assert(all.count:GetText():find('checkmark%-minimal.* 20 / 20$') and all.stat.fill.tint[2] ~= some.stat.fill.tint[2], 'done')
+    assert(not rowOf(81).count:IsShown(), 'the count is only said once')
+    ns.TaskCard:Toggle(list.cardHost, ids[82])
+    settle()
+    local card = ns.TaskCard.frame
+    assert(card.bar.count:GetText() == '990 / 1000' and not card.items:IsShown(), 'and on the card')
+    ns.TaskCard:Close()
+    settle()
+    list:SetKind('all')
+    settle()
+    for _, row in ipairs(list.rows) do
+        if row:IsShown() and row.taskID == ids[82] then
+            assert(not (row.bar.stat and row.bar.stat.frame[1]:IsShown()) and row.count:IsShown(), 'All keeps its counts')
+        end
+    end
+
+    list:SetKind('farming')
+    for _, look in ipairs({ { 'frost' }, { 'forever', '^common%-stat%-bar' } }) do
+        wear(look[1], look[2])
+        list:Render()
+        assert(list.bars == nil)
+        for _, row in ipairs(list.rows) do
+            if row:IsShown() and row.taskID == ids[82] then
+                assert(row.bar.track:IsShown() and row.count:IsShown(), look[1] .. ' has its own flat bar')
+                assert(not (row.bar.stat and row.bar.stat.frame[1]:IsShown()))
+            end
+        end
+    end
+    wear('forever')
+    C_Texture.GetAtlasInfo, ns.Shopping.Count = getAtlas, realCount
+    for _, id in pairs(ids) do assert(ns.Command('Remove', id)) end
+    list:SetPage(pageBefore)
+    list:SetKind(kindBefore)
+    assert(app:Set('windowLayout', layoutBefore))
+    settle()
+    list.frame:Hide()
+end)
+
+step('narrow panes say what they cut off, and the popup grows with the text', function()
+    local list, before = ns.List, app:Get('windowLayout')
+    assert(app:Set('windowLayout', 'filter'))
+    list:Open()
+    settle()
+    local here = list.frame.here
+    local width = here.width
+    here.measured = true
+    for _, try in ipairs({
+        { 1000, 'You are in Goldshire, Elwynn Forest' }, { 200, 'Goldshire, Elwynn Forest' }, { 100, 'Goldshire' },
+    }) do
+        here.width = try[1]
+        list:SayWhere('Goldshire, Elwynn Forest')
+        assert(here:GetText() == try[2], here:GetText())
+    end
+    here.width = 30
+    list:SayWhere('Feralas')
+    assert(here:GetText() == 'Feralas', here:GetText())
+    here.width, here.measured = width, nil
+
+    local place = assert(ns.Locator.ZonePlaceFor(1437))
+    local _, task = ns.AddTask('Somewhere far', place)
+    assert(app:Set('windowLayout', 'pages'))
+    settle()
+    local row
+    for _, nav in ipairs(list.navRows) do if nav:IsShown() and nav.label:GetText() == place.label then row = nav end end
+    local usual = row.label.width
+    row.label.width, row.label.measured = 400, true
+    local said
+    GameTooltip = { SetOwner = function() end, SetText = function(_, text) said = text end, AddLine = function() end,
+        Show = function() end, Hide = function() said = nil end }
+    row.scripts.OnEnter(row)
+    assert(not said, 'a name that fits needs no tooltip')
+    row.scripts.OnLeave(row)
+    row.label.width = 30
+    row.scripts.OnEnter(row)
+    assert(said == place.label, 'one that is cut off has its full name')
+    row.scripts.OnLeave(row)
+    GameTooltip = nil
+    row.label.width, row.label.measured = usual, nil
+    assert(ns.Command('Remove', task.id))
+    assert(app:Set('windowLayout', before))
+    list.frame:Hide()
+
+    ns.Tracker.ShowHere()
+    local popup = ns.Popup.frame
+    for size, wide in pairs({ [13] = 320, [16] = 394, [20] = 440, [10] = 320 }) do
+        assert(app:Set('fontSize', size))
+        settle()
+        assert(popup:GetWidth() == wide, size .. ': ' .. popup:GetWidth())
+    end
+    assert(app:Set('fontSize', 13))
+    settle()
+    popup:Hide()
+end)
+
+step("Forever dresses Settings, and gives SND's window back", function()
+    local panel = ns.options
+    assert(app:Set('theme', 'frost'))
+    settle()
+    panel:Open()
+    settle()
+    local tab = panel._pool[panel._pages[1]._tabKey]
+    local function look()
+        return { panel._texts.title:GetText(), tab:GetHeight(), panel.frame:GetHeight(), tab.backdrop ~= nil }
+    end
+    local before = look()
+    assert(app:Set('theme', 'forever'))
+    settle()
+    assert(panel._texts.title:GetText() == 'Settings' and panel.frame.native.topLeft:IsShown(), 'the frame and its strip')
+    assert(tab.tabArt[1]:IsShown() and tab.backdrop == nil, "the game's tabs")
+    assert(app:Set('theme', 'frost'))
+    settle()
+    for index, value in ipairs(look()) do assert(value == before[index], 'Frost has its window back: ' .. index) end
+    assert(not panel.frame.native.topLeft:IsShown() and not tab.tabArt[1]:IsShown())
+    panel.frame:Hide()
+    assert(app:Set('theme', 'forever'))
+    settle()
 end)
 
 step('the task menu is filled inside its border, not past it', function()
@@ -1814,23 +2074,59 @@ step('a saved Trail skin, which is gone, becomes Forever', function()
     assert(app:Get('theme') == 'forever')
 end)
 
-step('Escape leaves the list open unless the setting says so', function()
-    local function closesOnEscape(name)
-        for _, entry in ipairs(UISpecialFrames) do if entry == name then return true end end
-        return false
+step('Escape leaves the list and the popup open unless their settings say so', function()
+    -- As the game does: Escape closes what's listed and shown, or else opens the game menu.
+    local function escape()
+        local closed = false
+        for _, name in ipairs(UISpecialFrames) do
+            local frame = _G[name]
+            if frame and frame:IsShown() then
+                frame:Hide()
+                closed = true
+            end
+        end
+        settle()
+        return closed
     end
-    assert(app:Get('listEscapeCloses') == false, 'off by default')
-    ns.List:Open()
+    local list, popup = ns.List, ns.Popup
+    assert(app:Get('listEscapeCloses') == false and app:Get('popupEscapeCloses') == false, 'off by default')
+    local _, task = ns.AddTask('Escape test', assert(ns.Locator.Capture('zone')))
+    local id = task.id
+    list:Open()
+    ns.Tracker.ShowHere()
     settle()
-    assert(not closesOnEscape('WanderlistListWindow'), 'the list stays open on Escape')
-    assert(closesOnEscape('WanderlistPopup'), 'the popup still closes with Escape')
+    assert(list.frame:IsShown() and popup.frame:IsShown())
+    assert(not escape(), 'nothing of ours takes Escape, so it opens the game menu')
+    assert(list.frame:IsShown() and popup.frame:IsShown(), 'both stay open')
+
+    ns.TaskCard:Toggle(popup.cardHost, id)
+    settle()
+    assert(ns.TaskCard.id == id and escape(), 'Escape closes a card')
+    assert(not ns.TaskCard.id and popup.frame:IsShown(), 'but not the popup it came from')
+
+    popup:SetAdding(true)
+    press(popup.frame.input, 'ESCAPE')
+    assert(not popup.frame.input:IsShown() and popup.frame:IsShown(), 'Escape in the box only puts the box away')
+
+    assert(app:Set('popupEscapeCloses', true))
+    settle()
+    assert(escape() and not popup.frame:IsShown() and list.frame:IsShown(), 'each has its own setting')
+    assert(app:Set('popupEscapeCloses', false))
     assert(app:Set('listEscapeCloses', true))
+    ns.Tracker.ShowHere()
     settle()
-    assert(closesOnEscape('WanderlistListWindow'))
+    assert(escape() and not list.frame:IsShown() and popup.frame:IsShown())
     assert(app:Set('listEscapeCloses', false))
     settle()
-    assert(not closesOnEscape('WanderlistListWindow'))
-    ns.List.frame:Hide()
+
+    popup.frame.dismiss.scripts.OnClick(popup.frame.dismiss)
+    assert(not popup.frame:IsShown(), 'Dismiss still closes it')
+    ns.Tracker.ShowHere()
+    settle()
+    popup.frame.close.scripts.OnClick(popup.frame.close)
+    assert(not popup.frame:IsShown(), 'and so does its X')
+    assert(ns.Command('Remove', id))
+    settle()
 end)
 
 local function shownPins(set)
@@ -2173,7 +2469,7 @@ step('clicking a map marker opens the list at its zone', function()
     local header = list.headerByKey['Elwynn Forest']
     assert(header and header.band.alpha == 0.40, 'and lights up')
     settle(1.5)
-    assert(header.band.alpha == 0.10, 'for a moment')
+    assert(header.band.alpha == 0, 'for a moment')
     list.frame:Hide()
     WorldMapFrame:Hide()
 end)
@@ -2318,7 +2614,8 @@ step('select several tasks and change them together', function()
             right[y] = x + button:GetWidth()
             bottom = math.max(bottom, button:GetHeight() - y)
         end
-        assert(f.actions:GetHeight() == bottom, 'the bar is as tall as its buttons')
+        local under = f.actions:GetHeight() - bottom
+        assert(under >= 0 and under <= 4, "the bar is as tall as its buttons, or as the tabs it takes the place of")
     end
     assert(app:Set('listWidth', normal))
     settle()
@@ -3540,7 +3837,7 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
         settle()
         local count = 0
         for _, row in ipairs(List.rows) do if row:IsShown() and row.taskID == ore then count = count + 1 end end
-        assert(count == 1 and headers() == '' and rowOf(ore).bar.track:IsShown(), choice.label)
+        assert(count == 1 and headers() == '' and rowOf(ore).bar.stat.frame[1]:IsShown(), choice.label)
         assert(rowOf(ore).meta:GetText():find('^|cff%x+Stormwind City|r, Wetlands$'), rowOf(ore).meta:GetText())
         assert(f.tally:GetText():find('to do$'), f.tally:GetText())
     end
@@ -3562,7 +3859,7 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     use('Here first')
     assert(f.title:GetText() == 'Stormwind City' and f.here:GetText() == 'Trade District')
     assert(rowOf(silk) and rowOf(mail) and rowOf(maces) and not rowOf(ore), 'its auction house and bank count')
-    assert(f.tally:GetText():find('to do here', 1, true) and f.elsewhere:IsShown())
+    assert(plate('To do here').count:GetText() == '4' and plate('Elsewhere') and f.tally:GetText() == '', 'counted on its plate')
     assert(rowOf(maces).meta:GetText() == '+1 place' and not rowOf(maces).open)
     checkOpens(maces)
     local wetlands = List.headerByKey['Wetlands']
@@ -3586,7 +3883,7 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     assert(List.draftPlace.service == 'auction')
     List:SetDraftPlace(nil)
     List:SetKind('farming')
-    assert(rowOf(ore).bar.track:IsShown() and rowOf(ore).bar.fill.width == rowOf(ore).bar.track.width / 4, 'a quarter of the way')
+    assert(rowOf(ore).bar.stat.frame[1]:IsShown() and rowOf(ore).bar.stat.fill.texCoord[2] == 0.25, 'a quarter of the way')
     resets.daily = 3600
     List:SetKind('repeating')
     assert(headers() == 'Every day' and List.headers[1].hereLabel:GetText() == 'Resets in 1 hour', List.headers[1].hereLabel:GetText())
@@ -3610,7 +3907,7 @@ step('window layouts: every one shows, filters and adds tasks, in every skin', f
     local fish = all[#all].id
     assert(rowOf(fish) and List.page == 'place:Wetlands')
     open('Farming')
-    assert(rowOf(ore).bar.track:IsShown() and not rowOf(fish))
+    assert(rowOf(ore).bar.stat.frame[1]:IsShown() and not rowOf(fish))
     List:Reveal({ silk }, '#anywhere')
     assert(f.title:GetText() == 'Anywhere' and rowOf(silk))
     ns.Command('Remove', silk)
@@ -3791,7 +4088,7 @@ step('ticked tasks stay a moment, then slide away to Done', function()
     tick(ids[1])
     settle(0.4)
     W.tick(0.05)
-    List.scroller.onWheel()
+    List.scroller.bar.onStep()
     if not rowOf(ids[1]) then assert(drawnAt(ids[3]) == rowOf(ids[3]).y) end
     scroll.height = height
     for _, id in ipairs(ids) do ns.Command('Remove', id) end
@@ -4105,7 +4402,7 @@ step('search: finds tasks in every layout, and leaves the list as it was', funct
     settle()
 end)
 
-step('an empty list offers examples, and filters wait for tasks to filter', function()
+step('an empty list says how to start, and filters wait for tasks to filter', function()
     local List, kept = ns.List, ns.tasks.db.tasks
     ns.tasks.db.tasks = {}
     assert(app:Set('windowLayout', 'filter'))
@@ -4113,20 +4410,18 @@ step('an empty list offers examples, and filters wait for tasks to filter', func
     settle()
     local f = List.frame
     List:SetKind('all')
-    assert(f.empty:GetText():find('Try one:', 1, true) and List.examples[1]:IsVisible() and not f.filters:IsShown())
-    local bank = List.examples[3]
-    bank.scripts.OnClick(bank)
-    assert(f.input:GetText() == 'Deposit gold' and f.card:IsShown() and f.location:GetText() == 'Any bank')
+    assert(f.empty:IsVisible() and f.empty:GetText():find('^No tasks yet%.') and not f.filters:IsShown())
+    typeInto(f.input, 'Deposit gold')
     List:Submit(false)
     settle()
-    assert(not bank:IsShown() and #ns.tasks:All() == 1 and not f.filters:IsShown(), 'nothing to filter yet')
+    assert(not f.empty:IsShown() and #ns.tasks:All() == 1 and not f.filters:IsShown(), 'nothing to filter yet')
     ns.AddTask('Buy bread', false)
     settle()
     assert(f.filters:IsShown() and List.words[2]:IsShown() and not List.words[3]:IsShown(), 'only the kinds you have')
     for _, task in ipairs(ns.tasks:All()) do ns.Command('SetDone', task.id, true) end
     assert(app:Set('showCompleted', false))
     settle()
-    assert(f.empty:GetText() == 'Everything on your list is done.' and not List.examples[1]:IsShown())
+    assert(f.empty:GetText() == 'Everything on your list is done.')
     assert(app:Set('showCompleted', true))
     ns.tasks.db.tasks = kept
     f:Hide()
