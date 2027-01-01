@@ -71,7 +71,7 @@ number to edit (the TOC says `@project-version@` and the packager fills it in).
    git push origin v0.2.0
    ```
 4. The **Release** workflow ([.github/workflows/release.yml](.github/workflows/release.yml))
-   runs the tests, builds `Wanderlist-v0.2.0.zip` with
+   runs the tests, builds `Wanderlist-v0.2.0-forever.zip` with
    [BigWigsMods/packager](https://github.com/BigWigsMods/packager) (game version
    from `## Interface: 16001`, i.e. WoW Forever 1.60.1) and uploads it with
    `CHANGELOG.md`'s newest section as its notes to GitHub Releases and, once
