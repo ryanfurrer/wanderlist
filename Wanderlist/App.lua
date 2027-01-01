@@ -57,6 +57,8 @@ app:Settings({
             type = 'enum', default = 'here', values = { 'here', 'filter', 'tabs', 'pages' },
             label = 'Window layout',
         },
+        -- Off: All leaves the farming goals out and says how many (UI/ListLayouts.lua).
+        farmingInAll = { type = 'boolean', default = true, label = 'Show farming goals in All' },
         -- The places opened under "Elsewhere" in Here first, where they start closed.
         openedZones = { type = 'string', default = '', maxLength = 4000 },
 

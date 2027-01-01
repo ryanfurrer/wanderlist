@@ -330,6 +330,18 @@ all its places on one line. Goals you can work on where you are come first, with
 place first and in the accent color, then the ones nearest to finished. **All** still
 groups them by zone, so you can see what one trip covers.
 
+**Show farming goals in All**, in the **...** menu and Settings > List, is on until you
+turn it off. Off, All leaves your farming goals out of its sections and counts, and a zone
+with nothing else in it goes away. A line above the tasks says how many are hidden ("5
+farming goals hidden, 1 here"), with **Show** to bring them back. Add one while they're
+hidden and that line says so. Farming, search, the popup, the map, and Two pages' Here and place
+pages still show them, and a finished one is in Done. A map marker with only farming goals
+opens Farming.
+
+While a section in All is folded, its header has an icon for each kind of task inside; point
+at one for how many. Where they don't all fit beside the name, "+2" stands for the rest, or
+pointing at the header lists them.
+
 A task's kind comes from the task: a quest, a repeat, a farming goal (or a text
 starting with "farm", "gather" or "mine"), or an item (or a text starting with "buy").
 Every layout has the same form at the top, Select above the tasks and Done at the

@@ -147,7 +147,14 @@ Kit.ICONS = {
     shopping = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabShopping' },
     farming = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabFarming' },
     repeating = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabRepeating' },
+    questing = { file = 'Interface\\AddOns\\Wanderlist\\Media\\TabQuests' },
 }
+
+-- The icon for a kind of task (Core/Views.lua). `quests` is the quest log's own
+-- mark, for a task's row.
+function Kit.KindIcon(kind)
+    return Kit.ICONS[kind == 'all' and 'list' or kind == 'quests' and 'questing' or kind]
+end
 
 local function firstAtlas(names)
     if not (C_Texture and C_Texture.GetAtlasInfo) then return nil end
@@ -650,12 +657,15 @@ buttonScope:Watch(app:SelectAppearance(function(value) return value end), functi
 end)
 
 -- Hover tooltip. HookScript keeps SND's own OnEnter/OnLeave hover styling.
--- body may be a function, called on each hover, for text that changes.
+-- title and body may be functions, called on each hover, for text that changes;
+-- without a title there's no tooltip.
 function Kit.Tooltip(frame, title, body)
     frame:HookScript('OnEnter', function(self)
-        if not GameTooltip then return end
+        local heading = title
+        if type(heading) == 'function' then heading = heading(self) end
+        if not GameTooltip or not heading then return end
         GameTooltip:SetOwner(self, 'ANCHOR_TOP')
-        GameTooltip:SetText(title)
+        GameTooltip:SetText(heading)
         local text = body
         if type(text) == 'function' then text = text(self) end
         if text then GameTooltip:AddLine(text, 1, 1, 1, true) end

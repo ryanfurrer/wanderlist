@@ -39,6 +39,8 @@ local CARD_ALPHA = 0.08
 -- How long tasks take to slide to their places, how long a ticked one waits
 -- before it leaves for Done, and how long Undo stays.
 local GLIDE, SETTLE, UNDO_DONE, UNDO_DELETE = 0.2, 0.4, 8, 20
+-- How long the hidden goals' line says one was added.
+local ADDED = 8
 -- What the parts are spaced by, for UI/ListLayouts.lua.
 List.GRID = {
     PAD = PAD, INDENT = INDENT, GAP = GAP, BAR = BAR, TOOLBAR = 24,
@@ -230,6 +232,18 @@ function List:Build()
     })
     f.selDelete = Kit.Button(f.actions, { label = 'Delete', variant = 'destructive', size = 'sm', onClick = function() self:BulkDelete() end })
     f.actionButtons = { f.selDone, f.selPlace, f.selShare, f.selDelete }
+
+    -- While All leaves farming goals out: how many, and the way back.
+    local goals = CreateFrame('Frame', nil, f)
+    f.goals = goals
+    goals.show = Kit.Button(goals, {
+        label = 'Show', variant = 'link', size = 'sm',
+        tooltip = { 'Show farming goals in All', 'To hide them again, use the ... menu at the top.' },
+        onClick = function() Kit.Check(app:Set('farmingInAll', true)) end,
+    })
+    goals.show:SetPoint('TOPRIGHT', goals.show.sizeSpec.pad, 0)
+    goals.text = Kit.Text(goals, 'muted', 'muted')
+    goals:Hide()
 
     self.scroller = Kit.Scroller(f)
     self.scroller.onWheel = function()
@@ -429,11 +443,15 @@ end
 
 ---------------------------------------------------------------- sections
 
+-- A folded section's header has an icon for each kind of task in it.
+local KIND_ICON, KIND_GAP = 18, 8
+
 -- A section header, styled like a quest log category: a tinted band with the
 -- zone name in the accent color, an expand arrow, the open count and an add
 -- button on the right. The zone you're in says "You are here". Click to expand
 -- or collapse; the + starts a new task in that zone.
 --   v Stormwind City                    You are here   3   +
+--   > Duskwood                                   ! $   2   +
 local BAND_ALPHA, BAND_HOVER_ALPHA, BAND_FLASH_ALPHA = 0.10, 0.18, 0.40
 local FLASH_SECONDS = 1.2
 
@@ -495,8 +513,86 @@ function List:Header(index)
     header.name:SetJustifyV('MIDDLE')
     header.name:SetWordWrap(false)
 
+    header.kinds = {}
+    header.moreKinds = self:HeaderNote(header)
+    header.moreKinds.label = Kit.Text(header.moreKinds, 'muted', 'muted')
+    header.moreKinds.label:SetPoint('RIGHT')
+    header.moreKinds.label:SetJustifyV('MIDDLE')
+    Kit.Tooltip(header, function() return header.unshownKinds end)
+
     self.headers[index] = header
     return header
+end
+
+-- Something on a header to point at: it says note.tip, and clicking it folds or
+-- opens the section like the rest of the header.
+function List:HeaderNote(header)
+    local note = CreateFrame('Button', nil, header)
+    note:SetHeight(HEADER)
+    note:RegisterForClicks('LeftButtonUp')
+    note:SetScript('OnClick', function() self:ToggleSection(header.key) end)
+    note:SetScript('OnEnter', function() hoverHeader(header, true) end)
+    note:SetScript('OnLeave', function() hoverHeader(header, header:IsMouseOver()) end)
+    Kit.Tooltip(note, function() return note.tip end)
+    note:Hide()
+    return note
+end
+
+function List:KindNote(header, index)
+    local note = header.kinds[index]
+    if note then return note end
+    note = self:HeaderNote(header)
+    note:SetWidth(KIND_ICON)
+    note.icon = Kit.Icon(note, KIND_ICON, 'muted')
+    note.icon:SetPoint('CENTER')
+    header.kinds[index] = note
+    return note
+end
+
+-- The icons go in the space the name leaves, so opening a section moves nothing.
+-- What doesn't fit is counted ('+2'), and with no room at all, pointing at the
+-- header says it. kinds: from Views.KindsIn.
+function List:LayoutKinds(header, kinds, width)
+    for _, note in ipairs(header.kinds) do note:Hide() end
+    header.moreKinds:Hide()
+    header.unshownKinds = nil
+    if #kinds == 0 then return end
+    local count = header.count
+    local digits = count:GetStringWidth() / math.max(1, #count:GetText())
+    local right = COUNT_INSET + math.ceil(math.max(count:GetStringWidth(), digits * 2)) + KIND_GAP
+    if header.hereLabel:IsShown() then
+        right = COUNT_INSET + count:GetStringWidth() + 12 + header.hereLabel:GetStringWidth() + KIND_GAP
+    end
+    local room = width - TEXT_X - header.name:GetStringWidth() - KIND_GAP - right
+    local fits, more = math.min(#kinds, math.floor(room / KIND_ICON)), header.moreKinds
+    if fits < #kinds then
+        more.label:SetText('+' .. #kinds)
+        fits = math.floor((room - more.label:GetStringWidth()) / KIND_ICON)
+    end
+    local texts = {}
+    for index, each in ipairs(kinds) do texts[index] = Views.CountText(each.kind, each.count) end
+    if fits < 1 then
+        header.unshownKinds = table.concat(texts, ', ')
+        return
+    end
+    if fits < #kinds then
+        more.label:SetText('+' .. #kinds - fits)
+        more.tip = table.concat(texts, ', ', fits + 1)
+        more:SetWidth(math.ceil(more.label:GetStringWidth()))
+        more:ClearAllPoints()
+        more:SetPoint('RIGHT', -right, 0)
+        more:Show()
+        right = right + more:GetWidth()
+    end
+    for index = fits, 1, -1 do
+        local note = self:KindNote(header, index)
+        note.icon:Set(Kit.KindIcon(kinds[index].kind))
+        note.tip = texts[index]
+        note:ClearAllPoints()
+        note:SetPoint('RIGHT', -right, 0)
+        note:Show()
+        right = right + KIND_ICON
+    end
 end
 
 -- The name fills the space up to the note ("You are here", if shown) or the count.
@@ -575,6 +671,7 @@ function List:Render()
     local found, unfound, elsewhere = self:SearchSections(all, here)
     if found then
         sections, empty, nothing, self.doneIDs = found, unfound, #found == 0, {}
+        self.goalsText = nil
         local count = 0
         for _, section in ipairs(found) do count = count + #section.tasks end
         tally = count > 0 and count .. ' found' or ''
@@ -625,7 +722,12 @@ function List:Render()
     end
     self.scroller:SetContentHeight(y, width)
     self:UpdateToolbar()
-    self:Glide(gliding and shownAt or nil)
+    -- The line about hidden goals moves the whole list, so tasks slide from where
+    -- they were on screen.
+    local above, before = f.goals:IsShown() and f.goals:GetHeight() or 0, self.goalsHeight or 0
+    self.goalsHeight = above
+    for key, at in pairs(shownAt) do shownAt[key] = at - (above - before) end
+    self:Glide(gliding and shownAt or nil, above > 0 and before == 0)
     self:ShowOpened()
 end
 
@@ -650,9 +752,11 @@ end
 
 -- Slides what's in the list from where it was to where it is now, and fades in
 -- what's new. Scrolling finishes it at once. from: where everything was, by key,
--- or nil to change at once.
-function List:Glide(from)
-    local moving, view = {}, self.scroller:ViewHeight()
+-- or nil to change at once. goalsEnter: the line about hidden goals is new too.
+function List:Glide(from, goalsEnter)
+    local moving, view, goals = {}, self.scroller:ViewHeight(), self.frame.goals
+    goalsEnter = goalsEnter and from ~= nil
+    goals:SetAlpha(1)
     self.shownAt = {}
     for _, item in ipairs(self.scroller.items) do
         self.shownAt[item.key] = item.y
@@ -663,8 +767,9 @@ function List:Glide(from)
             moving[#moving + 1] = { item = item, offset = start - item.y }
         end
     end
-    if #moving == 0 then return end
+    if #moving == 0 and not goalsEnter then return end
     Kit.Tween('list', GLIDE, function(progress)
+        if goalsEnter then goals:SetAlpha(progress) end
         for _, move in ipairs(moving) do
             local item = move.item
             local y = item.y + move.offset * (1 - progress)
@@ -738,6 +843,8 @@ function List:LayoutSections(sections, width, y)
             header.pick:SetShown(self.selecting == true)
             if self.selecting then header.pick:SetChecked(self:SectionPicked(section)) end
             layoutHeader(header, section, INDENT)
+            local folded = not open and not section.finished and self:View() == 'all'
+            self:LayoutKinds(header, folded and Views.KindsIn(section.tasks) or {}, width)
             header:Show()
             items[#items + 1] = { frame = header, key = 'section ' .. section.key, y = y, height = HEADER }
             y = y + HEADER
@@ -926,6 +1033,32 @@ function List:LayoutForm()
     f.form:SetHeight(FIELD + CARD_GAP + height)
 end
 
+-- The line about hidden farming goals, as tall as its text.
+function List:LayoutGoals(width)
+    local goals = self.frame.goals
+    if not self.goalsText then return end
+    goals.show:Fit()
+    Kit.Paint(goals.text, self.addedGoal and 'text' or 'muted')
+    goals.text:SetText(self.goalsText)
+    goals.text:SetWidth(width - goals.show:GetWidth() - GAP)
+    local height = goals.show:GetHeight()
+    local lines = goals.text:GetStringHeight()
+    local _, size = goals.text:GetFont()
+    local top = math.max(0, (height - (tonumber(size) or 12) * 1.2) / 2)
+    goals.text:SetPoint('TOPLEFT', 0, -top)
+    goals:SetHeight(math.max(height, top + lines) + 4)
+end
+
+-- Says a goal was added, on the line that says they're hidden.
+function List:SayGoalAdded()
+    self.addedGoal = true
+    Kit.Check(self.view:After(ADDED, 'added-goal', function()
+        self.addedGoal = nil
+        self:Render()
+    end))
+    self:Render()
+end
+
 -- The places a typed farming goal gets by itself (App.lua's AddTask), or nil.
 -- Reading them can mean going through every node GatherMate2 knows, so it's
 -- once per item, not per letter.
@@ -954,7 +1087,8 @@ function List:Tally(sections)
         end
     end
     local where = onlyHere and ' here' or ''
-    return open > 0 and string.format('%d to do%s', open, where) or 'Nothing to do' .. where
+    if open > 0 then return string.format('%d to do%s', open, where) end
+    return (self.hiddenHere > 0 and 'Nothing else to do' or 'Nothing to do') .. where
 end
 
 function List:RequestRender()
@@ -987,6 +1121,14 @@ function List:Activate()
             collapsedZones = values.collapsedZones, openedZones = values.openedZones,
         }
     end), function() self:RequestRender() end)
+    view:Watch(app:SelectSettings(function(values) return values.farmingInAll end), function(_, previous)
+        if previous == nil then return end
+        Kit.Check(view:After(0, 'goals', function()
+            self.gliding, self.addedGoal = true, nil
+            TaskCard:Close()
+            self:Render()
+        end))
+    end)
     view:Watch(app:SelectSettings(function(values) return values.listScrollFade end), function() self.scroller:Fade() end)
     self:Render()
 end
@@ -996,7 +1138,7 @@ function List:Deactivate()
     self:CancelEdit()
     if self.selecting then self:SetSelecting(false) end
     ns.PlaceDropdown:Close()
-    self.drafting, self.undo, self.settling, self.shownAt = false, nil, {}, {}
+    self.drafting, self.undo, self.settling, self.shownAt, self.addedGoal = false, nil, {}, {}, nil
     Kit.StopTween('list')
     Kit.StopTween('list-scroll')
     Kit.StopTween('actions')
@@ -1039,7 +1181,10 @@ function List:Submit(pinHere)
         if ok and when then ns.Command('SetWhen', task.id, when.due, when.repeats) end
         if ok then self.draftWhen, self.drafting = nil, false end
         -- Make sure the new task is visible, even if its section was collapsed.
-        if ok and type(task) == 'table' then self:ShowTask(task) end
+        if ok and type(task) == 'table' then
+            self:ShowTask(task)
+            if self:Hides(task) then self:SayGoalAdded() end
+        end
         -- "Keep location" leaves the place filled in for the next task.
         if ok and not app:Get('keepLocation') then self:SetDraftPlace(nil) end
     end
@@ -1714,17 +1859,30 @@ function List:OpenBulkMenu(owner)
 end
 
 ---------------------------------------------------------------- from the map
+-- While All leaves farming goals out, one shows in Farming, and only when there's
+-- nothing else at that marker.
+local function goalHidden(task) return not app:Get('farmingInAll') and Views.Is(task, 'farming') end
+
 -- Opens the list at a section (key) with these tasks: opened if it was
 -- collapsed, scrolled to the top, its band lit for a moment.
 function List:Reveal(ids, key)
     local f = self:Build()
     f:Show()
-    local task = type(ids) == 'table' and ids[1] and ns.tasks and ns.tasks:Get(ids[1])
+    local task
+    for _, id in ipairs(type(ids) == 'table' and ns.tasks and ids or {}) do
+        local each = ns.tasks:Get(id)
+        if each and (not task or goalHidden(task) and not goalHidden(each)) then task = each end
+    end
     if not task then return end
     self:ShowTask(task, key)
     self:Render()
     local header = self.headerByKey and self.headerByKey[key]
-    if not header then return self.scroller:ScrollTo(0) end
+    if not header then
+        for _, row in ipairs(self.rows) do
+            if row:IsShown() and row.taskID == task.id then return self.scroller:ScrollTo(row.y) end
+        end
+        return self.scroller:ScrollTo(0)
+    end
     self.scroller:ScrollTo(header.y)
     Kit.SetTint(header.band, BAND_FLASH_ALPHA)
     if self.view then
