@@ -31,7 +31,7 @@ local PAGES_SIZE = {
 
 local TITLES = { all = 'All tasks' }
 local EMPTY = {
-    none = 'Wanderlist reminds you when you get there. Try one:',
+    none = 'No tasks yet. Type one above and choose where to do it. Wanderlist reminds you when you get there.',
     done = 'Everything on your list is done.',
     all = 'Nothing here.',
     shopping = 'Nothing to buy. To add something, type "Buy 20 " and Shift-click the item.',
@@ -41,24 +41,27 @@ local EMPTY = {
     goals = 'Only farming goals are left.',
 }
 
-local WORD_GAP, WORD_GAP_MIN, WORD_HEIGHT = 16, 8, 20
 local TAB, TAB_GAP, TAB_TOP = 36, 6, 48
 -- The left page of Two pages: its rows' highlight sits NAV_INSET in from the
 -- page's edges, and their icons, in line with its title, NAV_PAD in from that.
-local NAV, NAV_ROW, NAV_HEADING, NAV_INSET, NAV_PAD = 216, 28, 34, 6, 8
-local NAV_ICON = 16
+local NAV, NAV_ROW, NAV_HEADING, NAV_INSET, NAV_PAD = 216, Kit.NAV_ROW, 34, 6, Kit.NAV_PAD
+local NAV_PLATE_GAP = 10
 -- Under the title, and between the form, the filters and the toolbar.
 local HEADER_GAP, BLOCK_GAP = 12, 10
+-- In Forever: how far the stone behind them stays off the window's edge.
+local STONE_INSET = 3
 local BIG_TITLE = 22
 
 ---------------------------------------------------------------- parts
 
 function List:BuildLayouts()
     local f = self.frame
-    f.filters = CreateFrame('Frame', nil, f)
-    f.filters:SetHeight(WORD_HEIGHT)
-    self.words = {}
-    for index, kind in ipairs(Views.KINDS) do self.words[index] = self:FilterWord(kind) end
+    local kinds = {}
+    for index, kind in ipairs(Views.KINDS) do
+        kinds[index] = { value = kind, label = Views.NAMES[kind], icon = Kit.KindIcon(kind) }
+    end
+    self.kindTabs = Kit.TabStrip(f, { choices = kinds, wraps = true, onChoose = function(kind) self:SetKind(kind) end })
+    f.filters = self.kindTabs.frame
 
     f.tabs = CreateFrame('Frame', nil, f)
     f.tabs:SetSize(TAB, #Views.KINDS * (TAB + TAB_GAP) - TAB_GAP)
@@ -82,33 +85,12 @@ function List:BuildLayouts()
     nav:SetPoint('BOTTOMLEFT')
     nav.shade = nav:CreateTexture(nil, 'BACKGROUND', nil, 3)
     Kit.Tint(nav.shade, 'text', 0.06)
-    nav.title = Kit.Text(nav, 'heading', 'accent')
+    nav.title = Kit.Text(nav, 'heading', 'heading')
     nav.title:SetText('Wanderlist')
     nav.scroller = Kit.Scroller(nav)
     nav.places = Kit.Text(nav.scroller.content, 'muted', 'muted')
     nav.places:SetText('Places')
     self.navRows = {}
-end
-
-function List:FilterWord(kind)
-    local word = CreateFrame('Button', nil, self.frame.filters)
-    word.kind = kind
-    word:RegisterForClicks('LeftButtonUp')
-    word:SetHeight(WORD_HEIGHT)
-    word.label = Kit.Text(word, 'control', 'muted')
-    word.label:SetPoint('TOPLEFT')
-    word.label:SetText(Views.NAMES[kind])
-    word.line = word:CreateTexture(nil, 'ARTWORK')
-    Kit.Tint(word.line, 'accent', 1)
-    word.line:SetHeight(2)
-    word.line:SetPoint('BOTTOMLEFT')
-    word.line:SetPoint('BOTTOMRIGHT')
-    word:SetScript('OnClick', function() self:SetKind(kind) end)
-    word:SetScript('OnEnter', function()
-        if self.kind ~= kind then Kit.Paint(word.label, 'text') end
-    end)
-    word:SetScript('OnLeave', function() Kit.Paint(word.label, self.kind == kind and 'accent' or 'muted') end)
-    return word
 end
 
 -- The kinds worth offering: those that pick out some of these tasks but not
@@ -127,29 +109,9 @@ function List:ShownKinds(tasks)
     return shown, count > 0
 end
 
--- Spreads the words over one line, closer together when it's narrow, and onto
--- another line when they still don't fit.
 function List:LayoutFilters(width)
-    local words, total = {}, 0
-    for _, word in ipairs(self.words) do
-        word:SetShown(self.shownKinds == nil or self.shownKinds[word.kind] == true)
-        if word:IsShown() then
-            words[#words + 1] = word
-            word:SetWidth(math.ceil(word.label:GetStringWidth()))
-            total = total + word:GetWidth()
-        end
-    end
-    local gap = math.max(WORD_GAP_MIN, math.min(WORD_GAP, math.floor((width - total) / math.max(1, #words - 1))))
-    local x, y = 0, 0
-    for _, word in ipairs(words) do
-        if x > 0 and x + word:GetWidth() > width then x, y = 0, y + WORD_HEIGHT + 4 end
-        word:ClearAllPoints()
-        word:SetPoint('TOPLEFT', x, -y)
-        x = x + word:GetWidth() + gap
-        word.line:SetShown(word.kind == self.kind)
-        Kit.Paint(word.label, word.kind == self.kind and 'accent' or word:IsMouseOver() and 'text' or 'muted')
-    end
-    self.frame.filters:SetHeight(y + WORD_HEIGHT)
+    for _, tab in ipairs(self.kindTabs.tabs) do tab:SetShown(self.shownKinds == nil or self.shownKinds[tab.value] == true) end
+    self.kindTabs:Layout(width, self.kind)
 end
 
 -- Selecting swaps the filters for what you can do with the tasks, so nothing
@@ -162,7 +124,13 @@ function List:PlaceBars()
     f.goals:SetShown(self.goalsText ~= nil)
     if not self.goalsText then return above end
     f.goals:ClearAllPoints()
-    f.goals:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, above == f.actions and -6 or 0)
+    if self.goalsMerged then
+        f.goals:SetShown(not self.selecting and not self.undo)
+        f.goals:SetPoint('TOPLEFT', f.toolbar)
+        f.goals:SetPoint('BOTTOMRIGHT', f.toolbar)
+        return above
+    end
+    f.goals:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, above == f.actions and -6 or Kit.Plated() and -4 or 0)
     f.goals:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     return f.goals
 end
@@ -178,15 +146,30 @@ function List:PlaceTools()
         bar:SetPoint('TOPLEFT', above, 'BOTTOMLEFT', 0, -gap)
         bar:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     end
+    local stone = Kit.Framed() and ns.Native.HasStone()
+    if stone and not f.stone then f.stone = ns.Native.Stone(f) end
+    if f.stone then f.stone:SetShown(stone) end
     if not filters then
-        under(f.toolbar, f.form, BLOCK_GAP)
+        under(f.toolbar, f.form, BLOCK_GAP + (stone and 8 or 0))
+        if stone then self:PlaceStone(f.form, BLOCK_GAP) end
         if selecting then under(f.actions, f.toolbar, 6) end
         return selecting and f.actions or f.toolbar
     end
     local bar = selecting and f.actions or f.filters
-    under(bar, f.form, BLOCK_GAP + 4)
-    under(f.toolbar, bar, BLOCK_GAP)
+    under(bar, f.form, BLOCK_GAP + (stone and 1 or 4))
+    under(f.toolbar, bar, stone and 8 or BLOCK_GAP)
+    if stone then self:PlaceStone(bar, 0) end
     return f.toolbar
+end
+
+-- The stone behind everything down to `bar`, whose line the tabs stand on. below:
+-- how far past it the stone goes.
+function List:PlaceStone(bar, below)
+    local f = self.frame
+    local fill = f.stone.fill
+    fill:ClearAllPoints()
+    fill:SetPoint('TOPLEFT', self.layoutID == 'pages' and NAV or STONE_INSET, -ns.Native.STRIP)
+    fill:SetPoint('BOTTOMRIGHT', bar, 'BOTTOMRIGHT', PAD - STONE_INSET, -below)
 end
 
 -- The tabs hang off the window's right side, or its left when that's where
@@ -220,35 +203,7 @@ end
 function List:NavRow(index)
     local row = self.navRows[index]
     if row then return row end
-    row = CreateFrame('Button', nil, self.frame.nav.scroller.content)
-    row:RegisterForClicks('LeftButtonUp')
-    row:SetHeight(NAV_ROW)
-    row.band = row:CreateTexture(nil, 'BACKGROUND')
-    Kit.Tint(row.band, 'accent', 0)
-    row.band:SetAllPoints()
-    row.icon = Kit.Icon(row, NAV_ICON, 'muted')
-    row.icon:SetPoint('LEFT', NAV_PAD, 0)
-    row.count = Kit.Text(row, 'muted', 'muted')
-    row.count:SetPoint('RIGHT', -NAV_PAD, 0)
-    row.count:SetJustifyH('RIGHT')
-    row.count:SetJustifyV('MIDDLE')
-    row.label = Kit.Text(row, 'body', 'text')
-    row.label:SetPoint('LEFT', NAV_PAD + NAV_ICON + GRID.GAP, 0)
-    row.label:SetPoint('RIGHT', row.count, 'LEFT', -8, 0)
-    row.label:SetJustifyV('MIDDLE')
-    row.label:SetWordWrap(false)
-    local function paint(hovered)
-        local chosen = row.page == self.page
-        Kit.SetTint(row.band, chosen and 0.16 or hovered and 0.07 or 0)
-        local color = chosen and 'accent' or (row.open or hovered) and 'text' or 'muted'
-        Kit.Paint(row.label, color)
-        Kit.Paint(row.icon.texture, chosen and 'accent' or 'muted')
-        Kit.Paint(row.icon.label, chosen and 'accent' or 'muted')
-    end
-    row.Paint = paint
-    row:SetScript('OnEnter', function() paint(true) end)
-    row:SetScript('OnLeave', function() paint(false) end)
-    row:SetScript('OnClick', function() self:SetPage(row.page) end)
+    row = Kit.NavRow(self.frame.nav.scroller.content, true, function(chosen) self:SetPage(chosen.page) end)
     self.navRows[index] = row
     return row
 end
@@ -259,32 +214,44 @@ function List:LayoutNav(items, places)
     local inset = Kit.BorderInset()
     self:FitHeader()
     local left = inset + NAV_INSET
-    local titleBottom = PAD + f.title:GetHeight()
+    local titleBottom = Kit.Top(f) + f.title:GetHeight()
+    -- The game's frame already says "Wanderlist".
+    nav.title:SetShown(not Kit.Framed())
     nav.title:ClearAllPoints()
     nav.title:SetPoint('BOTTOMLEFT', nav, 'TOPLEFT', left + NAV_PAD, -titleBottom)
     nav.shade:ClearAllPoints()
-    nav.shade:SetPoint('TOPLEFT', inset, -inset)
+    nav.shade:SetPoint('TOPLEFT', inset, -(Kit.Framed() and ns.Native.STRIP or inset))
     nav.shade:SetPoint('BOTTOMRIGHT', 0, inset)
-    local top = titleBottom + HEADER_GAP
+    local top = Kit.Framed() and Kit.Top(f) or titleBottom + HEADER_GAP
+    local plated = Kit.Plated()
+    local plate = Kit.HeadingHeight('plate')
+    local heading = plated and NAV_PLATE_GAP + plate + 4 or NAV_HEADING
     local scroll = nav.scroller.scroll
     scroll:ClearAllPoints()
     scroll:SetPoint('TOPLEFT', left, -top)
     local view = f:GetHeight() - top - PAD
-    local full = #items * NAV_ROW + (#items >= places and NAV_HEADING or 0)
-    local right = full > view and GRID.BAR + 4 or NAV_INSET
+    local full = #items * NAV_ROW + (#items >= places and heading or 0)
+    local right = full > view and Kit.BarRoom() + 4 or NAV_INSET
     local width = NAV - left - right
     scroll:SetPoint('BOTTOMRIGHT', -right, PAD)
 
     local y = 0
-    nav.places:SetShown(#items >= places)
+    nav.places:SetShown(#items >= places and not plated)
+    if plated and not nav.plate then nav.plate = Kit.Plate(nav.scroller.content, 'Places') end
+    if nav.plate then nav.plate:SetShown(plated and #items >= places) end
     for index, item in ipairs(items) do
         if index == places then
             nav.places:ClearAllPoints()
-            nav.places:SetPoint('BOTTOMLEFT', nav.scroller.content, 'TOPLEFT', NAV_PAD, -(y + NAV_HEADING - 6))
-            y = y + NAV_HEADING
+            if plated then
+                nav.plate:SetPoint('TOPLEFT', 0, -(y + NAV_PLATE_GAP))
+                nav.plate:Fit(width)
+            else
+                nav.places:SetPoint('BOTTOMLEFT', nav.scroller.content, 'TOPLEFT', NAV_PAD, -(y + NAV_HEADING - 6))
+            end
+            y = y + heading
         end
         local row = self:NavRow(index)
-        row.page, row.open = item.page, item.open > 0
+        row.page, row.open, row.chosen = item.page, item.open > 0, item.page == self.page
         row.icon:SetShown(item.icon ~= nil)
         if item.icon then row.icon:Set(item.icon, '') end
         row.label:SetText(Kit.Escape(item.name))
@@ -292,7 +259,7 @@ function List:LayoutNav(items, places)
         row:SetWidth(width)
         row:ClearAllPoints()
         row:SetPoint('TOPLEFT', 0, -y)
-        row.Paint(row:IsMouseOver())
+        row:Paint(row:IsMouseOver())
         row:Show()
         y = y + NAV_ROW
     end
@@ -301,6 +268,45 @@ function List:LayoutNav(items, places)
 end
 
 ---------------------------------------------------------------- arranging
+
+local TOOLS_INSET, TOOLS_RAISE = 12, 4
+-- The lines at the top, the buttons beside them, and the form under them. In
+-- the game's frame its strip says "Wanderlist" and holds the X, so the title
+-- line stays only where it says something else.
+function List:PlaceHeader()
+    local f, id = self.frame, self.layoutID
+    local left, top = self.contentLeft, Kit.Top(f)
+    self.framed = Kit.Framed()
+    for _, part in ipairs({ f.title, f.here, f.form, f.more }) do part:ClearAllPoints() end
+    if self.framed then
+        f.more:SetPoint('TOPRIGHT', -TOOLS_INSET, TOOLS_RAISE - top)
+    else
+        f.more:SetPoint('RIGHT', f.close, 'LEFT', -2, 0)
+    end
+
+    local header = f.title
+    f.title:SetShown(id == 'here' or id == 'pages' or not self.framed)
+    if id == 'here' then
+        f.here:SetPoint('TOPLEFT', left, -top)
+        f.here:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
+        f.title:SetPoint('TOPLEFT', f.here, 'BOTTOMLEFT', 0, -6)
+        f.title:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    elseif f.title:IsShown() then
+        f.title:SetPoint('TOPLEFT', left, -top)
+        f.title:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
+        if id ~= 'pages' then
+            f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
+            f.here:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+            header = f.here
+        end
+    else
+        f.here:SetPoint('TOPLEFT', left, -top)
+        f.here:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
+        header = f.here
+    end
+    f.form:SetPoint('TOPLEFT', header, 'BOTTOMLEFT', 0, -HEADER_GAP)
+    f.form:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+end
 
 -- Puts the window's parts where the chosen layout has them.
 function List:Arrange()
@@ -320,28 +326,9 @@ function List:Arrange()
     f.here:SetShown(id ~= 'pages')
     -- These two are titled by the place, so that's what stands out.
     local big = (id == 'here' or id == 'pages') and { size = BIG_TITLE } or nil
-    Kit.Check(app.fonts:Apply(f.title, 'heading', big))
+    Kit.Font(f.title, 'heading', big)
 
-    for _, part in ipairs({ f.title, f.here, f.form }) do part:ClearAllPoints() end
-
-    local header = f.title
-    if id == 'here' then
-        f.here:SetPoint('TOPLEFT', left, -PAD)
-        f.here:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
-        f.title:SetPoint('TOPLEFT', f.here, 'BOTTOMLEFT', 0, -6)
-        f.title:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
-    else
-        f.title:SetPoint('TOPLEFT', left, -PAD)
-        f.title:SetPoint('RIGHT', f.find, 'LEFT', -8, 0)
-        if id ~= 'pages' then
-            f.here:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
-            f.here:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
-            header = f.here
-        end
-    end
-
-    f.form:SetPoint('TOPLEFT', header, 'BOTTOMLEFT', 0, -HEADER_GAP)
-    f.form:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
+    self:PlaceHeader()
     self.shownKinds, self.anyKinds = nil, nil
     self:PlaceBars()
 
@@ -374,14 +361,14 @@ function List:LayoutActions(width)
         x = x + button.fixedWidth + ACTION_GAP
         if index % columns == 0 then x, y = 0, y + button:GetHeight() + ACTION_GAP end
     end
-    f.actions:SetHeight(y - ACTION_GAP)
+    f.actions:SetHeight(y - ACTION_GAP + (Kit.Framed() and f.filters:GetHeight() == Kit.TAB_LINE and Kit.TAB_LINE - buttons[1]:GetHeight() or 0))
 end
 
 -- The task area spans the same width as the form, minus room for the
--- scrollbar while it's showing (BAR: its 6 gap plus 8 width).
+-- scrollbar while it's showing.
 function List:FitScroller(withBar)
     local f, scroll = self.frame, self.scroller.scroll
-    local bar = withBar and GRID.BAR or 0
+    local bar = withBar and Kit.BarRoom() or 0
     local full = (f:GetWidth() or GRID.WIDTH) - self.contentLeft - PAD
     if self.layout.filters then self:LayoutFilters(full) end
     self:LayoutActions(full)
@@ -431,17 +418,20 @@ local function listed(tasks, kind) return Views.Listed(tasks, kind, not app:Get(
 -- What the line about hidden goals says, and how many there are where the count
 -- above it counts.
 function List:CountHidden(tasks, here)
-    self.goalsText, self.hiddenHere = nil, 0
+    self.goalsText, self.goalsShorter, self.hiddenHere = nil, nil, 0
     if self:View() ~= 'all' then return end
     local _, hidden = listed(tasks, 'all')
     if #hidden == 0 then return end
     self.hiddenHere = #hidden
-    local text = (self.addedGoal and 'Added. ' or '') .. Views.CountText('farming', #hidden) .. ' hidden'
+    local added, atHere = self.addedGoal and 'Added. ' or '', ''
     if self.layoutID == 'here' then
         self.hiddenHere = #Views.Here(hidden, here).tasks
-        if self.hiddenHere > 0 then text = text .. ', ' .. self.hiddenHere .. ' here' end
+        if self.hiddenHere > 0 then atHere = ', ' .. self.hiddenHere .. ' here' end
     end
-    self.goalsText = text
+    self.goalsText = added .. Views.CountText('farming', #hidden) .. ' hidden' .. atHere
+    -- For where there's little room, longest first.
+    local short = added .. #hidden .. (#hidden == 1 and ' goal' or ' goals') .. ' hidden'
+    self.goalsShorter = { short .. atHere, short }
 end
 
 local function progress(task)
@@ -532,12 +522,22 @@ function List:InView(tasks, here)
     return place and place.tasks or {}
 end
 
+-- "You are in Goldshire, Elwynn Forest", or as much of it as fits.
+function List:SayWhere(label)
+    local here = self.frame.here
+    here:SetText(label ~= '' and ('You are in ' .. label) or ' ')
+    for _, shorter in ipairs({ label, (label:match('^(.-), ')) }) do
+        if not Kit.CutOff(here) then return end
+        here:SetText(shorter)
+    end
+end
+
 -- The sections to show and what to say when there are none; also fills in
 -- the header. all: the done ones too.
 function List:SectionsFor(tasks, here, all)
     local f, label = self.frame, ns.hereState:Read().label
     self.shownKinds, self.anyKinds = self:ShownKinds(tasks)
-    f.here:SetText(label ~= '' and ('You are in ' .. label) or ' ')
+    self:SayWhere(label)
     f.title:SetText('Wanderlist')
     local sections, view = nil, self.kind
     if self.layoutID == 'here' then
@@ -605,6 +605,8 @@ end
 function List:OpenWindowMenu(owner)
     Kit.Menu(owner, function(root)
         root:CreateButton('Add from quest log...', function() ns.QuestPicker:Open() end)
+        root:CreateButton('Export tasks...', function() ns.ShareText:CopyAll() end)
+        root:CreateButton('Import tasks...', function() ns.ShareText:OpenAdd() end)
         local layouts = root:CreateButton('Window layout')
         for _, choice in ipairs(List.LAYOUT_CHOICES) do
             layouts:CreateRadio(choice.label, function() return app:Get('windowLayout') == choice.value end, function()

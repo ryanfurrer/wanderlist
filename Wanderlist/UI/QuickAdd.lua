@@ -24,13 +24,10 @@ function QuickAdd:Build()
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
-    Kit.Dialog(f)
+    Kit.Titled(f, 'New task')
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistQuickAdd') end
 
-    f.title = Kit.Text(f, 'heading', 'accent')
-    f.title:SetPoint('TOPLEFT', PAD, -PAD)
-    f.title:SetText('New task')
     f.close = Kit.CloseButton(f)
 
     -- The place, and a link to pick another one beside it.

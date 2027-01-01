@@ -4,6 +4,26 @@ ns = ns or {}
 
 ns.CHANGELOG = {
     {
+        version = "v0.7.0",
+        sections = {
+            { title = "New", items = {
+                "**The Forever skin looks like the game's own windows.** It has the character window's frame and nameplates, along with the game's own tabs, buttons, boxes and scrollbars, in the list, the popup, task cards and Settings. Click a scrollbar's arrows to scroll, or hold one to keep going. Your other skins keep their own look.",
+                "**Settings, redesigned:** six categories down the side, which become tabs when you make the window narrower. Names say what each setting does, and sizes have a slider with arrows. **Reset to defaults** covers one category at a time, and you can undo it. What you've already set stays the same.",
+                "**Progress bars that fit:** in Forever, farming goals have the game's own bars, with your count inside. Make the list wider and they move from under the name to beside it, then places join them on one line. At larger text sizes that takes more room.",
+                "**Hide farming goals in All:** turn off **Show farming goals in All** in the **...** menu or Settings. A line says how many are hidden, with **Show** to bring them back. **Farming**, search and the popup still show them.",
+                "**Icons on folded zones:** in **All**, a folded zone shows an icon for each kind of task inside. Point at one to see how many.",
+            } },
+            { title = "Improved", items = {
+                "**An empty list** says how to add your first task in one line. The three example tasks are gone.",
+                "**Names that don't fit:** in **Two pages**, point at a cut-off place to see its full name. In a narrow **Filter** or **Side tabs** window, the line saying where you are gets shorter instead of being cut off.",
+                "**Resizing the list** is steady: clicking its corner no longer changes its size, and a double-click goes straight to the default size.",
+                "**The popup gets wider** with larger text, as task cards do.",
+                "**The popup stays open when you press Escape**, as the list does. Close it with its X or **Dismiss**, or turn on **Escape closes the popup** in Settings > Arrival popup.",
+                "**Export tasks...** and **Import tasks...** are in the **...** menu at the top of the list now, not in Settings. **Show what's new after an update** is in the What's new window, which opens from the bottom of Settings.",
+            } },
+        },
+    },
+    {
         version = "v0.6.0",
         sections = {
             { title = "New", items = {

@@ -187,7 +187,7 @@ def install_snd(tag, sha):
 def run_tests():
     lua = shutil.which("lua5.1") or shutil.which("lua")
     if lua:
-        commands = [[lua, "tests/run.lua"], [lua, "tests/smoke.lua"]]
+        commands = [[lua, "tests/run.lua"], [lua, "tests/smoke.lua"], [lua, "tests/skins.lua"]]
     else:
         commands = [[sys.executable, "tools/test.py"]]
     for command in commands:

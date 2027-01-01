@@ -12,18 +12,20 @@
 -- task" brings up a box for a new one where you are.
 local _, ns = ...
 local app, Kit, Groups, Places, TaskRow = ns.app, ns.Kit, ns.Groups, ns.Places, ns.TaskRow
-local TaskCard = ns.TaskCard
+local TaskCard, Native = ns.TaskCard, ns.Native
 
 local Popup = { ids = {}, rows = {}, headers = {}, nearbyIDs = {}, placed = {} }
 ns.Popup = Popup
 
-local WIDTH = 320
+-- At the default text size; larger text gets a wider popup.
+local WIDTH, MAX_WIDTH = 320, 440
 local PAD = Kit.PAD
 local MAX_HERE, MAX_ROWS = 6, 10 -- rows for tasks here; rows in all
 local INDENT, CHECK, GAP = TaskRow.GRID.INDENT, TaskRow.GRID.CHECK, TaskRow.GRID.GAP
 local HEADER, HEADER_GAP, FOLD = 20, 6, 24
 local BAND_ALPHA = 0.10
 local INPUT, BUTTON = 24, 24
+local PLATE_UNDER = 6
 -- Where the popup opens until it's dragged: center at 66% of the screen's
 -- width and 70% of its height (measured from the bottom).
 local DEFAULT_CENTER = { 0.66, 0.7 }
@@ -39,7 +41,8 @@ local SAMPLE_NEARBY = {
 function Popup:Build()
     if self.frame then return self.frame end
     local f = Kit.Window('WanderlistPopup', WIDTH, 160,
-        { x = 'popupX', y = 'popupY', moved = 'popupMoved', default = DEFAULT_CENTER })
+        { x = 'popupX', y = 'popupY', moved = 'popupMoved', default = DEFAULT_CENTER,
+          escape = 'popupEscapeCloses', title = 'To do here' })
     self.frame = f
     self.cardHost = { frame = f, popup = self, onChange = function() self:Render() end }
 
@@ -47,20 +50,18 @@ function Popup:Build()
     f.where:SetPoint('TOPLEFT', PAD, -PAD)
     f.where:SetText('To do here')
 
-    f.title = Kit.Text(f, 'heading', 'accent')
+    f.title = Kit.Text(f, 'heading', 'heading')
     f.title:SetPoint('TOPLEFT', f.where, 'BOTTOMLEFT', 0, -4)
-    f.title:SetWidth(WIDTH - PAD * 2)
     f.title:SetWordWrap(false)
 
     f.body = CreateFrame('Frame', nil, f)
     f.body:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
-    f.body:SetSize(WIDTH - PAD * 2, 1)
+    f.body:SetHeight(1)
 
     f.more = Kit.Text(f.body, 'muted', 'muted')
 
     f.empty = Kit.Text(f.body, 'body', 'muted')
     f.empty:SetPoint('TOPLEFT', 0, 0)
-    f.empty:SetWidth(WIDTH - PAD * 2)
     f.empty:SetText('Nothing to do here yet.')
 
     f.fold = CreateFrame('Button', nil, f.body)
@@ -100,7 +101,7 @@ function Popup:Build()
     end)
     input:Hide()
     f.addTask = Kit.Button(f, { label = 'Add a task', variant = 'link', onClick = function() self:SetAdding(true) end })
-    f.addTask:SetPoint('BOTTOMLEFT', PAD - f.addTask.sizeSpec.pad, PAD)
+    Kit.PlaceLink(f.addTask, 'BOTTOMLEFT', f, 'BOTTOMLEFT', PAD, PAD)
 
     f.dismiss = Kit.Button(f, { label = 'Dismiss', width = 84, onClick = function() f:Hide() end })
     f.dismiss:SetPoint('BOTTOMRIGHT', -PAD, PAD)
@@ -142,7 +143,8 @@ function Popup:Row(index)
     return row
 end
 
--- A section name for tasks elsewhere in the zone: a tinted band, no button.
+-- A section name for tasks elsewhere in the zone: a tinted band, or the game's
+-- stripe, and no button.
 function Popup:Header(index)
     local header = self.headers[index]
     if header then return header end
@@ -151,7 +153,7 @@ function Popup:Header(index)
     header.band = header:CreateTexture(nil, 'BACKGROUND')
     Kit.Tint(header.band, 'accent', BAND_ALPHA)
     header.band:SetAllPoints(header)
-    header.name = Kit.Text(header, 'emphasis', 'accent')
+    header.name = Kit.Text(header, 'emphasis', 'heading')
     header.name:SetPoint('LEFT', INDENT, 0)
     header.name:SetPoint('RIGHT', -INDENT, 0)
     header.name:SetJustifyV('MIDDLE')
@@ -251,6 +253,33 @@ function Popup:ListCopy(id, copyID)
     end
 end
 
+-- The place's name under what the window is for, which the game's frame has on
+-- its title strip, with the name on a plate. Returns how far down the tasks start.
+function Popup:PlaceHeader()
+    local f, framed = self.frame, Kit.Framed()
+    local plated = framed and Kit.Plated()
+    f.where:SetShown(not framed)
+    f.title:SetShown(not plated)
+    f.title:ClearAllPoints()
+    f.body:ClearAllPoints()
+    if plated and not f.plate then f.plate = Kit.Plate(f) end
+    if f.plate then f.plate:SetShown(plated) end
+    if plated then
+        f.plate.name:SetText(f.title:GetText())
+        f.plate:SetPoint('TOPLEFT', PAD, -Kit.Top(f))
+        f.plate:Fit(f:GetWidth() - PAD * 2)
+        f.body:SetPoint('TOPLEFT', f.plate, 'BOTTOMLEFT', 0, -PLATE_UNDER)
+        return Kit.Top(f) + f.plate:GetHeight() + PLATE_UNDER
+    end
+    f.body:SetPoint('TOPLEFT', f.title, 'BOTTOMLEFT', 0, -8)
+    if framed then
+        f.title:SetPoint('TOPLEFT', PAD, -Kit.Top(f))
+        return Kit.Top(f) + f.title:GetStringHeight() + 8
+    end
+    f.title:SetPoint('TOPLEFT', f.where, 'BOTTOMLEFT', 0, -4)
+    return PAD + f.where:GetStringHeight() + 4 + f.title:GetStringHeight() + 8
+end
+
 function Popup:Render()
     local f = self.frame
     if not f or not f:IsShown() then return end
@@ -268,7 +297,15 @@ function Popup:Render()
     local state = ns.hereState:Read()
     local label = self.preview and 'Preview' or state.label:match('^(.-), ') or state.label
     f.title:SetText(label ~= '' and Kit.Escape(label) or 'Where you are')
-    f.where:SetText((#tasks == 0 and #sections > 0) and 'To do nearby' or 'To do here')
+    local what = (#tasks == 0 and #sections > 0) and 'To do nearby' or 'To do here'
+    f.where:SetText(what)
+    f.strip:SetText(what)
+    f:SetWidth(Kit.WidthForText(WIDTH, MAX_WIDTH))
+    local width = f:GetWidth() - PAD * 2
+    f.title:SetWidth(width)
+    f.body:SetWidth(width)
+    f.empty:SetWidth(width)
+    local top = self:PlaceHeader()
 
     -- The hint names where a new task would be pinned.
     local place = not self.preview and ns.CaptureHere() or nil
@@ -277,7 +314,6 @@ function Popup:Render()
     f.addTask:SetEnabled(not self.preview)
     Kit.UpdatePlaceholder(f.input)
 
-    local width = WIDTH - PAD * 2
     local y, openHere, openNearby, rowCount, hidden = 0, 0, 0, 0, 0
     local function addRow(task)
         rowCount = rowCount + 1
@@ -313,7 +349,7 @@ function Popup:Render()
         y = y + FOLD
     end
 
-    local headerCount = 0
+    local headerCount, plated = 0, Kit.Plated()
     for _, section in ipairs((#tasks == 0 or self.unfolded) and sections or {}) do
         local room = MAX_ROWS - rowCount
         if room > 0 then
@@ -323,9 +359,13 @@ function Popup:Render()
             header:ClearAllPoints()
             header:SetPoint('TOPLEFT', 0, -y)
             header:SetWidth(width)
+            header:SetHeight(plated and Kit.HeadingHeight('stripe') or HEADER)
+            Native.SetHeading(header, plated and 'stripe' or nil, header:GetHeight())
+            Kit.SetTint(header.band, plated and 0 or BAND_ALPHA)
+            Kit.Font(header.name, plated and 'body' or 'emphasis')
             header.name:SetText(Kit.Escape(section.name))
             header:Show()
-            y = y + HEADER
+            y = y + header:GetHeight()
         end
         for index, task in ipairs(section.tasks) do
             if index <= room then addRow(task) else hidden = hidden + 1 end
@@ -346,7 +386,6 @@ function Popup:Render()
     if empty then y = f.empty:GetStringHeight() + 6 end
     f.body:SetHeight(math.max(1, y))
 
-    local top = PAD + f.where:GetStringHeight() + 4 + f.title:GetStringHeight() + 8
     self:FitHeight(top + y + 12 + (f.input:IsShown() and INPUT + 12 or 0) + BUTTON + PAD)
 
     -- Everything here checked off (or, when nothing's here, everything

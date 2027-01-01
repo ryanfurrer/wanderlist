@@ -3,7 +3,7 @@
     pip install lupa
     python tools/test.py
 
-Equivalent to running `lua tests/run.lua && lua tests/smoke.lua` from the repo root.
+Equivalent to running `lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua` from the repo root.
 """
 import os
 import sys
@@ -14,7 +14,7 @@ except ImportError:
     sys.exit("lupa is not installed: pip install lupa")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = sys.argv[1:] or ["tests/run.lua", "tests/smoke.lua"]
+FILES = sys.argv[1:] or ["tests/run.lua", "tests/smoke.lua", "tests/skins.lua"]
 
 os.chdir(ROOT)
 failed = False

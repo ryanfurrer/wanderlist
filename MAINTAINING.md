@@ -107,4 +107,5 @@ These are also in [AGENTS.md](AGENTS.md), for anyone (or any AI) editing the cod
 - Every game map call goes through `Wanderlist/Locator.lua`, so an API change
   means fixing one file.
 - `Wanderlist/Data/Areas.lua` is generated. Never edit it by hand.
-- Every new flow gets a smoke test step in `tests/smoke.lua`.
+- Every new flow gets a smoke test step in `tests/smoke.lua`, and every new window a
+  line in `tests/skins.lua`.

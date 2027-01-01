@@ -16,5 +16,7 @@ jobs:
         run: lua5.1 tests/run.lua
       - name: Smoke test
         run: lua5.1 tests/smoke.lua
+      - name: Skin changes
+        run: lua5.1 tests/skins.lua
       - name: In-game changelog matches CHANGELOG.md
         run: python3 tools/build-changelog.py --check

@@ -3,7 +3,7 @@
 -- in the window and picks what's shown, one way per windowLayout setting.
 local _, ns = ...
 local app, Kit, Match, Groups, Places, Due, Views = ns.app, ns.Kit, ns.Match, ns.Groups, ns.Places, ns.Due, ns.Views
-local TaskRow, TaskCard = ns.TaskRow, ns.TaskCard
+local TaskRow, TaskCard, Native = ns.TaskRow, ns.TaskCard, ns.Native
 
 local List = { rows = {}, headers = {}, selected = {}, settling = {}, shownAt = {}, kind = 'all', page = 'here' }
 ns.List = List
@@ -24,14 +24,15 @@ local HEADER, SECTION_GAP = 24, 6
 --   8   inside a section: the expand arrow and the task checkboxes (CHECK wide)
 --   34  section names and task text (INDENT + CHECK + GAP)
 -- On the right, a section's + and a row's arrow share a column, 4 in from the
--- band so their icons are centered 16 in. The scrollbar takes BAR from the
--- right edge only while it's showing.
+-- band so their icons are centered 16 in. The scrollbar takes Kit.BarRoom()
+-- from the right edge only while it's showing.
+-- Forever's plates: above one, under it, and before a name with no arrow.
+local PLATE_GAP, PLATE_UNDER, PLATE_PAD = 14, 4, 20
 local INDENT, CHECK, GAP = TaskRow.GRID.INDENT, TaskRow.GRID.CHECK, TaskRow.GRID.GAP
 local TEXT_X = INDENT + CHECK + GAP
 local ACTION, ACTION_INSET = Kit.MORE_WIDTH, Kit.MORE_INSET
 -- Counts end just left of that column.
 local COUNT_INSET = TaskRow.GRID.COUNT_INSET
-local BAR = 14
 -- The new-task card: above it, inside it, between its lines, its buttons.
 local CARD_GAP, CARD_PAD, CARD_LINE, FORM_GAP, FORM_BUTTON = 6, 8, 6, 6, 64
 local FIELD = 24
@@ -41,9 +42,11 @@ local CARD_ALPHA = 0.08
 local GLIDE, SETTLE, UNDO_DONE, UNDO_DELETE = 0.2, 0.4, 8, 20
 -- How long the hidden goals' line says one was added.
 local ADDED = 8
+-- Between that line's button and Select, where they share a row.
+local MERGED_GAP = 16
 -- What the parts are spaced by, for UI/ListLayouts.lua.
 List.GRID = {
-    PAD = PAD, INDENT = INDENT, GAP = GAP, BAR = BAR, TOOLBAR = 24,
+    PAD = PAD, INDENT = INDENT, GAP = GAP, TOOLBAR = 24,
     WIDTH = WIDTH, HEIGHT = HEIGHT, MIN = MIN, MAX = MAX,
 }
 -- Weeks offered under "Due later" in a task's menu, after the next seven days.
@@ -65,7 +68,7 @@ function List:Build()
         {
             x = 'listX', y = 'listY', moved = 'listMoved', default = DEFAULT_CENTER,
             width = 'listWidth', height = 'listHeight', min = MIN, max = MAX,
-            escape = 'listEscapeCloses',
+            escape = 'listEscapeCloses', title = 'Wanderlist',
         })
     self.frame = f
     -- Sections and rows are laid out for the width, so redo them on a resize.
@@ -74,17 +77,16 @@ function List:Build()
     -- The title and the "You are in" line get explicit sizes: everything
     -- below hangs off them, and at login their fonts may not be ready, which
     -- left the form and list stuck in the window's middle until it moved.
-    f.title = Kit.Text(f, 'heading', 'accent')
+    f.title = Kit.Text(f, 'heading', 'heading')
     f.title:SetHeight(TITLE_H)
     f.title:SetWordWrap(false)
     f.title:SetText('Wanderlist')
 
     f.more = Kit.Button(f, {
         label = '...', variant = 'ghost', size = 'icon',
-        tooltip = { 'More', 'Add quests, change the window layout, or open settings.' },
+        tooltip = { 'More', 'Add quests, export or import tasks, change the window layout, or open settings.' },
         onClick = function(button) self:OpenWindowMenu(button) end,
     })
-    f.more:SetPoint('RIGHT', f.close, 'LEFT', -2, 0)
 
     f.here = Kit.Text(f, 'muted', 'muted')
     f.here:SetWordWrap(false)
@@ -137,7 +139,7 @@ function List:Build()
     Kit.Focusable(f.add):SetScript('OnTabPressed', tab)
 
     -- Location combobox: type to search, Down/Up to browse, Enter to pick.
-    f.whereName = Kit.Text(card, 'muted', 'muted')
+    f.whereName = Kit.Text(card, 'muted', 'label')
     f.whereName:SetText('Where')
     local location = Kit.Input(card, 'locationField', 80)
     f.location = location
@@ -207,7 +209,7 @@ function List:Build()
     f.select = Kit.Button(f.toolbar, {
         label = 'Select', variant = 'link', size = 'sm', onClick = function() self:SetSelecting(not self.selecting) end,
     })
-    f.select:SetPoint('RIGHT', f.select.sizeSpec.pad, 0)
+    Kit.PlaceLink(f.select, 'RIGHT', f.toolbar, 'RIGHT', 0, 0)
     f.tally = Kit.Text(f.toolbar, 'muted', 'muted')
     f.tally:SetPoint('LEFT')
     f.tally:SetJustifyV('MIDDLE')
@@ -241,12 +243,12 @@ function List:Build()
         tooltip = { 'Show farming goals in All', 'To hide them again, use the ... menu at the top.' },
         onClick = function() Kit.Check(app:Set('farmingInAll', true)) end,
     })
-    goals.show:SetPoint('TOPRIGHT', goals.show.sizeSpec.pad, 0)
+    Kit.PlaceLink(goals.show, 'TOPRIGHT', goals, 'TOPRIGHT', 0, 0)
     goals.text = Kit.Text(goals, 'muted', 'muted')
     goals:Hide()
 
     self.scroller = Kit.Scroller(f)
-    self.scroller.onWheel = function()
+    self.scroller.bar.onStep = function()
         Kit.FinishTween('list')
         Kit.StopTween('list-scroll')
     end
@@ -254,10 +256,11 @@ function List:Build()
     f.elsewhere:SetText('Elsewhere')
     f.elsewhere:Hide()
 
+    f.nothingHere = Kit.Text(self.scroller.content, 'body', 'muted')
+    f.nothingHere:Hide()
+
     f.empty = Kit.Text(self.scroller.content, 'body', 'muted')
     f.empty:SetPoint('TOPLEFT', 0, -4)
-    self.examples = {}
-    for index, example in ipairs(List.EXAMPLES) do self.examples[index] = self:ExampleRow(example) end
     -- The first line of the Done section, while it's open.
     local cleanup = CreateFrame('Frame', nil, self.scroller.content)
     f.cleanup = cleanup
@@ -265,7 +268,7 @@ function List:Build()
     cleanup.delete = Kit.Button(cleanup, {
         label = 'Delete done', variant = 'link', size = 'sm', onClick = function() self:DeleteTasks(self.doneIDs) end,
     })
-    cleanup.delete:SetPoint('RIGHT', cleanup.delete.sizeSpec.pad - INDENT, 0)
+    Kit.PlaceLink(cleanup.delete, 'RIGHT', cleanup, 'RIGHT', -INDENT, 0)
     cleanup.note = Kit.Text(cleanup, 'muted', 'muted')
     cleanup.note:SetPoint('LEFT', TEXT_X, 0)
     cleanup.note:SetPoint('RIGHT', cleanup.delete, 'LEFT', 0, 0)
@@ -285,62 +288,6 @@ function List:Build()
     f:HookScript('OnShow', function() self:Activate() end)
     f:HookScript('OnHide', function() self:Deactivate() end)
     return f
-end
-
----------------------------------------------------------------- first tasks
-
--- Offered while the list is empty: each fills in the box, so the first task
--- shows how the rest are made. place(): where it's for.
-List.EXAMPLES = {
-    { text = 'Buy a drink at the inn', note = 'For the zone you are in', place = function() return (ns.Locator.Capture('zone')) end },
-    { text = 'Gather 40 Copper Ore', note = 'Counts what is in your bags' },
-    { text = 'Deposit gold', note = 'For any bank', place = function() return ns.Services.Place('bank') end },
-}
-
-function List:ExampleRow(example)
-    local row = CreateFrame('Button', nil, self.scroller.content)
-    row:RegisterForClicks('LeftButtonUp')
-    row:SetScript('OnClick', function() self:TryExample(example) end)
-    row.band = row:CreateTexture(nil, 'BACKGROUND')
-    Kit.Tint(row.band, 'text', 0)
-    row.band:SetAllPoints(row)
-    row:SetScript('OnEnter', function() Kit.SetTint(row.band, 0.06) end)
-    row:SetScript('OnLeave', function() Kit.SetTint(row.band, 0) end)
-    row.icon = Kit.Icon(row, 14, 'accent')
-    row.icon:Set(Kit.ICONS.plus, '+')
-    row.text = Kit.Text(row, 'body', 'text')
-    row.text:SetText(example.text)
-    row.note = Kit.Text(row, 'muted', 'muted')
-    row.note:SetPoint('TOPLEFT', row.text, 'BOTTOMLEFT', 0, -3)
-    row.note:SetText(example.note)
-    row:Hide()
-    return row
-end
-
-function List:TryExample(example)
-    local input = self.frame.input
-    self:SetDraftPlace(example.place and example.place() or nil)
-    input:SetText(example.text)
-    input:SetFocus()
-    self:UpdateForm()
-end
-
-function List:LayoutExamples(width, y)
-    for _, row in ipairs(self.examples) do
-        row:ClearAllPoints()
-        row:SetPoint('TOPLEFT', 0, -y)
-        row:SetWidth(width)
-        row.text:SetWidth(width - TEXT_X - INDENT)
-        row.note:SetWidth(width - TEXT_X - INDENT)
-        local textY, iconY = Kit.FirstLineOffsets(row.text, 14)
-        row.text:SetPoint('TOPLEFT', TEXT_X, -(textY + 6))
-        row.icon:SetPoint('TOPLEFT', INDENT + 2, -(iconY + 6))
-        local height = 6 + textY + row.text:GetStringHeight() + 3 + row.note:GetStringHeight() + 6
-        row:SetHeight(height)
-        row:Show()
-        y = y + height
-    end
-    return y
 end
 
 ---------------------------------------------------------------- tasks
@@ -452,12 +399,21 @@ local KIND_ICON, KIND_GAP = 18, 8
 -- or collapse; the + starts a new task in that zone.
 --   v Stormwind City                    You are here   3   +
 --   > Duskwood                                   ! $   2   +
+-- Forever names its groups (To do here, Elsewhere, Done) on the character panel's
+-- plates instead, and zones on quiet rows with its stripe.
 local BAND_ALPHA, BAND_HOVER_ALPHA, BAND_FLASH_ALPHA = 0.10, 0.18, 0.40
 local FLASH_SECONDS = 1.2
 
 -- on: whether the mouse is on the header or its + button.
-local function hoverHeader(header, on)
-    Kit.SetTint(header.band, on and BAND_HOVER_ALPHA or header.restAlpha or BAND_ALPHA)
+local function hoverHeader(header, on, flash)
+    local lit = header.plated and (header.folds and on or flash) or false
+    if header.light then header.light:Set(lit and not header.onPlate and 1 or 0) end
+    Native.SetPlateLight(header, lit and header.onPlate)
+    if header.plated then
+        Kit.SetTint(header.band, 0)
+    else
+        Kit.SetTint(header.band, flash and BAND_FLASH_ALPHA or on and BAND_HOVER_ALPHA or header.restAlpha or BAND_ALPHA)
+    end
     header.add:SetShown(header.canAdd == true and not List.selecting and on)
 end
 
@@ -466,7 +422,9 @@ function List:Header(index)
     if header then return header end
     header = CreateFrame('Button', nil, self.scroller.content)
     header:RegisterForClicks('LeftButtonUp')
-    header:SetScript('OnClick', function(button) self:ToggleSection(button.key) end)
+    header:SetScript('OnClick', function(button)
+        if button.folds then self:ToggleSection(button.key) end
+    end)
     header:SetHeight(HEADER)
 
     header.band = header:CreateTexture(nil, 'BACKGROUND')
@@ -480,6 +438,7 @@ function List:Header(index)
         tooltip = { 'Add a task here', function()
             local section = self.sectionByKey and self.sectionByKey[header.key]
             if not section or section.key == Groups.NONE then return 'Start a new task with no location.' end
+            if section.key == Views.HERE then return 'Start a new task in ' .. section.zone .. '.' end
             if section.any then
                 local place = Groups.SectionPlace(section)
                 return place and 'Start a new task for ' .. place.label:gsub('^Any ', 'any ') .. '.' or 'Start a new task.'
@@ -493,14 +452,14 @@ function List:Header(index)
     header.add:HookScript('OnLeave', function() hoverHeader(header, header:IsMouseOver()) end)
 
     -- The arrow is centered over the task checkboxes below it.
-    header.toggle = Kit.Icon(header, 14, 'accent')
+    header.toggle = Kit.Icon(header, 14, 'soft')
     -- While selecting, a box in its place selects the whole section.
     header.pick = Kit.Checkbox(header, 'pickSection', function(box)
         self:SelectSection(header.key, box:GetChecked() and true or false)
     end)
     header.pick:Hide()
 
-    header.count = Kit.Text(header, 'muted', 'muted')
+    header.count = Kit.Text(header, 'muted', 'count')
     header.count:SetPoint('RIGHT', -COUNT_INSET, 0)
     header.count:SetJustifyH('RIGHT')
     header.count:SetJustifyV('MIDDLE')
@@ -509,7 +468,7 @@ function List:Header(index)
     header.hereLabel:SetPoint('RIGHT', header.count, 'LEFT', -12, 0)
     header.hereLabel:SetJustifyV('MIDDLE')
 
-    header.name = Kit.Text(header, 'emphasis', 'accent')
+    header.name = Kit.Text(header, 'emphasis', 'heading')
     header.name:SetJustifyV('MIDDLE')
     header.name:SetWordWrap(false)
 
@@ -530,7 +489,9 @@ function List:HeaderNote(header)
     local note = CreateFrame('Button', nil, header)
     note:SetHeight(HEADER)
     note:RegisterForClicks('LeftButtonUp')
-    note:SetScript('OnClick', function() self:ToggleSection(header.key) end)
+    note:SetScript('OnClick', function()
+        if header.folds then self:ToggleSection(header.key) end
+    end)
     note:SetScript('OnEnter', function() hoverHeader(header, true) end)
     note:SetScript('OnLeave', function() hoverHeader(header, header:IsMouseOver()) end)
     Kit.Tooltip(note, function() return note.tip end)
@@ -557,6 +518,7 @@ function List:LayoutKinds(header, kinds, width)
     header.moreKinds:Hide()
     header.unshownKinds = nil
     if #kinds == 0 then return end
+    header.moreKinds:SetHeight(header:GetHeight())
     local count = header.count
     local digits = count:GetStringWidth() / math.max(1, #count:GetText())
     local right = COUNT_INSET + math.ceil(math.max(count:GetStringWidth(), digits * 2)) + KIND_GAP
@@ -586,6 +548,7 @@ function List:LayoutKinds(header, kinds, width)
     end
     for index = fits, 1, -1 do
         local note = self:KindNote(header, index)
+        note:SetHeight(header:GetHeight())
         note.icon:Set(Kit.KindIcon(kinds[index].kind))
         note.tip = texts[index]
         note:ClearAllPoints()
@@ -595,8 +558,60 @@ function List:LayoutKinds(header, kinds, width)
     end
 end
 
+-- In Forever: 'plate' or 'stripe' for the art behind a header, which grows with
+-- the text size, 'row' for neither, or nil in the other skins. A plate's name is
+-- centered while there's room between its arrow and its count.
+local function dressHeader(header, section, kind, width)
+    local plated = kind ~= nil
+    if header.plated ~= plated then
+        header.plated = plated
+        Kit.Font(header.name, plated and 'body' or 'emphasis')
+    end
+    if plated and not header.light then header.light = Kit.Light(header, 'row') end
+    header.onPlate = kind == 'plate'
+    local height = plated and Kit.HeadingHeight(kind) or HEADER
+    header:SetHeight(height)
+    Native.SetHeading(header, kind ~= 'row' and kind or nil, height)
+    header.name:SetJustifyH('LEFT')
+    -- On a plate, the + sits as far in as the arrow, clear of the plate's end.
+    local raise = header.onPlate and Kit.PLATE_RAISE or 0
+    local action = header.onPlate and Kit.PlateArrow(height) or ACTION_INSET + ACTION / 2
+    local countInset = header.onPlate and math.max(COUNT_INSET, action + ACTION / 2) or COUNT_INSET
+    header.add:SetPoint('RIGHT', ACTION / 2 - action, raise)
+    header.count:SetPoint('RIGHT', -countInset, raise)
+    if kind == nil then return end
+    if kind ~= 'plate' then
+        -- Your zone's whole name matters more than "You are here", which is also at the top.
+        local room = width - TEXT_X - COUNT_INSET - header.count:GetStringWidth() - header.hereLabel:GetStringWidth() - 20
+        if section.here and header.name:GetStringWidth() > room then
+            header.hereLabel:Hide()
+            header.name:SetPoint('RIGHT', header.count, 'LEFT', -8, 0)
+        end
+        return
+    end
+    local arrow = Kit.PlateArrow(height)
+    header.toggle:SetPoint('CENTER', header, 'LEFT', arrow, Kit.PLATE_RAISE)
+    header.pick:SetPoint('LEFT', header, 'LEFT', arrow - CHECK / 2 + 3, Kit.PLATE_RAISE)
+    local left = header.folds and arrow + CHECK or PLATE_PAD
+    local right = countInset + math.ceil(header.count:GetStringWidth()) + 8
+    if header.hereLabel:IsShown() then
+        local noted = right + math.ceil(header.hereLabel:GetStringWidth()) + 8
+        if header.name:GetStringWidth() <= width - left - noted then right = noted else header.hereLabel:Hide() end
+    end
+    local side = math.max(left, right)
+    header.name:ClearAllPoints()
+    if header.name:GetStringWidth() <= width - side * 2 then
+        header.name:SetJustifyH('CENTER')
+        header.name:SetPoint('LEFT', side, Kit.PLATE_RAISE)
+        header.name:SetPoint('RIGHT', -side, Kit.PLATE_RAISE)
+    else
+        header.name:SetPoint('LEFT', left, Kit.PLATE_RAISE)
+        header.name:SetPoint('RIGHT', -right, Kit.PLATE_RAISE)
+    end
+end
+
 -- The name fills the space up to the note ("You are here", if shown) or the count.
-local function layoutHeader(header, section, indent)
+local function layoutHeader(header, section, indent, kind, width)
     local note = section.here and 'You are here' or section.repeats and ns.Schedule.ResetsIn(section.repeats)
     header.hereLabel:SetText(note or '')
     header.hereLabel:SetShown(note ~= nil)
@@ -608,7 +623,9 @@ local function layoutHeader(header, section, indent)
     header.name:SetPoint('LEFT', header, 'LEFT', indent + CHECK + GAP, 0)
     header.name:SetPoint('RIGHT', note and header.hereLabel or header.count, 'LEFT', -8, 0)
     header.restAlpha = section.bare and 0 or BAND_ALPHA
-    header.canAdd = section.repeats == nil
+    header.canAdd = section.repeats == nil and not section.apart and not section.finished
+        and (section.key ~= Views.HERE or section.zone ~= '')
+    dressHeader(header, section, kind, width)
     hoverHeader(header, header:IsMouseOver())
 end
 
@@ -678,6 +695,8 @@ function List:Render()
     else
         sections[#sections + 1] = self:DoneSection(all, here)
     end
+    self.plated = Kit.Plated() and self.layoutID == 'here' and not found and not nothing and self.kind ~= 'farming'
+    if self.framed ~= Kit.Framed() then self:PlaceHeader() end
     self:FitHeader()
     self:LayoutForm()
     self.tally, self.hasTasks = tally, #all > 0 and not (found and nothing)
@@ -704,27 +723,25 @@ function List:Render()
             f.empty:SetWidth(width)
             y = 4 + f.empty:GetStringHeight() + 8
             if elsewhere then
-                f.searchAll:ClearAllPoints()
-                f.searchAll:SetPoint('TOPLEFT', -f.searchAll.sizeSpec.pad, -y)
+                Kit.PlaceLink(f.searchAll, 'TOPLEFT', self.scroller.content, 'TOPLEFT', 0, -y)
                 y = y + f.searchAll:GetHeight()
             end
         end
         return self:LayoutSections(sections, width, y)
     end
     local width = self:FitScroller(false)
+    self.bars = TaskRow.Arrange(width - Kit.BarRoom(), self.bars and self.bars.place)
     local y = layOut(width)
     if y > (self.scroller.scroll:GetHeight() or 0) then
         width = self:FitScroller(true)
         y = layOut(width)
     end
-    if #all == 0 then y = self:LayoutExamples(width, y) else
-        for _, row in ipairs(self.examples) do row:Hide() end
-    end
     self.scroller:SetContentHeight(y, width)
     self:UpdateToolbar()
     -- The line about hidden goals moves the whole list, so tasks slide from where
     -- they were on screen.
-    local above, before = f.goals:IsShown() and f.goals:GetHeight() or 0, self.goalsHeight or 0
+    local apart = f.goals:IsShown() and not self.goalsMerged
+    local above, before = apart and f.goals:GetHeight() or 0, self.goalsHeight or 0
     self.goalsHeight = above
     for key, at in pairs(shownAt) do shownAt[key] = at - (above - before) end
     self:Glide(gliding and shownAt or nil, above > 0 and before == 0)
@@ -788,7 +805,7 @@ function List:ShowOpened()
     self.justOpened = nil
     local header = key and self:IsOpen(key) and self.headerByKey[key]
     if not header then return end
-    local bottom = header.y + HEADER
+    local bottom = header.y + header:GetHeight()
     for _, row in ipairs(self.rows) do
         if row:IsShown() and row.sectionKey == key then bottom = math.max(bottom, row.y + row:GetHeight()) end
     end
@@ -805,16 +822,64 @@ end
 -- places, by ID (Views.Goals). finished:
 -- the Done section. y: where to start.
 function List:LayoutSections(sections, width, y)
-    local rowCount, headerCount = 0, 0
+    local rowCount, headerCount, zones = 0, 0, 0
     local items, keys = {}, {}
-    local cleanup = self.frame.cleanup
+    local cleanup, plated = self.frame.cleanup, Kit.Plated()
     self.frame.elsewhere:Hide()
+    self.frame.nothingHere:Hide()
     cleanup:Hide()
     self.headerByKey, self.order = {}, {}
-    for _, section in ipairs(sections) do
+    local spare = 0
+    local function abovePlate()
+        if y > 0 then y = y + PLATE_GAP - spare end
+    end
+    -- A plate that names what's under it, and doesn't fold.
+    local function plate(section, name, count)
+        headerCount = headerCount + 1
+        local header = self:Header(headerCount)
+        abovePlate()
+        header.key, header.y, header.folds = section.key, y, false
+        header:SetWidth(width)
+        header:ClearAllPoints()
+        header:SetPoint('TOPLEFT', 0, -y)
+        header.toggle:Hide()
+        header.pick:Hide()
+        header.name:SetText(name)
+        header.count:SetText(tostring(count))
+        layoutHeader(header, section, INDENT, 'plate', width)
+        self:LayoutKinds(header, {}, width)
+        header:Show()
+        items[#items + 1] = { frame = header, key = 'plate ' .. section.key, y = y, height = header:GetHeight() }
+        y = y + header:GetHeight() + PLATE_UNDER
+        spare = 0
+    end
+    if self.plated then
+        local first = sections[1]
+        local here = first and first.key == Views.HERE and first or { key = Views.HERE, zone = self:HereNow().zone, tasks = {}, open = 0 }
+        self.sectionByKey[Views.HERE] = here
+        plate(here, 'To do here', here.open)
+        if #here.tasks == 0 then
+            local note = self.frame.nothingHere
+            note:SetText(self:NothingText(' here'))
+            note:SetWidth(width - INDENT * 2)
+            note:ClearAllPoints()
+            note:SetPoint('TOPLEFT', INDENT, -y)
+            note:Show()
+            items[#items + 1] = { frame = note, key = 'nothing here', y = y, height = note:GetStringHeight() }
+            y = y + note:GetStringHeight()
+        end
+    end
+    for index, section in ipairs(sections) do
         self.sectionByKey[section.key] = section
         local open = section.plain or self:IsOpen(section.key)
-        if section.heading then
+        if section.heading and plated then
+            local name, count = section.heading, #section.tasks
+            if name == true then
+                name, count = 'Elsewhere', 0
+                for at = index, #sections do count = count + sections[at].open end
+            end
+            plate({ key = '#' .. name, apart = true }, name, count)
+        elseif section.heading then
             local heading = self.frame.elsewhere
             heading:SetText(section.heading == true and 'Elsewhere' or section.heading)
             y = y + (y > 0 and SECTION_GAP or 0)
@@ -825,12 +890,20 @@ function List:LayoutSections(sections, width, y)
             items[#items + 1] = { frame = heading, key = 'elsewhere', y = y, height = height }
             y = y + height + SECTION_GAP
         end
-        if section.finished and y > 0 then y = y + SECTION_GAP * 2 end
+        local kind
+        if plated then
+            kind = (section.finished or section.repeats) and 'plate' or 'stripe'
+            if kind == 'stripe' and not section.plain then
+                zones = zones + 1
+                if self.layout.foldsElsewhere and zones % 2 == 0 then kind = 'row' end
+            end
+        end
+        if kind == 'plate' and not section.plain then abovePlate() end
+        if section.finished and not plated and y > 0 then y = y + SECTION_GAP * 2 end
         if not section.plain then
             headerCount = headerCount + 1
             local header = self:Header(headerCount)
-            header.key = section.key
-            header.y = y
+            header.key, header.y, header.folds = section.key, y, true
             self.headerByKey[section.key] = header
             header:SetWidth(width)
             header:ClearAllPoints()
@@ -842,12 +915,12 @@ function List:LayoutSections(sections, width, y)
             header.toggle:SetShown(not self.selecting)
             header.pick:SetShown(self.selecting == true)
             if self.selecting then header.pick:SetChecked(self:SectionPicked(section)) end
-            layoutHeader(header, section, INDENT)
+            layoutHeader(header, section, INDENT, kind, width)
             local folded = not open and not section.finished and self:View() == 'all'
             self:LayoutKinds(header, folded and Views.KindsIn(section.tasks) or {}, width)
             header:Show()
-            items[#items + 1] = { frame = header, key = 'section ' .. section.key, y = y, height = HEADER }
-            y = y + HEADER
+            items[#items + 1] = { frame = header, key = 'section ' .. section.key, y = y, height = header:GetHeight() }
+            y = y + header:GetHeight() + (kind == 'plate' and open and PLATE_UNDER or 0)
         end
         if section.finished and open and #self.doneIDs > 0 and not self.selecting then
             local staying = #section.tasks - #self.doneIDs
@@ -881,11 +954,13 @@ function List:LayoutSections(sections, width, y)
                 y = y + height
             end
         end
+        local gap = section.bare and 2 or 4 + SECTION_GAP
         if open then
-            y = y + SECTION_GAP
-        else
-            y = y + (section.bare and 2 or 4 + SECTION_GAP)
+            gap = SECTION_GAP
+        elseif plated then
+            gap = kind == 'plate' and SECTION_GAP or self.layout.foldsElsewhere and 0 or 2
         end
+        y, spare = y + gap, gap
     end
     for index = headerCount + 1, #self.headers do self.headers[index]:Hide() end
     for index = rowCount + 1, #self.rows do self.rows[index]:Hide() end
@@ -915,7 +990,7 @@ function List:LayoutRow(row, task, section, y, width)
     if others > 0 then detail[#detail + 1] = others == 1 and '+1 place' or string.format('+%d places', others) end
     if task.owner == nil then detail[#detail + 1] = 'All characters' end
     return row:Update(task, {
-        width = width, indent = INDENT, detail = detail, bar = self:ShowsBars(), inReset = section.repeats ~= nil,
+        width = width, indent = INDENT, detail = detail, bar = self:ShowsBars(), bars = self.bars, inReset = section.repeats ~= nil,
         highlight = highlight,
         open = self:ShowsCard(task, section),
         selecting = self.selecting == true, picked = self.selecting and self.selected[task.id] == true,
@@ -1007,9 +1082,9 @@ function List:LayoutForm()
         f.when.value:SetText(TaskRow.WhenText(self.draftWhen or {}))
         y = y + f.when:Place(CARD_PAD, y, width, column)
         if item then
-            local text, fraction = TaskRow.ItemsText(item, ns.Shopping.Count(item.id))
-            f.items.value:SetText(text)
-            y = y + f.items:Place(CARD_PAD, y, width, column, fraction)
+            local have = ns.Shopping.Count(item.id)
+            f.items.value:SetText(TaskRow.ItemsText(item, have))
+            y = y + f.items:Place(CARD_PAD, y, width, column, have, item.count)
         end
         y = y + CARD_LINE
     end
@@ -1036,17 +1111,54 @@ end
 -- The line about hidden farming goals, as tall as its text.
 function List:LayoutGoals(width)
     local goals = self.frame.goals
+    self.goalsMerged = false
     if not self.goalsText then return end
     goals.show:Fit()
     Kit.Paint(goals.text, self.addedGoal and 'text' or 'muted')
+    if self.plated and self:MergeGoals(width) then return end
+    local room = width - goals.show:GetWidth() - GAP
+    goals.text:SetJustifyV('TOP')
+    goals.text:SetWordWrap(true)
+    goals.text:ClearAllPoints()
+    Kit.PlaceLink(goals.show, 'TOPRIGHT', goals, 'TOPRIGHT', 0, 0)
     goals.text:SetText(self.goalsText)
-    goals.text:SetWidth(width - goals.show:GetWidth() - GAP)
+    for _, shorter in ipairs(Kit.Plated() and self.goalsShorter or {}) do
+        if goals.text:GetStringWidth() <= room then break end
+        goals.text:SetText(shorter)
+    end
+    goals.text:SetWidth(room)
     local height = goals.show:GetHeight()
     local lines = goals.text:GetStringHeight()
     local _, size = goals.text:GetFont()
     local top = math.max(0, (height - (tonumber(size) or 12) * 1.2) / 2)
     goals.text:SetPoint('TOPLEFT', 0, -top)
     goals:SetHeight(math.max(height, top + lines) + 4)
+end
+
+-- With the count on its plate, the line about hidden goals fits in the toolbar,
+-- beside Select. Returns whether it does.
+function List:MergeGoals(width)
+    local f = self.frame
+    local goals = f.goals
+    -- As when nothing's being selected, so starting to moves nothing.
+    f.select.label:SetText('Select')
+    f.select:Fit()
+    local room = width - f.select:GetWidth() - goals.show:GetWidth() - GAP - MERGED_GAP
+    for _, text in ipairs({ self.goalsText, unpack(self.goalsShorter) }) do
+        goals.text:SetText(text)
+        if goals.text:GetStringWidth() <= room then
+            goals.text:SetWidth(math.ceil(goals.text:GetStringWidth()) + 1)
+            goals.text:SetJustifyV('MIDDLE')
+            goals.text:SetWordWrap(false)
+            goals.text:ClearAllPoints()
+            goals.text:SetPoint('LEFT')
+            goals.show:ClearAllPoints()
+            goals.show:SetPoint('LEFT', goals.text, 'RIGHT', GAP, 0)
+            self.goalsMerged = true
+            return true
+        end
+    end
+    return false
 end
 
 -- Says a goal was added, on the line that says they're hidden.
@@ -1088,6 +1200,10 @@ function List:Tally(sections)
     end
     local where = onlyHere and ' here' or ''
     if open > 0 then return string.format('%d to do%s', open, where) end
+    return self:NothingText(where)
+end
+
+function List:NothingText(where)
     return (self.hiddenHere > 0 and 'Nothing else to do' or 'Nothing to do') .. where
 end
 
@@ -1207,7 +1323,9 @@ function List:AddToSection(key)
     self:CloseLocations()
     local section = self.sectionByKey and self.sectionByKey[key]
     local place
-    if section and section.key ~= Groups.NONE then
+    if section and section.key == Views.HERE then
+        place = (ns.Locator.Capture('zone'))
+    elseif section and section.key ~= Groups.NONE then
         place = ns.Locator.ZonePlaceNamed(section.key) or Groups.SectionPlace(section)
     end
     self:SetDraftPlace(place)
@@ -1758,8 +1876,11 @@ function List:UpdateToolbar()
     f.select:Fit()
     f.tally:SetShown(not on)
     f.undo:SetShown(not on and self.undo ~= nil)
+    if self.goalsMerged then f.goals:SetShown(not on and not self.undo) end
     if not on then
-        f.tally:SetText(self.undo and self.undo.text or self.tally or '')
+        -- What's counted on the plate under it isn't said twice.
+        local counted = self.plated and (self.goalsText == nil or self.goalsMerged)
+        f.tally:SetText(self.undo and self.undo.text or not counted and self.tally or '')
         local room = (f:GetWidth() or WIDTH) - (self.contentLeft or PAD) - PAD - f.select:GetWidth()
         if self.undo then room = room - f.undo:GetWidth() - 4 end
         f.tally:SetWidth(math.max(1, math.min(room, math.ceil(f.tally:GetStringWidth()) + 1)))
@@ -1884,7 +2005,7 @@ function List:Reveal(ids, key)
         return self.scroller:ScrollTo(0)
     end
     self.scroller:ScrollTo(header.y)
-    Kit.SetTint(header.band, BAND_FLASH_ALPHA)
+    hoverHeader(header, header:IsMouseOver(), true)
     if self.view then
         Kit.Check(self.view:After(FLASH_SECONDS, 'flash', function()
             hoverHeader(header, header:IsMouseOver())

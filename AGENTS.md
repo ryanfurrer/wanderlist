@@ -34,9 +34,29 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   with `SND.Values.Number`/`Readable` and `pcall`. Map icon rules and the
   minimap's geometry are plain Lua in `Core/Pins.lua`.
 - Register every frame, font string and accent texture with SND
-  (`ui:Style`, `fonts:Apply`, `ui:Color`) so both skins apply.
+  (`ui:Style`, `ui:Color`) so both skins apply. Fonts go through `Kit.Text` or
+  `Kit.Font`, never `fonts:Apply`: they give text its size back if it loses it (seen
+  once; the cause isn't proven).
+- Resize windows with `Kit.ResizeGrip`, never the client's `StartSizing`: with that, a click
+  on the corner changed the size.
+- In Settings, values, fonts, colors and art belong in `Window:Prepare`, and only places
+  and sizes in `Window:Layout`, which runs on every step of a resize. `tests/smoke.lua`
+  fails when a step, or a switch of arrangement, sets a font or art.
+- Light up a row that's pointed at or chosen with `Kit.Light`, and a plate with
+  `Native.SetPlateLight`: in Forever they're the game's art, so they fade out with it.
+  Never lay a plain box over game art (`tests/skins.lua` fails on one).
+- An atlas brings its own fixed corners. Never set slice margins on one.
 - Style windows with `Kit.Dialog(frame)`, not `ui:Style(frame, 'dialog')`: the
   frosted skins draw on them. Make inputs with `Kit.Input`.
+- The Forever skin's art is in `UI/Native.lua`, by atlas name, except the buttons'
+  (STYLES in Kit.lua). Ask `Kit.Framed()` or `Kit.Plated()`, never the theme, before drawing
+  for it: both are false when the client lacks the art. Name a dialog with
+  `Kit.Titled`, a group with `Kit.Plate`, and draw SND's own controls through Kit
+  (`Kit.Input`, `Kit.Checkbox`, `Kit.Dropdown`). The roles `label`, `count`, `soft`,
+  `hover`, `progress` and `met` have their own colors in Forever and are another role's
+  in the rest (`SAME_AS` in App.lua). Changes to Forever must leave the other skins drawing the same.
+- Forever's scrollbar is wider, for its arrows. Leave `Kit.BarRoom()` for a scrollbar, never
+  a number, and place a fixed page's corner with `scroller:SetCorner`.
 - Use `HookScript` (not `SetScript`) for OnShow/OnHide on frames SND manages;
   SetScript would drop SND's hooks.
 - Never write to state or settings from inside an SND watcher or change
@@ -46,8 +66,7 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   'xs', 'sm', 'default', 'lg' or an icon size ('icon-xs' to 'icon-lg').
   `/wanderlist buttons` shows them all. Buttons are the one control Kit draws
   itself (STYLES in Kit.lua), so a variant can look different per skin: in
-  WoW Forever they use the game's own art (default is the red button with
-  white text, destructive the same button with yellow text), in
+  WoW Forever they use the game's own art, in
   Minimal they're flat; they restyle on skin changes. Icons come
   from `Kit.ICONS`: the client's atlases, checked with `C_Texture.GetAtlasInfo`
   and tinted to a theme color, with text as the fallback. The minimap button's
@@ -70,7 +89,12 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   setting. Parts that move together share one tween, and scrolling finishes it.
 - Show what matters now and keep the rest one click away, behind something
   visible: an arrow, a named link or the `...` menu, never only right-click.
-  Settings go in a group in `Options.lua`, whose summary line says how it's set.
+- Settings are rows in `Options.lua`'s categories; the window that draws them is
+  `UI/SettingsWindow.lua`, ours and not SND's. Name a setting by what it does and add a hint
+  only for what the name can't say. One that needs another is greyed out (`needs`), never
+  hidden. Its saved field goes in `FIELDS` in App.lua; never remove a field or one of its values.
+- Tabs, side-list rows, dropdowns and sliders are shared, in `UI/Controls.lua`. Line up what
+  shows, not the frame: the game's button art has empty space around it (`Kit.ArtEdge`).
 - The list's parts are made in `ListWindow.lua`; `ListLayouts.lua` places them
   for each window layout and picks the tasks shown. Check a change to either in
   every layout.
@@ -78,6 +102,11 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   Tab order use `Kit.Focusable`, and move focus with `Kit.FocusNext`.
 - Popup and arrival behavior is still being tuned in game; keep its rules in
   `Tracker.lua` and `Core/Match.lua` and update README's "When the popup appears".
+- What fits depends on the pane and the text size, not the window: choose between
+  arrangements with `Kit.Arrangement`, which counts room in text sizes and doesn't flicker at
+  a step. Leave the scrollbar's place out of the room even when it's hidden. Use
+  `Kit.WidthForText` for a width that grows with the text and `Kit.CutOff` to ask whether a
+  line is cut off. Forever's progress bars (`TaskRow.Arrange`) are the example.
 
 ## Planned work
 
@@ -95,7 +124,10 @@ at the repo root that isn't part of the addon must be listed under `ignore` in
 
 ## Checks
 
-Run `lua tests/run.lua && lua tests/smoke.lua` (or `python tools/test.py`)
-after every change. Add unit tests for Core changes and a smoke step for new
-flows. Passing offline tests do not prove rendering, layout or real map data.
+Run `lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua` (or
+`python tools/test.py`) after every change. Add unit tests for Core changes, a
+smoke step for new flows and a line in `tests/skins.lua` for a new window, which
+must look the same after a skin change as in a client that only ever had that skin.
+`tests/client.lua` gives objects only the methods the client's have; keep it that way.
+Passing offline tests do not prove rendering, layout or real map data.
 Say so when reporting.

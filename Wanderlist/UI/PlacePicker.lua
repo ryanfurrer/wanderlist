@@ -29,7 +29,7 @@ function Picker:Build()
     f:SetFrameStrata('FULLSCREEN_DIALOG')
     f:SetToplevel(true)
     f:EnableMouse(true)
-    Kit.Dialog(f)
+    if self.dialog then Kit.Titled(f, 'Choose a location') else Kit.Dialog(f) end
     -- Both open over the list, so the list mustn't show through.
     Kit.Solid(f)
     local pad = self.dialog and Kit.PAD or 8
@@ -41,7 +41,7 @@ function Picker:Build()
 
     local scroller = Kit.Scroller(f)
     self.scroller = scroller
-    scroller.scroll:SetPoint('BOTTOMRIGHT', f, 'BOTTOMRIGHT', -pad - 14, pad + 24)
+    scroller:SetCorner(f, -pad, pad + 24)
 
     if not self.dialog then
         -- Width comes from the field it hangs under (see Open).
@@ -51,9 +51,6 @@ function Picker:Build()
         f:SetSize(DIALOG_WIDTH, DIALOG_HEIGHT)
         if UISpecialFrames then table.insert(UISpecialFrames, self.name) end
 
-        f.title = Kit.Text(f, 'heading', 'accent')
-        f.title:SetPoint('TOPLEFT', pad, -pad)
-        f.title:SetText('Choose a location')
         f.close = Kit.CloseButton(f)
 
         local input = Kit.Input(f, 'search', 60)
@@ -83,6 +80,12 @@ function Picker:Build()
     return f
 end
 
+-- The row Enter picks: on the game's light in Forever, else with a mark beside it.
+local function markRow(row, selected)
+    row.light:Set(selected and row.light.art and 1 or 0)
+    row.marker:SetShown(selected and not row.light.art)
+end
+
 function Picker:Row(index)
     local row = self.rows[index]
     if row then return row end
@@ -97,6 +100,10 @@ function Picker:Row(index)
     row.marker:SetWidth(2)
     row.marker:SetPoint('TOPLEFT', 0, 0)
     row.marker:SetPoint('BOTTOMLEFT', 0, ROW_GAP)
+    row.light = Kit.Light(row, 'chosen', 0)
+    row.light:ClearAllPoints()
+    row.light:SetPoint('TOPLEFT', 0, ROW_GAP / 2)
+    row.light:SetPoint('BOTTOMRIGHT', 0, ROW_GAP / 2)
 
     row.name = Kit.Text(row, 'body', 'text')
     row.name:SetPoint('TOPLEFT', 10, 0)
@@ -199,7 +206,7 @@ function Picker:Render()
         row.detail:SetWidth(width - 14)
         row.detail:SetText(Kit.Escape(item.detail or ''))
         row:SetAlpha(item.disabled and 0.45 or 1)
-        row.marker:SetShown(index == self.selected)
+        markRow(row, index == self.selected)
         local height = row.name:GetStringHeight() + 2 + row.detail:GetStringHeight() + ROW_GAP
         row:SetHeight(height)
         row.top, row.height = y, height
@@ -214,7 +221,7 @@ end
 function Picker:Select(index, hover)
     if not self.items[index] or self.items[index].disabled then return end
     self.selected = index
-    for i, row in ipairs(self.rows) do row.marker:SetShown(i == index and row:IsShown()) end
+    for i, row in ipairs(self.rows) do markRow(row, i == index and row:IsShown()) end
     local row = self.rows[index]
     if hover or not row or not row.top then return end
     local bar, view = self.scroller.bar, self.scroller.scroll:GetHeight()
@@ -325,7 +332,7 @@ function Picker:Open(anchor, options)
             local refreshed, err = handle:Refresh()
             if not refreshed then app.log:Debug('Picker stays below its button: ' .. tostring(err and err.message)) end
         end
-        f.title:SetText(options.title or 'Choose a location')
+        Kit.SetTitle(f, options.title or 'Choose a location')
         f.input:SetText('')
         f.input.placeholder:Show()
         f.input:SetFocus()

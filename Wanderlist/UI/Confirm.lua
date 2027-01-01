@@ -27,7 +27,7 @@ function Confirm:Build()
     Kit.Solid(f)
     if UISpecialFrames then table.insert(UISpecialFrames, 'WanderlistConfirm') end
 
-    f.title = Kit.Text(f, 'heading', 'accent')
+    f.title = Kit.Text(f, 'heading', 'heading')
     f.title:SetPoint('TOPLEFT', PAD, -PAD)
     f.title:SetPoint('RIGHT', f, 'RIGHT', -PAD, 0)
     f.body = Kit.Text(f, 'body', 'text')
