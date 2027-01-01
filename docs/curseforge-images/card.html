@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<title>Wanderlist gallery card</title>
 <style>
   html, body { margin: 0; padding: 0; }
   body {
@@ -13,16 +14,15 @@
     position: relative;
   }
   svg.waves { position: absolute; inset: 0; }
-  .copy { position: absolute; left: 150px; top: 0; bottom: 0; width: 720px;
+  .copy { position: absolute; left: 96px; top: 0; bottom: 0; width: var(--copy-width);
           display: flex; flex-direction: column; justify-content: center; }
   .brand { display: flex; align-items: center; gap: 22px; margin-bottom: 56px; }
   .brand img { height: 56px; width: auto; }
   .brand span { font-size: 44px; color: #e2c48a; letter-spacing: .5px; }
-  h1 { font-size: 66px; line-height: 1.08; margin: 0 0 32px; font-weight: normal; color: #f6eedb; }
-  p { font-size: 32px; line-height: 1.45; margin: 0; color: #cfc4a8; max-width: 720px; }
-  .shot { position: absolute; right: 150px; top: 50%; transform: translateY(-50%); }
-  .shot img { display: block; border-radius: 6px;
-              box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(226,196,138,.25); }
+  h1 { font-size: 66px; line-height: 1.08; margin: 0 0 32px; font-weight: normal; color: #f6eedb; white-space: pre-line; }
+  p { font-size: 32px; line-height: 1.45; margin: 0; color: #cfc4a8; text-wrap: balance; }
+  .window { position: absolute; left: var(--window-left); top: 50%; transform: translateY(-50%);
+            width: var(--window-width); filter: drop-shadow(0 24px 32px rgba(0,0,0,.5)); }
 </style>
 </head>
 <body>
@@ -34,9 +34,55 @@
   </svg>
   <div class="copy">
     <div class="brand"><img src="../logo-mark.png" alt=""><span>Wanderlist</span></div>
-    <h1>A to-do list that knows where you are</h1>
-    <p>Write tasks for the places they happen. Wanderlist sorts them by zone and shows where you are now.</p>
+    <h1></h1>
+    <p></p>
   </div>
-  <div class="shot"><img src="list-minimal-crop.png" alt=""></div>
+  <script>
+    const CARDS = {
+      list: {
+        headline: 'A to-do list that knows where you are',
+        sentence: 'Write tasks for the places they happen. Wanderlist sorts them by zone and puts the one you are in first.',
+        copyWidth: 720, windowLeft: 1058, windowWidth: 685,
+      },
+      popup: {
+        headline: 'Your tasks, waiting when you arrive',
+        sentence: 'Walk into a place with tasks and a popup lists them, with the rest of the zone tucked below.',
+        copyWidth: 720, windowLeft: 1112, windowWidth: 577,
+      },
+      search: {
+        headline: 'Tie a task to any place',
+        sentence: 'Type a few letters to find a zone, subzone or city, or pin a task to the spot you are standing on.',
+        copyWidth: 720, windowLeft: 1058, windowWidth: 685,
+      },
+      task: {
+        headline: 'Where and when, one click away',
+        sentence: 'Click a task to open its card. Change the place or the date, or set a waypoint.',
+        copyWidth: 554, windowLeft: 706, windowWidth: 1159,
+      },
+      farming: {
+        headline: 'Watch your farming goals fill up',
+        sentence: 'Type “Gather\u00a040\u00a0Iron\u00a0Ore”. Wanderlist counts what you have and suggests where to farm more.',
+        copyWidth: 470, windowLeft: 616, windowWidth: 1249,
+      },
+      settings: {
+        headline: 'Make it fit\nhow you play',
+        sentence: 'Pick a skin, a font and a text size. Choose when the popup shows up.',
+        copyWidth: 470, windowLeft: 616, windowWidth: 1249,
+      },
+    };
+
+    const name = new URLSearchParams(location.search).get('card') ?? 'list';
+    const card = CARDS[name];
+    document.querySelector('h1').textContent = card.headline;
+    document.querySelector('p').textContent = card.sentence;
+    document.body.style.setProperty('--copy-width', `${card.copyWidth}px`);
+    document.body.style.setProperty('--window-left', `${card.windowLeft}px`);
+    document.body.style.setProperty('--window-width', `${card.windowWidth}px`);
+
+    const picture = new Image();
+    picture.className = 'window';
+    picture.src = `windows/${name}.png`;
+    document.body.append(picture);
+  </script>
 </body>
 </html>
