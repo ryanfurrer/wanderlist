@@ -5,7 +5,29 @@ local W = dofile('Wanderlist/Libs/SomethingNeedDoing/tests/wow.lua')
 local methods = getmetatable(CreateFrame('Frame')).__index
 function methods:SetToplevel() end
 function methods:SetMaxLetters(value) self.maxLetters = value end
-function methods:GetCenter() return 640, 360 end
+-- A frame on the screen is where its one anchor to it says, in its own scale. The
+-- fixture doesn't work out the others.
+local AT = { LEFT = 0, RIGHT = 1, BOTTOM = 0, TOP = 1 }
+local function part(point, low, high)
+    return point:find(low) and AT[low] or point:find(high) and AT[high] or 0.5
+end
+local function corner(self)
+    local point, relative, relativePoint, x, y = unpack(self.points or {})
+    if relative ~= UIParent or not y then return nil end
+    local ratio = UIParent:GetEffectiveScale() / self:GetEffectiveScale()
+    return UIParent:GetWidth() * ratio * part(relativePoint, 'LEFT', 'RIGHT') + x - self:GetWidth() * part(point, 'LEFT', 'RIGHT'),
+        UIParent:GetHeight() * ratio * part(relativePoint, 'BOTTOM', 'TOP') + y - self:GetHeight() * part(point, 'BOTTOM', 'TOP')
+end
+local fixtureLeft, fixtureBottom = methods.GetLeft, methods.GetBottom
+function methods:GetLeft() return corner(self) or fixtureLeft(self) end
+function methods:GetBottom() return select(2, corner(self)) or fixtureBottom(self) end
+function methods:GetTop() return self:GetBottom() and self:GetBottom() + self:GetHeight() end
+function methods:GetCenter()
+    local left, bottom = corner(self)
+    if left then return left + self:GetWidth() / 2, bottom + self:GetHeight() / 2 end
+    if self == UIParent then return self:GetWidth() / 2, self:GetHeight() / 2 end
+    return 640, 360
+end
 function methods:GetMinMaxValues() return self.minimum or 0, self.maximum or 0 end
 function methods:HighlightText() end
 function methods:SetCursorPosition() end
@@ -24,9 +46,6 @@ function methods:SetFrameLevel(value) self.level = value end
 function methods:GetFrameLevel() return self.level or self.parent and self.parent:GetFrameLevel() + 1 or 0 end
 function methods:SetNormalTexture(value) self.normalTexture = value end
 function methods:SetPushedTexture(value) self.pushedTexture = value end
-function methods:SetResizable(value) self.resizable = value end
-function methods:SetResizeBounds(...) self.resizeBounds = { ... } end
-function methods:StartSizing(corner) self.sizingFrom = corner end
 -- With several anchors, each in the client's full form: point, frame, point, x, y.
 function methods:GetNumPoints()
     local count = 0
@@ -85,7 +104,7 @@ function methods:GetFrameStrata() return self.strata or 'MEDIUM' end
 --   its fixed corners: an atlas that has its own (sliceData, from the client's
 --     UiTextureAtlasElementSliceData) brings them, in the art's own measure. Margins
 --     set after the atlas replace them and aren't the same, even with the same
---     numbers: the client then stretched the whole button (2026-12-31). A file or
+--     numbers: the client then stretched the whole button . A file or
 --     color leaves them; Blizzard_NamePlateUnitFrame.lua takes them off by hand.
 -- Its alpha is its vertex color's.
 local function show(texture, atlas, file, color)

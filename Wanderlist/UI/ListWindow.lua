@@ -84,7 +84,7 @@ function List:Build()
 
     f.more = Kit.Button(f, {
         label = '...', variant = 'ghost', size = 'icon',
-        tooltip = { 'More', 'Add quests, share tasks, change the window layout, or open settings.' },
+        tooltip = { 'More', 'Add quests, export or import tasks, change the window layout, or open settings.' },
         onClick = function(button) self:OpenWindowMenu(button) end,
     })
 

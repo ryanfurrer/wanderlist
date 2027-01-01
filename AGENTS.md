@@ -37,6 +37,8 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   (`ui:Style`, `ui:Color`) so both skins apply. Fonts go through `Kit.Text` or
   `Kit.Font`, never `fonts:Apply`: they give text its size back if it loses it (seen
   once; the cause isn't proven).
+- Resize windows with `Kit.ResizeGrip`, never the client's `StartSizing`: with that, a click
+  on the corner changed the size.
 - In Settings, values, fonts, colors and art belong in `Window:Prepare`, and only places
   and sizes in `Window:Layout`, which runs on every step of a resize. `tests/smoke.lua`
   fails when a step, or a switch of arrangement, sets a font or art.
@@ -50,9 +52,9 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   (STYLES in Kit.lua). Ask `Kit.Framed()` or `Kit.Plated()`, never the theme, before drawing
   for it: both are false when the client lacks the art. Name a dialog with
   `Kit.Titled`, a group with `Kit.Plate`, and draw SND's own controls through Kit
-  (`Kit.Input`, `Kit.Checkbox`, `Kit.Dropdown`). The roles `label`, `count`, `soft`, `hover`, `progress` and `met` have
-  their own colors in Forever and are another role's in the rest (`SAME_AS` in
-  App.lua). Changes to Forever must leave the other skins drawing the same.
+  (`Kit.Input`, `Kit.Checkbox`, `Kit.Dropdown`). The roles `label`, `count`, `soft`,
+  `hover`, `progress` and `met` have their own colors in Forever and are another role's
+  in the rest (`SAME_AS` in App.lua). Changes to Forever must leave the other skins drawing the same.
 - Forever's scrollbar is wider, for its arrows. Leave `Kit.BarRoom()` for a scrollbar, never
   a number, and place a fixed page's corner with `scroller:SetCorner`.
 - Use `HookScript` (not `SetScript`) for OnShow/OnHide on frames SND manages;
@@ -100,7 +102,6 @@ folder with the tagged tree and reruns the tests. Game patches: see MAINTAINING.
   Tab order use `Kit.Focusable`, and move focus with `Kit.FocusNext`.
 - Popup and arrival behavior is still being tuned in game; keep its rules in
   `Tracker.lua` and `Core/Match.lua` and update README's "When the popup appears".
-
 - What fits depends on the pane and the text size, not the window: choose between
   arrangements with `Kit.Arrangement`, which counts room in text sizes and doesn't flicker at
   a step. Leave the scrollbar's place out of the room even when it's hidden. Use
@@ -127,5 +128,6 @@ Run `lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua` (or
 `python tools/test.py`) after every change. Add unit tests for Core changes, a
 smoke step for new flows and a line in `tests/skins.lua` for a new window, which
 must look the same after a skin change as in a client that only ever had that skin.
-`tests/client.lua` gives objects only the methods the client's have; keep it that way. Passing offline tests do not prove rendering, layout or real map data.
+`tests/client.lua` gives objects only the methods the client's have; keep it that way.
+Passing offline tests do not prove rendering, layout or real map data.
 Say so when reporting.

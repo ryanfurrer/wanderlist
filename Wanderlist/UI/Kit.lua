@@ -173,11 +173,10 @@ function Kit.Light(parent, kind, sublevel)
 end
 
 -- Gives text its font: a role of SND's, with { size, flags } to change them.
--- Settings once came up with its headings, names and hints all at 12 (2026-12-31).
--- Why isn't known: the client has logged no refused font since. It's what SND does
--- when the client refuses one, giving every text the game's own font object from
--- then on. So each text is checked: one that lost its size gets it back at once,
--- and SND is asked to start over a little later.
+-- Settings once came up with all its text at one size. The cause isn't proven, but
+-- when the client refuses a font, SND gives every text the game's own font object
+-- from then on. So each text is checked: one that lost its size gets it back at
+-- once, and SND is asked to start over a little later.
 local ROLE_SIZES = { heading = 16, emphasis = 14, control = 13 }
 local RETRY_AFTER = { 0, 2, 15 }
 local asked = setmetatable({}, { __mode = 'k' })
@@ -383,14 +382,14 @@ end
 --                           button with white text.
 --            'outline'      Just a border.
 --            'secondary'    Quieter than default, for an action beside one.
---                           In Forever, SND's dark bordered button.
+--                           In Forever, the game's small dark button.
 --            'ghost'        Nothing until you point at it, then secondary's
 --                           fill without its border (in Forever, it just
 --                           gets brighter). For small, frequent
 --                           actions that shouldn't compete with the content.
---            'destructive'  For deleting. In Forever, the red button with
---                           yellow text; in Minimal, red.
---            'link'         Clickable text.
+--            'destructive'  For deleting. In Forever, the same red button; in
+--                           Minimal, red.
+--            'link'         Clickable text. In Forever, secondary's button.
 --   In the Forever skin each is built from the game's own pieces (see
 --   STYLES below), so they feel like WoW; Minimal keeps them flat.
 --            'tab'          On the outside of a window, so it has the window's
@@ -423,9 +422,7 @@ local SIZES = {
 }
 Kit.BUTTON_SIZES = { 'xs', 'sm', 'default', 'lg', 'icon-xs', 'icon-sm', 'icon', 'icon-lg', 'icon-xl' }
 
--- Colors outside the themes. The Forever skin must stay identical to
--- SND's preset (that's what turns on the game's dialog art), so it can't gain
--- any. DANGER reads on both skins' dark backgrounds; GOLD and WHITE are the
+-- Colors outside the themes. DANGER reads on both skins' dark backgrounds; GOLD and WHITE are the
 -- game's own text colors (NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR).
 Kit.DANGER = { 0.96, 0.42, 0.36, 1 }
 -- Destructive buttons' text over their red fill: lighter, so it stays at
@@ -1027,17 +1024,20 @@ end)
 -- Hover tooltip. HookScript keeps SND's own OnEnter/OnLeave hover styling.
 -- title and body may be functions, called on each hover, for text that changes;
 -- without a title there's no tooltip.
-function Kit.Tooltip(frame, title, body)
+-- place: puts it somewhere else than over the frame, once it has its size, and
+-- returns false to leave it out.
+function Kit.Tooltip(frame, title, body, place)
     frame:HookScript('OnEnter', function(self)
         local heading = title
         if type(heading) == 'function' then heading = heading(self) end
         if not GameTooltip or not heading then return end
-        GameTooltip:SetOwner(self, 'ANCHOR_TOP')
+        GameTooltip:SetOwner(self, place and 'ANCHOR_NONE' or 'ANCHOR_TOP')
         GameTooltip:SetText(heading)
         local text = body
         if type(text) == 'function' then text = text(self) end
         if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
         GameTooltip:Show()
+        if place and not place() then GameTooltip:Hide() end
     end)
     frame:HookScript('OnLeave', function()
         if GameTooltip then GameTooltip:Hide() end
@@ -1289,6 +1289,11 @@ function Kit.CtrlDown()
     return IsControlKeyDown ~= nil and IsControlKeyDown() == true
 end
 
+-- Two places or sizes this close are the same.
+local SAME = 0.01
+-- How close to the screen's edge a window may come.
+local SCREEN_MARGIN = 8
+
 -- Converts between a frame's center and an offset (in UIParent units) from the
 -- screen center, so saved positions survive scale changes.
 function Kit.Place(frame, x, y)
@@ -1304,7 +1309,8 @@ function Kit.SavePosition(frame)
     local ux, uy = UIParent:GetCenter()
     if not (cx and cy and ux and uy) then return end
     local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    local function round(value) return math.floor(value + 0.5) end
+    -- Fine enough that putting the window back where it was saved moves nothing.
+    local function round(value) return math.floor(value * 1000 + 0.5) / 1000 end
     local values = { [frame.xKey] = round(cx * ratio - ux), [frame.yKey] = round(cy * ratio - uy) }
     if frame.movedKey then values[frame.movedKey] = true end
     if frame.widthKey then
@@ -1530,7 +1536,7 @@ function Kit.Window(name, width, height, placement)
     if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
     Kit.DragWindow(frame, frame)
     Kit.Dialog(frame, placement.title)
-    local kept = app.layout:KeepOnScreen(frame, { margin = 8 })
+    local kept = app.layout:KeepOnScreen(frame, { margin = SCREEN_MARGIN })
     if not kept then frame:SetClampedToScreen(true) end
     if placement.escape then
         local key = placement.escape
@@ -1558,20 +1564,64 @@ end
 local GRIP = 'Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-'
 local GRIP_SIZE = 16
 
--- Back to the size the window was made with (its settings' defaults too).
-function Kit.ResetSize(frame)
-    local size = frame.defaultSize
-    Kit.Check(app:SetMany({ [frame.widthKey] = size[1], [frame.heightKey] = size[2] }))
+local function screenSize(frame)
+    local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    return UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio, SCREEN_MARGIN * ratio
 end
 
-function Kit.ResizeGrip(frame, min, max)
-    frame:SetResizable(true)
-    if frame.SetResizeBounds then
-        frame:SetResizeBounds(min[1], min[2], max[1], max[2])
-    elseif frame.SetMinResize then
-        frame:SetMinResize(min[1], min[2])
-        frame:SetMaxResize(max[1], max[2])
+local function between(value, low, high) return math.max(low, math.min(high, value)) end
+
+local function placeCorner(frame, left, top, width, height)
+    frame:ClearAllPoints()
+    frame:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', left, top)
+    frame:SetSize(width, height)
+end
+
+-- Back to the size the window was made with (its settings' defaults too). Its top
+-- left corner stays, unless the window would leave the screen.
+function Kit.ResetSize(frame)
+    local width, height = unpack(frame.defaultSize)
+    local left, top = frame:GetLeft(), frame:GetTop()
+    if not (frame:IsShown() and left and top) then
+        return Kit.Check(app:SetMany({ [frame.widthKey] = width, [frame.heightKey] = height }))
     end
+    if math.abs(frame:GetWidth() - width) < SAME and math.abs(frame:GetHeight() - height) < SAME then return end
+    local across, up, margin = screenSize(frame)
+    left = math.max(margin, math.min(left, across - margin - width))
+    top = math.min(up - margin, math.max(top, margin + height))
+    placeCorner(frame, left, top, width, height)
+    Kit.SavePosition(frame)
+end
+
+-- The tooltip goes outside the window, on the first side with room for it: inside,
+-- it covers the controls by the corner. Returns whether there was room.
+local TIP_GAP = 4
+local TIP_SIDES = {
+    { 'TOPRIGHT', 'BOTTOMRIGHT', 0, -1 }, { 'BOTTOMLEFT', 'BOTTOMRIGHT', 1, 0 },
+    { 'BOTTOMRIGHT', 'BOTTOMLEFT', -1, 0 }, { 'BOTTOMRIGHT', 'TOPRIGHT', 0, 1 },
+}
+local function placeTip(frame)
+    local ratio = frame:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
+    local wide, tall = GameTooltip:GetWidth(), GameTooltip:GetHeight()
+    local left, bottom = frame:GetLeft() * ratio, frame:GetBottom() * ratio
+    local right, top = left + frame:GetWidth() * ratio, bottom + frame:GetHeight() * ratio
+    local across, up = screenSize(GameTooltip)
+    for _, side in ipairs(TIP_SIDES) do
+        local x = side[3] == 1 and right + TIP_GAP or side[3] == -1 and left - TIP_GAP - wide or right - wide
+        local y = side[4] == 1 and top + TIP_GAP or side[4] == -1 and bottom - TIP_GAP - tall or bottom
+        if x >= 0 and y >= 0 and x + wide <= across and y + tall <= up then
+            GameTooltip:ClearAllPoints()
+            GameTooltip:SetPoint(side[1], frame, side[2], side[3] * TIP_GAP, side[4] * TIP_GAP)
+            return true
+        end
+    end
+    return false
+end
+
+-- The corner follows the pointer from where it was pressed. With the client's own
+-- StartSizing, even a click changed the size.
+function Kit.ResizeGrip(frame, min, max)
+    frame.sizeLimits = { min, max }
     local grip = CreateFrame('Button', nil, frame)
     grip:SetSize(GRIP_SIZE, GRIP_SIZE)
     grip:SetPoint('BOTTOMRIGHT', -3, 3)
@@ -1579,22 +1629,54 @@ function Kit.ResizeGrip(frame, min, max)
     grip:SetNormalTexture(GRIP .. 'Up')
     grip:SetPushedTexture(GRIP .. 'Down')
     grip:SetHighlightTexture(GRIP .. 'Highlight')
-    grip:SetScript('OnMouseDown', function(_, mouse)
-        if mouse ~= 'LeftButton' then return end
-        frame.sizing = true
-        frame:StartSizing('BOTTOMRIGHT')
-    end)
-    grip:SetScript('OnMouseUp', function()
+
+    local pressed
+    local function follow()
+        local x, y = GetCursorPosition()
+        if x == pressed.atX and y == pressed.atY then return end
+        pressed.atX, pressed.atY = x, y
+        local scale, low, high = frame:GetEffectiveScale(), unpack(frame.sizeLimits)
+        local across, _, margin = screenSize(frame)
+        local widest = math.max(pressed.width, math.min(high[1], across - margin - pressed.left))
+        local tallest = math.max(pressed.height, math.min(high[2], pressed.top - margin))
+        local width = between(pressed.width + (x - pressed.x) / scale, low[1], widest)
+        local height = between(pressed.height - (y - pressed.y) / scale, low[2], tallest)
+        if width == pressed.nowWidth and height == pressed.nowHeight then return end
+        pressed.nowWidth, pressed.nowHeight = width, height
+        if not frame.sizing then
+            frame.sizing = true
+            if GameTooltip then GameTooltip:Hide() end
+        end
+        placeCorner(frame, pressed.left, pressed.top, width, height)
+    end
+    local function letGo()
+        pressed = nil
+        grip:SetScript('OnUpdate', nil)
         if not frame.sizing then return end
         frame.sizing = false
-        frame:StopMovingOrSizing()
-        -- Sizing anchors the frame by its corner; save its new center with
-        -- the size.
         Kit.SavePosition(frame)
+    end
+    grip:SetScript('OnMouseDown', function(_, mouse)
+        if mouse ~= 'LeftButton' then return end
+        local x, y = GetCursorPosition()
+        local width, height = frame:GetWidth(), frame:GetHeight()
+        pressed = {
+            x = x, y = y, atX = x, atY = y, left = frame:GetLeft(), top = frame:GetTop(),
+            width = width, height = height, nowWidth = width, nowHeight = height,
+        }
+        grip:SetScript('OnUpdate', follow)
     end)
-    grip:SetScript('OnDoubleClick', function() Kit.ResetSize(frame) end)
-    grip:HookScript('OnHide', function() if frame.sizing then grip:GetScript('OnMouseUp')(grip) end end)
-    Kit.Tooltip(grip, 'Resize', 'Drag to resize. Double-click for the default size.')
+    grip:SetScript('OnMouseUp', function(_, mouse)
+        if mouse ~= 'LeftButton' or not pressed then return end
+        follow()
+        letGo()
+    end)
+    grip:SetScript('OnDoubleClick', function()
+        letGo()
+        Kit.ResetSize(frame)
+    end)
+    grip:HookScript('OnHide', letGo)
+    Kit.Tooltip(grip, 'Resize', 'Drag to resize. Double-click for the default size.', function() return placeTip(frame) end)
     frame.grip = grip
     return grip
 end
@@ -1617,12 +1699,7 @@ end
 -- size: { width = settingKey, height = settingKey, default = { w, h }, min = { w, h }, max = { w, h } }
 function Kit.UseSize(frame, size)
     frame.widthKey, frame.heightKey, frame.defaultSize = size.width, size.height, size.default
-    if frame.SetResizeBounds then
-        frame:SetResizeBounds(size.min[1], size.min[2], size.max[1], size.max[2])
-    elseif frame.SetMinResize then
-        frame:SetMinResize(size.min[1], size.min[2])
-        frame:SetMaxResize(size.max[1], size.max[2])
-    end
+    frame.sizeLimits = { size.min, size.max }
     Kit.ApplyPlacement(frame, setmetatable({}, { __index = function(_, key) return app:Get(key) end }))
 end
 
@@ -1632,16 +1709,30 @@ function Kit.BorderInset()
     return SOLID_INSET[Kit.Look() == 'forever' and 'forever' or 'minimal']
 end
 
+-- Whether a window is there already, so that saving where you left it doesn't
+-- anchor it again, which can move it by part of a pixel.
+local function isAt(frame, x, y, width, height)
+    local cx, cy = frame:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    if not (cx and cy and ux and uy) then return false end
+    local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return math.abs(cx * ratio - ux - x) < SAME and math.abs(cy * ratio - uy - y) < SAME
+        and math.abs(frame:GetWidth() - width) < SAME and math.abs(frame:GetHeight() - height) < SAME
+end
+
 -- Applies scale and saved position. Call when the window opens and on changes.
 function Kit.ApplyPlacement(frame, values)
+    if frame.sizing then return end
     frame:SetScale(values.scale)
-    if frame.widthKey and not frame.sizing then
-        frame:SetSize(values[frame.widthKey], values[frame.heightKey])
-    end
     local x, y = values[frame.xKey], values[frame.yKey]
     if frame.movedKey and not values[frame.movedKey] and frame.defaultCenter then
         x = (frame.defaultCenter[1] - 0.5) * UIParent:GetWidth()
         y = (frame.defaultCenter[2] - 0.5) * UIParent:GetHeight()
+    end
+    if frame.widthKey then
+        local width, height = values[frame.widthKey], values[frame.heightKey]
+        if isAt(frame, x, y, width, height) then return end
+        frame:SetSize(width, height)
     end
     Kit.Place(frame, x, y)
 end

@@ -356,6 +356,18 @@ local function step(name, run)
     total = total + 1
     print('PASS ' .. name)
 end
+-- Presses a window's corner, moves the pointer by this much, a bit at a time, and lets go.
+local function dragCorner(grip, x, y, each)
+    grip.scripts.OnMouseDown(grip, 'LeftButton')
+    local fromX, fromY = cursor[1], cursor[2]
+    for step = 1, 7 do
+        cursor[1], cursor[2] = fromX + x * step / 7, fromY + y * step / 7
+        W.tick(0.016)
+        if each then each(cursor[1] - fromX, cursor[2] - fromY) end
+    end
+    grip.scripts.OnMouseUp(grip, 'LeftButton')
+    cursor[1], cursor[2] = fromX, fromY
+end
 local function settle(seconds)
     for _ = 1, math.ceil((seconds or 0.3) / 0.1) do W.tick(0.1) end
 end
@@ -466,7 +478,9 @@ step('task list renders, filters and edits', function()
     -- (UIParent is 1280 wide here: 0.16 * 1280 right of center).
     assert(f.points[1] == 'CENTER' and math.abs(f.points[4] - 204.8) < 0.01 and f.points[5] == 0,
         'default spot, got x=' .. tostring(f.points[4]))
-    f.scripts.OnDragStop(f) -- fixture GetCenter is the screen center
+    f:ClearAllPoints()
+    f:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)
+    f.scripts.OnDragStop(f)
     assert(app:Get('listMoved') == true and app:Get('listX') == 0, 'dragging remembers the spot')
     -- Reopening uses the saved spot, not the default.
     f:Hide()
@@ -952,20 +966,159 @@ end)
 
 step('settings open where you left them, and the corner puts their size back', function()
     local f = openSettings('look')
-    f:SetSize(640, 620)
-    f.grip.scripts.OnMouseDown(f.grip, 'LeftButton')
-    f.grip.scripts.OnMouseUp(f.grip, 'LeftButton')
+    dragCorner(f.grip, -120, -20)
     settle()
-    assert(app:Get('settingsWidth') == 640 and app:Get('settingsHeight') == 620)
+    assert(app:Get('settingsWidth') == 640 and app:Get('settingsHeight') == 520)
     ns.options:Close()
     f:SetSize(500, 500)
     openSettings()
-    assert(f:GetWidth() == 640 and f:GetHeight() == 620)
+    assert(f:GetWidth() == 640 and f:GetHeight() == 520)
     f.grip.scripts.OnDoubleClick(f.grip)
     settle()
     assert(f:GetWidth() == 760 and f:GetHeight() == 500 and app:Get('settingsWidth') == 760)
     ns.options:Close()
     assert(app:SetMany({ settingsX = 0, settingsY = 0 }))
+end)
+
+step("a window's corner only moves when it's dragged, and stays under the pointer", function()
+    local function near(a, b) return math.abs(a - b) < 0.02 end
+    local before, uiScale = savedSettings(), UIParent.scale
+    local writes, setMany = 0, app.SetMany
+    app.SetMany = function(...) writes = writes + 1 return setMany(...) end
+    local function check(frame, scale, name)
+        local grip, moves = frame.grip, 0
+        local low, high = unpack(frame.sizeLimits)
+        local room = { UIParent:GetWidth() * uiScale / scale, UIParent:GetHeight() * uiScale / scale }
+        local margin = 8 * uiScale / scale
+        local function at() return { frame:GetLeft(), frame:GetTop(), frame:GetWidth(), frame:GetHeight() } end
+        local function same(a, b, why)
+            for index = 1, 4 do assert(a[index] == b[index], string.format('%s: %s (%s, was %s)', name, why, a[index], b[index])) end
+        end
+        local function put(left, top, width, height)
+            frame:ClearAllPoints()
+            frame:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', left, top)
+            frame:SetSize(width, height)
+            ns.Kit.SavePosition(frame)
+            settle()
+        end
+        local setSize = frame.SetSize
+        frame.SetSize = function(...) moves = moves + 1 return setSize(...) end
+        local function press()
+            grip.scripts.OnMouseDown(grip, 'LeftButton')
+            W.tick(0.016)
+            grip.scripts.OnMouseUp(grip, 'LeftButton')
+            W.tick(0.016)
+        end
+        put(margin + 20.3, room[2] - margin - 10.7, low[1] + 31, low[2] + 21)
+        local was = at()
+        writes, moves = 0, 0
+        press()
+        same(at(), was, 'a click moves nothing')
+        assert(writes == 0 and moves == 0, name .. ': and saves nothing')
+
+        for _, by in ipairs({ { 60, -12 }, { -33, 7 }, { 1, 0 }, { 0, -1 }, { -3000, 3000 }, { 3000, -3000 } }) do
+            put(margin + 20.3, room[2] - margin - 10.7, low[1] + 31, low[2] + 21)
+            local from = at()
+            dragCorner(grip, by[1], by[2], function(x, y)
+                local now = at()
+                assert(near(now[1], from[1]) and near(now[2], from[2]), name .. ': the other corner stays')
+                local widest = math.max(from[3], math.min(high[1], room[1] - margin - from[1]))
+                local tallest = math.max(from[4], math.min(high[2], from[2] - margin))
+                assert(near(now[3], math.max(low[1], math.min(widest, from[3] + x / scale))), name .. ': as wide as the pointer says')
+                assert(near(now[4], math.max(low[2], math.min(tallest, from[4] - y / scale))), name .. ': and as tall')
+            end)
+            local left = at()
+            local anchor = frame.points[1]
+            settle()
+            same(at(), left, 'letting go moves nothing')
+            assert(frame.points[1] == anchor, name .. ': not even to anchor it again')
+        end
+
+        put(margin + 20.3, room[2] - margin - 10.7, low[1] + 31, low[2] + 21)
+        was = at()
+        press()
+        grip.scripts.OnMouseDown(grip, 'LeftButton')
+        same(at(), was, 'nor does the first click of two')
+        moves, writes = 0, 0
+        grip.scripts.OnDoubleClick(grip)
+        grip.scripts.OnMouseUp(grip, 'LeftButton')
+        settle()
+        local now, default = at(), frame.defaultSize
+        assert(now[3] == default[1] and now[4] == default[2] and moves == 1 and writes == 1, name .. ': the default size, in one step')
+        local fits = was[2] - default[2] >= margin and was[1] + default[1] <= room[1] - margin
+        if fits then assert(near(now[1], was[1]) and near(now[2], was[2]), name .. ': from its top left corner') end
+        moves, writes = 0, 0
+        press()
+        grip.scripts.OnDoubleClick(grip)
+        same(at(), now, 'at its default size already')
+        assert(moves == 0 and writes == 0)
+
+        -- A window that has just opened hangs from its center.
+        frame:SetSize(low[1], low[2])
+        ns.Kit.Place(frame, 0, 0)
+        was = at()
+        grip.scripts.OnDoubleClick(grip)
+        now = at()
+        fits = was[2] - default[2] >= margin and was[1] + default[1] <= room[1] - margin
+        if fits then assert(near(now[1], was[1]) and near(now[2], was[2]), name .. ': from its corner, not its center') end
+        settle()
+
+        -- By the bottom right of the screen, the default size only fits further in.
+        put(room[1] - margin - low[1], margin + low[2], low[1], low[2])
+        grip.scripts.OnDoubleClick(grip)
+        settle()
+        now = at()
+        assert(now[3] == default[1] and now[4] == default[2])
+        if default[1] + margin * 2 <= room[1] and default[2] + margin * 2 <= room[2] then
+            assert(now[1] + now[3] <= room[1] - margin + 0.02 and now[2] - now[4] >= margin - 0.02, name .. ': on the screen')
+        end
+        frame.SetSize = nil
+    end
+    for _, ui in ipairs({ 0.64, 1 }) do
+        uiScale = ui
+        UIParent.scale = ui
+        for _, scale in ipairs({ 0.8, 1, 1.35 }) do
+            assert(app:SetMany({ scale = scale }))
+            ns.List:Open()
+            for _, layout in ipairs({ 'here', 'filter', 'tabs', 'pages' }) do
+                assert(app:Set('windowLayout', layout))
+                settle()
+                check(ns.List.frame, ui * scale, string.format('%s, window %s, interface %s', layout, scale, ui))
+            end
+            ns.List.frame:Hide()
+        end
+        check(openSettings('look'), ui, 'settings, interface ' .. ui)
+        ns.options:Close()
+    end
+    UIParent.scale = 1
+    app.SetMany = setMany
+    assert(app:SetMany(before))
+    settle()
+end)
+
+step("the corner's tooltip stays off the window, and on the screen", function()
+    local f = openSettings('look')
+    local tip = CreateFrame('Frame', nil, UIParent)
+    function tip:SetOwner() self:ClearAllPoints() end
+    function tip:AddLine() self:SetSize(230, 52) end
+    GameTooltip = tip
+    local function hover(left, top, width, height)
+        f:ClearAllPoints()
+        f:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', left, top)
+        f:SetSize(width, height)
+        f.grip.scripts.OnEnter(f.grip)
+        local at = tip:IsShown() and tip.points
+        f.grip.scripts.OnLeave(f.grip)
+        return at and at[1] .. ' ' .. at[3]
+    end
+    assert(hover(200, 700, 760, 500) == 'TOPRIGHT BOTTOMRIGHT', 'under it')
+    assert(hover(200, 520, 760, 500) == 'BOTTOMLEFT BOTTOMRIGHT', 'beside it at the bottom of the screen')
+    assert(hover(500, 520, 770, 500) == 'BOTTOMRIGHT BOTTOMLEFT', 'on the left in the corner')
+    assert(hover(150, 520, 980, 500) == 'BOTTOMRIGHT TOPRIGHT', 'above it')
+    assert(hover(150, 712, 980, 704) == false, 'nowhere, when the window fills the screen')
+    GameTooltip = nil
+    f:SetSize(760, 500)
+    ns.options:Close()
 end)
 
 step('profiles: new, switch, copy and reset, asking before anything is lost', function()
@@ -1872,20 +2025,15 @@ step('the list resizes from its corner, and resets to its default size', functio
     settle()
     local list = ns.List.frame
     local grip = list.grip
-    assert(list.resizable and grip and grip:IsShown(), 'a grip in the corner')
+    assert(grip and grip:IsShown(), 'a grip in the corner')
     assert(list.width == 380 and list.height == 540)
-    assert(list.resizeBounds[1] == 300 and list.resizeBounds[2] == 340, 'not smaller than the content needs')
 
-    -- Drag the corner out: the game resizes the frame, Wanderlist saves it.
     -- The size and the new center go in one write, so the window doesn't jump
     -- back to its old center in between.
-    grip.scripts.OnMouseDown(grip, 'LeftButton')
-    assert(list.sizingFrom == 'BOTTOMRIGHT')
-    list:SetSize(520, 600)
     local writes = 0
     local setMany = app.SetMany
     app.SetMany = function(...) writes = writes + 1; return setMany(...) end
-    grip.scripts.OnMouseUp(grip, 'LeftButton')
+    dragCorner(grip, 140, -60)
     app.SetMany = setMany
     assert(writes == 1, 'size and position saved together')
     settle()

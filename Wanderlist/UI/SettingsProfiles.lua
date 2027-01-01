@@ -89,7 +89,7 @@ end
 local function wrongWith(name)
     if name == '' then return 'Type a name for the new profile first.' end
     if name:find('[%c|]') then return "A profile's name can't have a | in it." end
-    if #name > NAME_MAX then return 'That name is too long.' end
+    if #name > NAME_MAX then return 'That name is too long. Try a shorter one.' end
     local names = profiles:List()
     for _, other in ipairs(names) do
         if other == name then return 'You already have a profile called ' .. name .. '.' end

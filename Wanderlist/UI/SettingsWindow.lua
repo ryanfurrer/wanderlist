@@ -269,9 +269,7 @@ function Window:Build()
     f.news = Kit.Button(f, { label = "What's new", variant = 'link', size = 'sm', onClick = function() ns.WhatsNew:Open() end })
 
     f:HookScript('OnSizeChanged', function() self:Layout() end)
-    f.grip:HookScript('OnMouseUp', function() self:Render() end)
     f:HookScript('OnHide', function() self:Leave() end)
-    f.grip:HookScript('OnDoubleClick', function() self:Place() end)
     return f
 end
 
