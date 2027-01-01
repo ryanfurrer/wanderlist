@@ -81,6 +81,11 @@ local TEXT_SIZE = 13
 function Kit.WidthForText(usual, most)
     return math.min(most, math.floor(usual * math.max(1, app:Get('fontSize') / TEXT_SIZE) + 0.5))
 end
+-- A height for the usual text size, taller by what one line of larger text adds.
+local LINE_HEIGHT = 1.2
+function Kit.HeightForLine(usual)
+    return usual + math.ceil(math.max(0, app:Get('fontSize') - TEXT_SIZE) * LINE_HEIGHT)
+end
 
 -- Which of several arrangements a pane has room for. room: how wide it is, with
 -- the scrollbar's place left out whether or not it shows, so what's chosen can't
@@ -888,7 +893,8 @@ function Kit.RepaintAfter(control, paintArt)
         end
     end
 end
-local function paintInput(input) Native.SetInput(input, Kit.Look() == 'forever' and Native.HasInput()) end
+local function nativeInputs() return Kit.Look() == 'forever' and Native.HasInput() end
+local function paintInput(input) Native.SetInput(input, nativeInputs()) end
 local function paintCheckbox(box)
     local shown = Kit.Look() == 'forever' and Native.HasCheckbox()
     Native.SetCheckbox(box, shown)
@@ -908,6 +914,76 @@ function Kit.PaintDropdown(dropdown)
     dropdown:SetBackdrop(nil)
     setAtlas(dropdown.nativeArt, not dropdown:IsEnabled() and DARK_ART.disabled or dropdown.pointedAt and DARK_ART.hover or DARK_ART.rest)
 end
+
+-- Outlines for controls that aren't square, drawn by tools/make-focus-outlines.py to
+-- go around the rim of each one's art. The files reach OUTLINE_OUT past a control `height` tall. Like the art,
+-- their ends keep their shape and their middle stretches.
+local OUTLINE_OUT, OUTLINE_WIDTH, OUTLINE_END = 4, 32, 14
+local OUTLINES = {
+    input = { file = 'FocusInput', height = 24 },
+    button = { file = 'FocusButton', height = 24 },
+    red = { file = 'FocusRed', height = 24 },
+    switch = { file = 'FocusSwitch', height = 16 },
+}
+local function outlineShape(frame)
+    if switches[frame] then return 'switch' end
+    if inputs[frame] then return nativeInputs() and 'input' or 'square' end
+    local style = buttons[frame] and frame.style
+    if style and style.red then return 'red' end
+    return style and style.art == DARK_ART and 'button' or 'square'
+end
+
+local function squareOutline(frame)
+    local THICK, OUT = 2, 2
+    local edges = {}
+    local function edge(a, b, x1, y1, x2, y2, horizontal)
+        local texture = frame:CreateTexture(nil, 'OVERLAY')
+        texture:SetColorTexture(1, 1, 1, 1)
+        texture:SetPoint(a, x1, y1)
+        texture:SetPoint(b, x2, y2)
+        if horizontal then texture:SetHeight(THICK) else texture:SetWidth(THICK) end
+        edges[#edges + 1] = texture
+    end
+    edge('TOPLEFT', 'TOPRIGHT', -OUT, OUT, OUT, OUT, true)
+    edge('BOTTOMLEFT', 'BOTTOMRIGHT', -OUT, -OUT, OUT, -OUT, true)
+    edge('TOPLEFT', 'BOTTOMLEFT', -OUT, OUT, -OUT, -OUT, false)
+    edge('TOPRIGHT', 'BOTTOMRIGHT', OUT, OUT, OUT, -OUT, false)
+    return edges
+end
+
+local function shapedOutline(frame, shape)
+    local parts, cut = {}, OUTLINE_END / OUTLINE_WIDTH
+    for index, ends in ipairs({ { 0, cut }, { cut, 1 - cut }, { 1 - cut, 1 } }) do
+        parts[index] = frame:CreateTexture(nil, 'OVERLAY')
+        parts[index]:SetTexture('Interface\\AddOns\\Wanderlist\\Media\\' .. OUTLINES[shape].file)
+        parts[index]:SetTexCoord(ends[1], ends[2], 0, 1)
+    end
+    local up = OUTLINE_OUT * frame:GetHeight() / OUTLINES[shape].height
+    parts[1]:SetWidth(OUTLINE_END)
+    parts[1]:SetPoint('TOPLEFT', -OUTLINE_OUT, up)
+    parts[1]:SetPoint('BOTTOMLEFT', -OUTLINE_OUT, -up)
+    parts[3]:SetWidth(OUTLINE_END)
+    parts[3]:SetPoint('TOPRIGHT', OUTLINE_OUT, up)
+    parts[3]:SetPoint('BOTTOMRIGHT', OUTLINE_OUT, -up)
+    parts[2]:SetPoint('TOPLEFT', parts[1], 'TOPRIGHT')
+    parts[2]:SetPoint('BOTTOMRIGHT', parts[3], 'BOTTOMLEFT')
+    return parts
+end
+
+local rings = setmetatable({}, { __mode = 'k' })
+local function paintRing(frame)
+    local ring = frame.focusRing
+    local shape = ring.focused and outlineShape(frame)
+    if shape and not ring.outlines[shape] then
+        local parts = shape == 'square' and squareOutline(frame) or shapedOutline(frame, shape)
+        for _, texture in ipairs(parts) do Kit.Check(app.ui:Color(texture, 'accent')) end
+        ring.outlines[shape] = parts
+    end
+    for name, parts in pairs(ring.outlines) do
+        for _, texture in ipairs(parts) do texture:SetShown(name == shape) end
+    end
+end
+
 local buttonScope = app:Scope('kit-buttons')
 
 -- How far one click of a scrollbar's arrow or the mouse wheel goes, and, like
@@ -1019,6 +1095,7 @@ buttonScope:Watch(app:SelectAppearance(function(value) return value end), functi
         skin(button)
         button:Fit()
     end
+    for frame in pairs(rings) do paintRing(frame) end
 end)
 
 -- Hover tooltip. HookScript keeps SND's own OnEnter/OnLeave hover styling.
@@ -1204,29 +1281,20 @@ end
 -- Web-style focus: an accent outline around whatever has keyboard focus, Tab
 -- and Shift+Tab to move between fields, buttons reachable by Tab.
 
--- Outlines frame while source (an EditBox, default frame itself) has focus.
+-- Outlines frame, in the shape of its art, while source (an EditBox, default
+-- frame itself) has focus.
 function Kit.FocusRing(frame, source)
-    local THICK, OUT = 2, 2
-    local edges = {}
-    local function edge(a, b, x1, y1, x2, y2, horizontal)
-        local texture = frame:CreateTexture(nil, 'OVERLAY')
-        texture:SetColorTexture(1, 1, 1, 1)
-        Kit.Check(app.ui:Color(texture, 'accent'))
-        texture:SetPoint(a, x1, y1)
-        texture:SetPoint(b, x2, y2)
-        if horizontal then texture:SetHeight(THICK) else texture:SetWidth(THICK) end
-        texture:Hide()
-        edges[#edges + 1] = texture
-    end
-    edge('TOPLEFT', 'TOPRIGHT', -OUT, OUT, OUT, OUT, true)
-    edge('BOTTOMLEFT', 'BOTTOMRIGHT', -OUT, -OUT, OUT, -OUT, true)
-    edge('TOPLEFT', 'BOTTOMLEFT', -OUT, OUT, -OUT, -OUT, false)
-    edge('TOPRIGHT', 'BOTTOMRIGHT', OUT, OUT, OUT, -OUT, false)
-    local function show(value) for _, texture in ipairs(edges) do texture:SetShown(value) end end
+    frame.focusRing = { outlines = {} }
+    rings[frame] = true
     source = source or frame
-    source:HookScript('OnEditFocusGained', function() show(true) end)
-    source:HookScript('OnEditFocusLost', function() show(false) end)
-    frame.focusRing = edges
+    local function follow(focused)
+        return function()
+            frame.focusRing.focused = focused
+            paintRing(frame)
+        end
+    end
+    source:HookScript('OnEditFocusGained', follow(true))
+    source:HookScript('OnEditFocusLost', follow(false))
 end
 
 -- Lets Tab reach a button or checkbox. WoW only gives keyboard focus to edit

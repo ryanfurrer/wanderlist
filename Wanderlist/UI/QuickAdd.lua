@@ -10,7 +10,7 @@ local app, Kit = ns.app, ns.Kit
 local QuickAdd = {}
 ns.QuickAdd = QuickAdd
 
-local WIDTH = 320
+local WIDTH, HEIGHT = 320, 116
 local PAD = Kit.PAD
 
 function QuickAdd:Build()
@@ -18,7 +18,7 @@ function QuickAdd:Build()
     local f = CreateFrame('Frame', 'WanderlistQuickAdd', UIParent, 'BackdropTemplate')
     self.frame = f
     f:Hide()
-    f:SetSize(WIDTH, 116)
+    f:SetSize(WIDTH, Kit.HeightForLine(HEIGHT))
     -- Above the world map, which can fill the screen.
     f:SetFrameStrata('FULLSCREEN_DIALOG')
     f:SetToplevel(true)
@@ -58,6 +58,9 @@ function QuickAdd:Build()
     f:HookScript('OnHide', function()
         input:ClearFocus()
         ns.PlacePicker:Close()
+    end)
+    app:Scope('quick-add'):Watch(app:SelectAppearance(function(value) return value end), function()
+        f:SetHeight(Kit.HeightForLine(HEIGHT))
     end)
     return f
 end
