@@ -184,12 +184,15 @@ def install_snd(tag, sha):
 
 # ---------------------------------------------------------------- tests
 
+TESTS = ["tests/run.lua", "tests/smoke.lua", "tests/skins.lua", "tests/layout.lua"]
+
+
 def run_tests():
     lua = shutil.which("lua5.1") or shutil.which("lua")
     if lua:
-        commands = [[lua, "tests/run.lua"], [lua, "tests/smoke.lua"], [lua, "tests/skins.lua"]]
+        commands = [[lua, test] for test in TESTS]
     else:
-        commands = [[sys.executable, "tools/test.py"]]
+        commands = [[sys.executable, "tools/test.py", *TESTS]]
     for command in commands:
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
         output = (result.stdout + result.stderr).strip()

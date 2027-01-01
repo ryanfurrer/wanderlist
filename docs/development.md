@@ -110,7 +110,13 @@ docs/logo*.svg|png     The logo: logo = icon on its green square, logo-mark = th
 tests/run.lua          Unit tests for Core/
 tests/smoke.lua        Boots the whole addon on SND's offline WoW fixture
 tests/skins.lua        Checks that changing the skin leaves nothing of the last one behind
-tests/client.lua       The game client's objects, for both
+tests/layout.lua       Checks that nothing overlaps or leaves its window, and outlines fit
+tests/package.lua      Checks that every file and picture is in the download
+tests/draw.lua         Draws windows as a web page, to look at without the game
+tests/windows.lua      Every window and state, for the skin, layout and package tests and the drawings
+tests/measured.lua     Real letter widths and word wrapping, for the layout test and the drawings
+tests/client.lua       The game client's objects, for all but the unit tests
+.claude/skills/verify/ How to check a change, for AI agents, and the script that runs every check
 tools/test.py          Runs the tests without a Lua install (via lupa)
 tools/make-map-pin.py  Draws Media/MapPin.tga (from docs/logo-mark.png), Circle, Pill, Shade, Grain and Glint.tga (needs Pillow)
 tools/make-cards.py    Makes the cards in docs/curseforge-images (needs Pillow, numpy and Chrome)
@@ -209,14 +215,19 @@ so they aren't searchable. Pin them while standing there (Subzone, or This spot)
 ## Tests
 
 ```sh
-lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua  # with Lua 5.1 installed
-python tools/test.py                                             # otherwise (pip install lupa)
+sh .claude/skills/verify/checks.sh  # every check, about 10 seconds, with Lua 5.1 installed
+python tools/test.py                # otherwise (pip install lupa)
 ```
 
 The smoke test catches load errors and broken wiring. The skin test opens every
 window in every skin and after every change from one skin to another, and the two
-must match (about 20 seconds; `lua tests/skins.lua gallery` does one). Neither can show layout,
-skins, fonts or real map data. Those need the game.
+must match (about 20 seconds on its own; `lua tests/skins.lua gallery` does one). The
+layout test checks that nothing overlaps or leaves its window, at three text sizes and
+each window's narrowest and widest. The package test checks that every file and picture
+is in git, so it's in the download: `git add` new files first.
+
+GitHub runs them all on every pull request, and again before a release is built. None
+can show the game's own art, its fonts or real map data. Those need the game.
 
 ## Releases
 

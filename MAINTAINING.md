@@ -24,12 +24,12 @@ It also makes sure the addon is linked into the game, and then:
 3. Regenerates `Wanderlist/Data/Areas.lua` (zones and subzones for the Location
    search) and lists what was added or removed.
 4. Says whether a newer SomethingNeedDoing release is out (see below).
-5. Runs the unit and smoke tests.
+5. Runs the tests.
 6. Prints a short in-game checklist.
 
 Then restart the game (a `/reload` doesn't reread the TOC) and go through that
-checklist. The tests only prove the code loads and the wiring works. Layout,
-skins and real map data need the game.
+checklist. The tests only prove the code loads, the wiring works and nothing
+overlaps. The game's own art, its fonts and real map data need the game.
 
 ### If something looks off
 
@@ -108,4 +108,4 @@ These are also in [AGENTS.md](AGENTS.md), for anyone (or any AI) editing the cod
   means fixing one file.
 - `Wanderlist/Data/Areas.lua` is generated. Never edit it by hand.
 - Every new flow gets a smoke test step in `tests/smoke.lua`, and every new window a
-  line in `tests/skins.lua`.
+  line in `tests/windows.lua`.

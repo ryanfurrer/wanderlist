@@ -2,7 +2,8 @@
 
 WoW Forever addon (interface 16001, Lua 5.1.4). See [docs/guide.md](docs/guide.md) for
 behavior and [docs/development.md](docs/development.md) for setup and file layout. README.md is the front
-page for players: keep it short, and put details in the guide.
+page for players: keep it short, and put details in the guide. Before calling a change
+done, run the [verify skill](.claude/skills/verify/SKILL.md).
 
 ## Framework
 
@@ -128,9 +129,9 @@ at the repo root that isn't part of the addon must be listed under `ignore` in
 
 ## Checks
 
-Run `lua tests/run.lua && lua tests/smoke.lua && lua tests/skins.lua` (or
-`python tools/test.py`) after every change. Add unit tests for Core changes, a
-smoke step for new flows and a line in `tests/skins.lua` for a new window, which
+Run `sh .claude/skills/verify/checks.sh` (or `python tools/test.py`) after every
+change. Add unit tests for Core changes, a smoke step for new flows and a line in
+`tests/windows.lua` for a new window, which
 must look the same after a skin change as in a client that only ever had that skin.
 `tests/client.lua` gives objects only the methods the client's have; keep it that way.
 Passing offline tests do not prove rendering, layout or real map data.

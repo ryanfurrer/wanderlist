@@ -92,7 +92,7 @@ function methods:SetFontObject(font)
     setFontObject(self, font)
     self.textColor, self.shadow = font.textColor or self.textColor, font.shadow or self.shadow
 end
-function methods:SetAllPoints(other) self.all = other or self.parent end
+function methods:SetAllPoints(other) self.fills = other or self.parent end
 function methods:SetFrameStrata(strata) self.strata = strata end
 function methods:GetFrameStrata() return self.strata or 'MEDIUM' end
 

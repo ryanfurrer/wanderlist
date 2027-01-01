@@ -18,5 +18,9 @@ jobs:
         run: lua5.1 tests/smoke.lua
       - name: Skin changes
         run: lua5.1 tests/skins.lua
+      - name: Nothing overlaps or leaves its window
+        run: lua5.1 tests/layout.lua
+      - name: Every file and picture is in the download
+        run: lua5.1 tests/package.lua
       - name: In-game changelog matches CHANGELOG.md
         run: python3 tools/build-changelog.py --check
