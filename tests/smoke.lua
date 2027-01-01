@@ -2287,7 +2287,7 @@ step('pointing at a heading lights its own art, and only Done has no +', functio
         assert(header.light.alpha == 0, 'no box over the plate')
         for index, light in ipairs(header.heading.light) do
             local art = header.heading.plate[index]
-            assert(light:IsShown() and light.atlas == art.atlas and light.all == art and light.blendMode == 'ADD', 'the plate, lit')
+            assert(light:IsShown() and light.atlas == art.atlas and light.fills == art and light.blendMode == 'ADD', 'the plate, lit')
             for side = 1, 4 do assert(light.texCoord[side] == art.texCoord[side], 'the same part of it') end
         end
         local nowName, nowCount = places(header)
@@ -2574,7 +2574,11 @@ step('the quick-add box gets taller with larger text, open or not', function()
         settle()
         local frame = quick.frame
         local height = frame:GetHeight()
-        assert(size > 13 and height >= 116 + (size - 13) or height == 116, size .. ': ' .. height)
+        if size > 13 then
+            assert(height >= 116 + (size - 13), size .. ': ' .. height)
+        else
+            assert(height == 116, size .. ': ' .. height)
+        end
         frame:Hide()
         quick:Open(nil)
         assert(frame:GetHeight() == height, 'the same when it opens at that size')
@@ -2625,7 +2629,7 @@ step('the task menu is filled inside its border, not past it', function()
     local fill, inset = fills[1], ns.Kit.MENU_FILL_INSET
     assert(fill.color[4] == 1, 'opaque')
     assert(fill.layer == 'BACKGROUND', 'under the border and rows')
-    assert(not fill.all, 'not stretched over the frame, which includes the shadow')
+    assert(not fill.fills, 'not stretched over the frame, which includes the shadow')
     assert(fill.anchors.TOPLEFT[2] == inset.left and fill.anchors.TOPLEFT[3] == -inset.top)
     assert(fill.anchors.BOTTOMRIGHT[2] == -inset.right and fill.anchors.BOTTOMRIGHT[3] == inset.bottom)
     assert(app:Set('theme', 'minimal'))
